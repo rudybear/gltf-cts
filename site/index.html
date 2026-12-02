@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gltf-cts</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./index.ts"></script>
+</head>
+<body>
+<header>
+  <h1>gltf-cts</h1>
+  <nav><a href="./index.html">Prebuilt suite</a><a href="./generate.html">Generate on demand</a><a href="https://github.com/rudybear/gltf-cts">GitHub</a></nav>
+  <p>Self-verifying glTF conformance assets. Open one in any glTF viewer:
+    a <span class="ok">green &#10003;</span> means the viewer got the feature right, a <span class="bad">red &#10007;</span> means it did not.
+    The two differ in shape as well as colour, so they stay readable for colour-blind users.</p>
+  <div class="note"><b>CLAMP_TO_EDGE cells:</b> clamping samples only the edge texels of the texture, so there is no check glyph to show.
+    For those cells a <b>solid green square</b> (<span class="swatch"></span>) is the pass state.</div>
+  <p>Machine-readable: <a href="./api/features.json">features.json</a>, <a href="./api/manifest.json">manifest.json</a>, <a href="./api/test-index.json">test-index.json</a>.</p>
+</header>
+<div id="preview-wrap" hidden>
+  <main>
+    <div class="row">
+      <canvas id="preview" width="420" height="420"></canvas>
+      <div><b id="preview-name"></b><div id="preview-status" style="color:var(--muted)"></div></div>
+    </div>
+  </main>
+</div>
+<main id="groups"><p>Loading suite...</p></main>
+<footer>Assets CC0-1.0, code Apache-2.0. Everything on this site is generated in CI from the repository; nothing generated is committed.</footer>
+</body>
+</html>

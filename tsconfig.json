@@ -7,8 +7,21 @@
     "noEmit": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "types": ["node"],
-    "noUncheckedIndexedAccess": false
+    "types": [
+      "node"
+    ],
+    "noUncheckedIndexedAccess": false,
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ]
   },
-  "include": ["src", "tests", "bin"]
+  "include": [
+    "src",
+    "tests",
+    "bin",
+    "scripts",
+    "site"
+  ]
 }

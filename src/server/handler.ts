@@ -2,11 +2,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { sha256hex } from "../builder/bytes";
 import type { Format } from "../builder/doc";
+import { apiManifestJson, apiTestIndexJson, featuresJson, testsJson } from "../api";
 import {
-  describeFeature, FORMAT_ALIASES, generateOne, manifestFor, planTests, queryFromParams, renderSheet, renderTest,
+  FORMAT_ALIASES, generateOne, manifestFor, planTests, queryFromParams, renderSheet, renderTest,
   sheetName, type Query, type TestPlan
 } from "../core";
-import { manifestJson, testIndexJson, type ManifestEntry } from "../emit";
+import { type ManifestEntry } from "../emit";
 import { listFeatures } from "../features/registry";
 import { QueryError } from "../permute";
 
@@ -143,11 +144,11 @@ export function createHandler(opts: HandlerOptions = {}): (req: IncomingMessage,
     if (rawPath === "/" || rawPath === "/index.html") return send(req, res, 200, "text/html; charset=utf-8", indexPage(origin));
     if (decoded[0] === "api") {
       const what = decoded.slice(1).join("/");
-      if (what === "features") return json(req, res, 200, { features: listFeatures().map(describeFeature) });
+      if (what === "features") return send(req, res, 200, "application/json", featuresJson());
       const q: Query = queryFromParams(get);
-      if (what === "tests") return json(req, res, 200, { tests: manifestFor(q) });
-      if (what === "manifest.json") return send(req, res, 200, "application/json", manifestJson(manifestFor(q)));
-      if (what === "test-index.json") return send(req, res, 200, "application/json", testIndexJson(manifestFor(q)));
+      if (what === "tests") return send(req, res, 200, "application/json", testsJson(q));
+      if (what === "manifest.json") return send(req, res, 200, "application/json", apiManifestJson(q));
+      if (what === "test-index.json") return send(req, res, 200, "application/json", apiTestIndexJson(q));
       throw new HttpError(404, "not found");
     }
     if (decoded[0] === "assets") {

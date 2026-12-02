@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const SRC = path.resolve(__dirname, "../src");
 const CORE_DIRS = ["builder", "raster", "cell", "oracle", "features", "permute", "emit"];
-const CORE_FILES = ["core.ts", "index.ts"];
+const CORE_FILES = ["core.ts", "index.ts", "api.ts"];
 // Node-only by design: cli.ts, server/*, node/*, validate.ts
 const FORBIDDEN = /^(node:.*|fs|path|crypto|http|https|os|child_process|stream|zlib|url|util|buffer|net|worker_threads)(\/.*)?$/;
 
