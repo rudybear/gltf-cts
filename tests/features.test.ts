@@ -9,7 +9,7 @@ describe("feature registry & Texture_Sampler asset", () => {
   });
 
   it("the built glTF carries exactly the marker UVs and sampler the oracle simulates", () => {
-    for (const plan of planTests({})) {
+    for (const plan of planTests({ features: ["sampler.wrap"] })) {
       const { doc, markers } = buildCellAsset(plan);
       const j = doc.json;
       const m = markers[0];
@@ -37,13 +37,13 @@ describe("feature registry & Texture_Sampler asset", () => {
   });
 
   it("the full set has stable names Texture_Sampler_01..10", () => {
-    expect(planTests({}).map((p) => p.name)).toEqual(Array.from({ length: 10 }, (_, i) => `Texture_Sampler_${String(i + 1).padStart(2, "0")}`));
+    expect(planTests({ features: ["sampler.wrap"] }).map((p) => p.name)).toEqual(Array.from({ length: 10 }, (_, i) => `Texture_Sampler_${String(i + 1).padStart(2, "0")}`));
     expect(validPermutations(textureSampler).valid).toHaveLength(10);
   });
 
   it("names stay stable under --where filters", () => {
     const sub = planTests({ where: { wrapS: ["MIRRORED_REPEAT"] } });
-    const full = planTests({});
+    const full = planTests({ features: ["sampler.wrap"] });
     for (const p of sub) expect(full.find((x) => x.name === p.name)!.params).toEqual(p.params);
     expect(sub).toHaveLength(3);
   });

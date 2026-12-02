@@ -1,4 +1,6 @@
 import type { CellBuilder } from "../cell/cell";
+import type { Doc, Format } from "../builder/doc";
+import type { EvalOptions } from "../oracle/sceneEval";
 import type { Colour, MarkerMeta, OracleKind } from "../oracle/types";
 
 export type AxisValue = string | number | boolean;
@@ -16,6 +18,10 @@ export interface Mutant {
   id: string;
   description: string;
   mutate(p: Params): Params;
+  /** Geometric oracles: rewrite the generated glTF JSON the way this broken viewer reads it (in place, on a clone). */
+  rewrite?(json: any, p: Params): void; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** Geometric oracles: evaluator behaviour of this broken viewer (e.g. ignoring the determinant rule). */
+  evalOptions?: EvalOptions;
 }
 
 export interface FeatureModule {
@@ -33,6 +39,12 @@ export interface FeatureModule {
   extensionsUsed?: string[];
   /** Place the test object and its markers into the cell. */
   build(p: Params, cell: CellBuilder): void;
+  /** Formats that cannot carry this permutation (e.g. a second buffer is a data URI, which GLB flags with a warning). */
+  unsupportedFormats?(p: Params): Format[];
+  /** `false`: the permutations cannot share one asset (e.g. they differ in scene setup); no sheet is emitted. */
+  sheet?: false;
+  /** Runs on the finished single-cell document (scenes are set up); lets a module restructure scenes. */
+  finalize?(p: Params, doc: Doc): void;
   mutants?: Mutant[];
   /**
    * CPU simulation of what a viewer behaving as `viewer` shows at every sample point of the

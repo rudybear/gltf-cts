@@ -8,6 +8,8 @@ export interface CellSpec {
   name: string;
   labelLines: string[];
   build(cell: CellBuilder): void;
+  /** Single-cell assets only: adjust the finished document (scenes etc.). */
+  finalize?(doc: Doc): void;
 }
 
 export interface SceneSpec {
@@ -30,7 +32,9 @@ export function composeCell(spec: CellSpec, sceneSpec: SceneSpec = {}): AssetRes
   const cell = new CellBuilder(scene, spec.name, spec.labelLines);
   spec.build(cell);
   const r = cell.finish();
-  return { doc: scene.finish(spec.name, [r.node]), markers: r.markers, bounds: r.bounds };
+  const doc = scene.finish(spec.name, [r.node, ...(r.extraRoots ?? [])]);
+  spec.finalize?.(doc);
+  return { doc, markers: r.markers, bounds: r.bounds };
 }
 
 /**
@@ -54,7 +58,7 @@ export function composeSheet(
     const cell = new CellBuilder(scene, spec.name, spec.labelLines, origin);
     spec.build(cell);
     const r = cell.finish();
-    roots.push(r.node);
+    roots.push(r.node, ...(r.extraRoots ?? []));
     markers.push(...r.markers);
     bounds = unionBox(bounds, r.bounds);
   });
