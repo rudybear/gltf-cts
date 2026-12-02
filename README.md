@@ -46,15 +46,15 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 <!-- coverage-summary -->
 | status | items | meaning |
 | --- | ---: | --- |
-| covered | 110 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive) and a mutant shows a red X for it |
+| covered | 136 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive) and a mutant shows a red X for it |
 | weak | 39 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it) |
-| partial | 3 | some enum values are missing (e.g. `accessor.componentType` 5120 / 5122, morph targets NORMAL / TANGENT / COLOR_0) |
-| planned | 0 | |
-| not covered | 20 | no module exercises it (e.g. default material, GLB container, `extensionsUsed`) |
+| partial | 2 | some enum values are missing (e.g. morph targets NORMAL / TANGENT / COLOR_0) |
+| planned | 0 | nothing is waiting on a follow-up oracle |
+| not covered | 18 | no module exercises it (e.g. default material, GLB container, `extensionsUsed`) |
 | n/a | 6 | not visually testable (metadata, hints) |
 <!-- /coverage-summary -->
 
-That is 58.5% of the 188 testable items covered, 80.9% at least touched (Cameras: 18 of 18 covered, was 15 planned). The page also joins the CI render report
+That is 69.7% of the 195 testable items covered, 90.8% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned). The page also joins the CI render report
 (`render/report.json`, any renderer) to show pass counts per item and renderer.
 
 Updating the declarations: a feature module lists what it really exercises in `covers` (spec ids and `behaviour.*` ids) and may narrow an id to the
