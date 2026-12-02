@@ -34,6 +34,14 @@ class BinWriter {
   }
 }
 
+/** Container-level knobs of the glTF-Binary rendition (container tests only; defaults give the plain, minimal GLB). */
+export interface GlbOptions {
+  /** JSON chunk padding: `extra` bytes beyond the minimum, made of these characters (cycled; default a space). `atLeast1` forces a non-empty padding. */
+  jsonPad?: { extra?: number; chars?: string; atLeast1?: boolean };
+  /** The glTF buffer is this many bytes longer than the data (unreferenced tail), so its byteLength is not a multiple of 4 and the BIN chunk is zero-padded. */
+  binTail?: number;
+}
+
 export interface DocImage {
   name: string;
   bytes: Uint8Array;
@@ -57,6 +65,8 @@ export class Doc {
   images: DocImage[] = [];
   /** Additional buffers (index 1..): always emitted as data-URI buffers, in every format. */
   private extraBuffers: Uint8Array[] = [];
+  /** Container variations of the glTF-Binary rendition. */
+  glb: GlbOptions = {};
 
   constructor(opts: { version?: string; minVersion?: string } = {}) {
     this.json = { asset: { version: opts.version ?? "2.0", generator: GENERATOR } };
@@ -145,11 +155,26 @@ export class Doc {
         return { name: img.name, uri: file };
       });
     }
-    const bin = w.bytes();
+    let bin = w.bytes();
     if (format === "glTF-Binary") {
-      if (bin.length) json.buffers = [{ byteLength: bin.length }];
+      const tail = this.glb.binTail ?? 0;
+      if (tail) bin = padTo(concat([...w.parts, new Uint8Array(tail)]), 4);
+      if (bin.length) json.buffers = [{ byteLength: tail ? w.len + tail : bin.length }];
       this.appendExtraBuffers(json);
-      out.set(`${base}.glb`, glb2([{ type: T_JSON, bytes: compact(json) }, ...(bin.length ? [{ type: T_BIN, bytes: bin }] : [])]));
+      const text = compact(json);
+      const jp = this.glb.jsonPad;
+      const jsonChunk = jp
+        ? (() => {
+            const min = (4 - (text.length % 4)) % 4;
+            const pad = min + (jp.atLeast1 && min === 0 ? 4 : 0) + (jp.extra ?? 0);
+            const chars = jp.chars ?? " ";
+            const o = new Uint8Array(text.length + pad);
+            o.set(text);
+            for (let i = 0; i < pad; i++) o[text.length + i] = chars.charCodeAt(i % chars.length);
+            return o;
+          })()
+        : text;
+      out.set(`${base}.glb`, glb2([{ type: T_JSON, bytes: jsonChunk }, ...(bin.length ? [{ type: T_BIN, bytes: bin }] : [])]));
     } else if (format === "glTF-Embedded") {
       if (bin.length) json.buffers = [{ byteLength: bin.length, uri: dataUri(bin) }];
       this.appendExtraBuffers(json);

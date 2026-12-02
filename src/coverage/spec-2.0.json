@@ -391,7 +391,9 @@
    "title": "version",
    "kind": "property",
    "required": true,
-   "area": "Asset"
+   "area": "Asset",
+   "testable": false,
+   "note": "a loader either accepts the version or refuses the asset (like asset.minVersion); every test asset carries it, a render cannot show the difference"
   },
   {
    "id": "buffer.byteLength",
@@ -444,21 +446,27 @@
    "schema": "bufferView.schema.json",
    "title": "target",
    "kind": "property",
-   "area": "Accessors & Buffers"
+   "area": "Accessors & Buffers",
+   "testable": false,
+   "note": "optional hint (GPU buffer binding); the spec lets viewers ignore it and every asset must render without it"
   },
   {
    "id": "bufferView.target=34962",
    "schema": "bufferView.schema.json",
    "title": "target: Vertex Array",
    "kind": "enum",
-   "area": "Accessors & Buffers"
+   "area": "Accessors & Buffers",
+   "testable": false,
+   "note": "optional hint (ARRAY_BUFFER); see bufferView.target"
   },
   {
    "id": "bufferView.target=34963",
    "schema": "bufferView.schema.json",
    "title": "target: Element Array",
    "kind": "enum",
-   "area": "Accessors & Buffers"
+   "area": "Accessors & Buffers",
+   "testable": false,
+   "note": "optional hint (ELEMENT_ARRAY_BUFFER); see bufferView.target"
   },
   {
    "id": "camera.orthographic",
@@ -564,7 +572,9 @@
    "title": "asset",
    "kind": "property",
    "required": true,
-   "area": "Asset"
+   "area": "Asset",
+   "testable": false,
+   "note": "required bookkeeping object: its only rendering-relevant member is asset.version (see there)"
   },
   {
    "id": "glTF.extensionsRequired",

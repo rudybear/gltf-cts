@@ -16,6 +16,10 @@ export interface RenderRequest {
    * the asset's static pose (no animation applied).
    */
   time?: number;
+  /** "lit": fixed directional light + dim ambient (see LIT in harness/page/lighting.ts) instead of flat ambient. Absent: flat. */
+  lighting?: "lit";
+  /** Base64 GLB bytes. When present the page loads these instead of `gltf` (container-level tests); `gltf` is then ignored. */
+  glb?: string;
 }
 export interface RenderResult {
   /** PNG data URL of the canvas. */

@@ -141,12 +141,18 @@ function renderAsset(
 const supported = (f: FeatureModule, plans: Params[], formats: Format[]): Format[] =>
   formats.filter((fmt) => !plans.some((p) => f.unsupportedFormats?.(p).includes(fmt)));
 
+const lightingOf = (f: FeatureModule, p: Params): "lit" | undefined => (typeof f.lighting === "function" ? f.lighting(p) : f.lighting);
+const lightingExtra = (f: FeatureModule, ps: Params[]): Partial<ManifestEntry> => ({
+  ...(ps.length && ps.every((p) => lightingOf(f, p) === "lit") ? { lighting: "lit" as const } : {}),
+  ...(f.container ? { container: f.container } : {})
+});
+
 export function renderTest(plan: TestPlan, formats: Format[] = FORMATS, emit = true): Rendered {
   const cam = plan.feature.camera?.(plan.params);
-  return renderAsset(plan.feature, plan.name, "cell", plan.params, buildCellAsset(plan), supported(plan.feature, [plan.params], formats), cam ? { assetCamera: cam.assetCamera, viewport: cam.viewport } : {}, emit);
+  return renderAsset(plan.feature, plan.name, "cell", plan.params, buildCellAsset(plan), supported(plan.feature, [plan.params], formats), { ...(cam ? { assetCamera: cam.assetCamera, viewport: cam.viewport } : {}), ...lightingExtra(plan.feature, [plan.params]) }, emit);
 }
 export function renderSheet(f: FeatureModule, plans: TestPlan[], formats: Format[] = FORMATS, emit = true): Rendered {
-  return renderAsset(f, sheetName(f), "sheet", {}, buildSheetAsset(f, plans), supported(f, plans.map((p) => p.params), formats), { cells: plans.map((p) => cellSpec(p).name) }, emit);
+  return renderAsset(f, sheetName(f), "sheet", {}, buildSheetAsset(f, plans), supported(f, plans.map((p) => p.params), formats), { cells: plans.map((p) => cellSpec(p).name), ...lightingExtra(f, plans.map((p) => p.params)) }, emit);
 }
 
 export interface Suite {

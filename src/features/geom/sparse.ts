@@ -9,8 +9,12 @@
  *                   BL, BR and on the X tile for TR, TL; sparse [2,3] substitutes the check window. Base absent: base = zeros (texel (0,0)
  *                   is a red X tile) and sparse [0..3] supplies the check window.
  * indexType         the sparse index componentType (ubyte/ushort/uint).
+ * offsets           sparse.indices.byteOffset and / or sparse.values.byteOffset (Specification.adoc l.1464, 1495): none | indices | values |
+ *                   both. With an offset the bufferView starts with decoy bytes: 4 decoy bytes [1,0,1,0] before the indices (a viewer that
+ *                   ignores the offset reads indices 1, 1 or 1, 0, ... and substitutes at the wrong vertices, collapsing the plate) and 16 zero bytes before the
+ *                   values (it reads zero positions / UVs: a collapsed plate, or UV (0,0) on a red X tile; a 9.0 decoy let a huge triangle sweep across the plate with check UVs). The offsets are multiples of the index size / of 4.
  */
-import { f32, u16, u32, u8 } from "../../builder/bytes";
+import { concat, f32, u16, u32, u8 } from "../../builder/bytes";
 import { CT } from "../../builder/doc";
 import {
   addCheckMarker, addXPlate, atlasMaterial, ATLAS_BL, bounds, CHECK_BL, CHECK_SIZE, CHECK_Z, corners, cornerUvs, mutant,
@@ -28,7 +32,8 @@ export const sparse: FeatureModule = registerFeature({
   axes: [
     { name: "base", values: ["present", "absent"] },
     { name: "indexType", values: ["u8", "u16", "u32"] },
-    { name: "target", values: ["POSITION", "TEXCOORD_0"] }
+    { name: "target", values: ["POSITION", "TEXCOORD_0"] },
+    { name: "offsets", values: ["none", "indices", "values", "both"] }
   ],
   oracle: "occlude",
   covers: [
@@ -38,6 +43,8 @@ export const sparse: FeatureModule = registerFeature({
     "accessor.sparse.values",
     "accessor.sparse.indices.bufferView",
     "accessor.sparse.values.bufferView",
+    "accessor.sparse.indices.byteOffset",
+    "accessor.sparse.values.byteOffset",
     "accessor.sparse.indices.componentType",
     "accessor.sparse.indices.componentType=5121",
     "accessor.sparse.indices.componentType=5123",
@@ -52,6 +59,8 @@ export const sparse: FeatureModule = registerFeature({
     "accessor.sparse.indices.componentType=5123": { indexType: ["u16"] },
     "accessor.sparse.indices.componentType=5125": { indexType: ["u32"] },
     "behaviour.sparse-without-bufferview-zero-filled": { base: ["absent"] },
+    "accessor.sparse.indices.byteOffset": { offsets: ["indices", "both"] },
+    "accessor.sparse.values.byteOffset": { offsets: ["values", "both"] },
     "mesh.primitive.attributes=POSITION": { target: ["POSITION"] },
     "mesh.primitive.attributes=TEXCOORD_0": { target: ["TEXCOORD_0"] }
   },
@@ -66,8 +75,10 @@ export const sparse: FeatureModule = registerFeature({
     const sparseAccessor = (type: "VEC2" | "VEC3", base: number[][] | undefined, ids: number[], values: number[][], extra: Record<string, unknown>) => {
       const n = type === "VEC3" ? 3 : 2;
       const baseView = base ? doc.addView(f32(base.flat()), { target: 34962 }) : undefined;
-      const iv = doc.addView(idxBytes(ids));
-      const vv = doc.addView(f32(values.flat()));
+      const offIdx = p.offsets === "indices" || p.offsets === "both" ? 4 : 0;
+      const offVal = p.offsets === "values" || p.offsets === "both" ? 16 : 0;
+      const iv = doc.addView(concat([Uint8Array.from([1, 0, 1, 0].slice(0, offIdx)), idxBytes(ids)]));
+      const vv = doc.addView(concat([f32(new Array(offVal / 4).fill(0)), f32(values.flat())]));
       return doc.addAccessor({
         ...(baseView !== undefined ? { bufferView: baseView } : {}),
         componentType: CT.f32,
@@ -76,8 +87,8 @@ export const sparse: FeatureModule = registerFeature({
         ...extra,
         sparse: {
           count: ids.length,
-          indices: { bufferView: iv, componentType: ICT[ict] },
-          values: { bufferView: vv }
+          indices: { bufferView: iv, ...(offIdx ? { byteOffset: offIdx } : {}), componentType: ICT[ict] },
+          values: { bufferView: vv, ...(offVal ? { byteOffset: offVal } : {}) }
         }
       });
       void n;
@@ -114,6 +125,18 @@ export const sparse: FeatureModule = registerFeature({
     void u32;
   },
   mutants: [
+    mutant({
+      id: "ignores-sparse-indices-byteOffset",
+      description: "Viewer ignores sparse.indices.byteOffset and reads the index list from the start of its bufferView",
+      effective: (p) => p.offsets === "indices" || p.offsets === "both",
+      rewrite: (j) => j.accessors.forEach((a: any) => a.sparse && delete a.sparse.indices.byteOffset) // eslint-disable-line @typescript-eslint/no-explicit-any
+    }),
+    mutant({
+      id: "ignores-sparse-values-byteOffset",
+      description: "Viewer ignores sparse.values.byteOffset and reads the replacement values from the start of their bufferView",
+      effective: (p) => p.offsets === "values" || p.offsets === "both",
+      rewrite: (j) => j.accessors.forEach((a: any) => a.sparse && delete a.sparse.values.byteOffset) // eslint-disable-line @typescript-eslint/no-explicit-any
+    }),
     mutant({
       id: "ignores-sparse",
       description: "Viewer ignores accessor.sparse and uses only the base data (zeros when there is no bufferView)",

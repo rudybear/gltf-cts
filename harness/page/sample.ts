@@ -4,6 +4,7 @@
  */
 import { GltfState, GltfView } from "@khronosgroup/gltf-viewer";
 import { capture } from "./capture";
+import { LIT, normalised } from "./lighting";
 import "./types";
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
@@ -41,11 +42,40 @@ function whitePngDataUrl(): string {
 const envReady = loader.loadEnvironment(whiteHdr(), { lut_sheen_E_file: whitePngDataUrl() }).then((e: unknown) => { state.environment = e; });
 const dbg = gl.getExtension("WEBGL_debug_renderer_info");
 
+/**
+ * "lit" staging: the Sample Renderer takes punctual lights from the asset (KHR_lights_punctual), so a directional light
+ * node is injected (a root node rotated so that the light's -Z axis points along LIT.direction). Intensity is in lux:
+ * the renderer divides Lambert by PI, so LIT.sun * PI gives the same "albedo-exact" unit as the other engines.
+ */
+function withSun(json: Record<string, any>): Record<string, any> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const [dx, dy, dz] = normalised(LIT.direction);
+  // quaternion rotating (0,0,-1) onto d: axis = (0,0,-1) x d = (dy, -dx, 0), angle = acos(-dz)
+  const angle = Math.acos(-dz);
+  const ax = [dy, -dx, 0];
+  const l = Math.hypot(ax[0], ax[1]) || 1;
+  const s = Math.sin(angle / 2);
+  json.extensionsUsed = [...new Set([...(json.extensionsUsed ?? []), "KHR_lights_punctual"])];
+  (json.extensions ??= {}).KHR_lights_punctual = { lights: [{ type: "directional", color: [1, 1, 1], intensity: LIT.sun * Math.PI }] };
+  json.nodes ??= [];
+  const node = json.nodes.push({ name: "harness-sun", rotation: [(ax[0] / l) * s, (ax[1] / l) * s, 0, Math.cos(angle / 2)], extensions: { KHR_lights_punctual: { light: 0 } } }) - 1;
+  const scene = json.scenes[json.scene ?? 0];
+  (scene.nodes ??= []).push(node);
+  return json;
+}
+
 window.harnessRender = async (req) => {
   await envReady;
   canvas.width = req.width;
   canvas.height = req.height;
-  const gltf = await loader.loadGltf(["asset.gltf", new File([req.gltf], "asset.gltf", { type: "model/gltf+json" })], undefined, false);
+  const lit = req.lighting === "lit";
+  rp.usePunctual = lit;
+  rp.iblIntensity = lit ? LIT.ambient : 1;
+  let source: string | Uint8Array = req.gltf;
+  if (lit && !req.glb) source = JSON.stringify(withSun(JSON.parse(req.gltf)));
+  const file = req.glb
+    ? new File([Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0))], "asset.glb", { type: "model/gltf-binary" })
+    : new File([source], "asset.gltf", { type: "model/gltf+json" });
+  const gltf = await loader.loadGltf([file.name, file], undefined, false);
   if (!gltf?.scenes?.[gltf.scene ?? 0]) throw new Error("sample renderer loaded no scene: " + JSON.stringify(Object.keys(gltf ?? {})) + " scene=" + gltf?.scene + " scenes=" + gltf?.scenes?.length);
   state.gltf = gltf;
   state.sceneIndex = gltf.scene ?? 0;

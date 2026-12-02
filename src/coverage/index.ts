@@ -18,7 +18,7 @@ export * from "./types";
 export { BEHAVIOURS } from "./behaviours";
 
 /** Oracles that decide pass/fail from the render alone (a wrong viewer shows a red X). */
-export const SELF_VERIFYING: OracleKind[] = ["occlude", "reveal", "uvSelect", "subtractive"];
+export const SELF_VERIFYING: OracleKind[] = ["occlude", "reveal", "uvSelect", "subtractive", "mustRefuse"];
 
 export interface MutantStats {
   total: number;
@@ -134,7 +134,7 @@ function coverOf(f: FeatureModule, id: string, entries: ManifestEntry[]): ItemCo
         if (!m || (m.covers && !m.covers.includes(id))) continue;
         let red = seen.get(em.id) ?? false;
         if (!red) {
-          if (m.rewrite || m.evalOptions) red = true; // proven red by the geometry tests (rewrite / sceneEval)
+          if (m.rewrite || m.rewriteGlb || m.evalOptions) red = true; // proven red by the geometry tests (rewrite / sceneEval)
           else if (f.simulate) red = f.simulate(e.markers, em.viewer).flat().includes("red");
         }
         seen.set(em.id, red);
@@ -142,8 +142,8 @@ function coverOf(f: FeatureModule, id: string, entries: ManifestEntry[]): ItemCo
   const defs = [...seen.keys()].map((k) => f.mutants!.find((x) => x.id === k)!);
   const mutants: MutantStats = {
     total: defs.length,
-    renderVerified: defs.filter((m) => m.rewrite).length,
-    evaluatorOnly: defs.filter((m) => !m.rewrite).length,
+    renderVerified: defs.filter((m) => m.rewrite || m.rewriteGlb).length,
+    evaluatorOnly: defs.filter((m) => !m.rewrite && !m.rewriteGlb).length,
     red: [...seen.values()].filter(Boolean).length
   };
   const selfVerifying = [...oracles].some((o) => SELF_VERIFYING.includes(o));

@@ -51,6 +51,11 @@ const UNTESTABLE: Record<string, string> = {
   "asset.minVersion": "a loader cannot show the difference visually (it either loads or refuses)",
   "accessor.min": "bounds hint; a renderer need not read it",
   "accessor.max": "bounds hint; a renderer need not read it",
+  "asset.version": "a loader either accepts the version or refuses the asset (like asset.minVersion); every test asset carries it, a render cannot show the difference",
+  "glTF.asset": "required bookkeeping object: its only rendering-relevant member is asset.version (see there)",
+  "bufferView.target": "optional hint (GPU buffer binding); the spec lets viewers ignore it and every asset must render without it",
+  "bufferView.target=34962": "optional hint (ARRAY_BUFFER); see bufferView.target",
+  "bufferView.target=34963": "optional hint (ELEMENT_ARRAY_BUFFER); see bufferView.target",
   "glTFProperty.extras": "application-specific data, not visually testable"
 };
 const ATTRIBUTES = ["POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0", "JOINTS_0", "WEIGHTS_0"];

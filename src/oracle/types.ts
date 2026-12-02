@@ -1,4 +1,8 @@
-export type OracleKind = "occlude" | "reveal" | "uvSelect" | "subtractive" | "comparePair" | "goldenOnly";
+export type OracleKind = "occlude" | "reveal" | "uvSelect" | "subtractive" | "comparePair" | "goldenOnly" | "mustRefuse";
+/**
+ * mustRefuse: the asset is valid but REQUIRES something a viewer cannot know (an unknown extension). Its visible content
+ * is a red X ("this should not have loaded"), so a correct viewer shows an error or nothing; a render that shows the X fails.
+ */
 export type Colour = "green" | "red" | "other";
 
 export interface Box {

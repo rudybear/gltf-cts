@@ -4,20 +4,37 @@
  * orthographic camera mapped to Babylon space by `babylonCamera` (harness/camera.ts).
  */
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { babylonCamera } from "../camera";
 import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
 import { capture } from "./capture";
+import { LIT, normalised } from "./lighting";
 import "./types";
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 const { engine, scene, camera } = createBabylonStage(canvas);
+const ambient = scene.getLightByName("ambient") as HemisphericLight;
+// "lit" staging: the directional light is created once, intensity 0 (off) in the flat staging. Babylon is left-handed with the
+// loader's __root__ conversion, so a glTF direction (x, y, z) is (-x, y, z) in Babylon space (like the camera).
+const [lx, ly, lz] = normalised(LIT.direction);
+const sun = new DirectionalLight("sun", new Vector3(-lx, ly, lz), scene);
+sun.diffuse = Color3.White();
+sun.specular = Color3.White();
+sun.intensity = 0;
 const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
 const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
 
 window.harnessRender = async (req) => {
   engine.setHardwareScalingLevel(1);
   engine.setSize(req.width, req.height);
-  const container = await loadIntoScene(scene, new TextEncoder().encode(req.gltf), "gltf");
+  const lit = req.lighting === "lit";
+  ambient.intensity = lit ? LIT.ambient : 1;
+  sun.intensity = lit ? LIT.sun * Math.PI : 0; // Babylon's PBR divides a directional light's Lambert term by PI, unlike its ambient
+  const container = req.glb
+    ? await loadIntoScene(scene, Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb")
+    : await loadIntoScene(scene, new TextEncoder().encode(req.gltf), "gltf");
   try {
     if (req.assetCamera !== undefined) {
       // Camera test: render through the camera the glTF loader created for cameras[assetCamera]. Babylon takes the aspect
