@@ -1,0 +1,17 @@
+{
+  "_doc": "Known renderer gaps: asset permutations where a renderer is expected to show a red X or fail to load although the asset is valid and the CPU oracle (src/oracle/sceneEval.ts) proves it correct. Keyed by renderer; `where` uses the --where syntax.",
+  "three.js r180 GLTFLoader": [
+    {
+      "featureId": "mesh.morphStatic",
+      "where": "attribute=TEXCOORD_0;weightsOn=mesh",
+      "expect": "red",
+      "reason": "GLTFLoader.addMorphTargets only builds morph attributes for POSITION, NORMAL and COLOR_0 targets; TEXCOORD_n morph targets (valid core glTF 2.0) are silently ignored, so the base UVs stay on the X tile and the X shows."
+    },
+    {
+      "featureId": "mesh.morphStatic",
+      "where": "attribute=TEXCOORD_0;weightsOn=node,both",
+      "expect": "load-error",
+      "reason": "Same limitation: the geometry has no morph targets, but the loader then assigns node.weights to mesh.morphTargetInfluences, which is undefined: TypeError 'Cannot set properties of undefined (setting 0)'. The whole asset fails to load, and so does the Mesh_Morph sheet (it contains these cells)."
+    }
+  ]
+}

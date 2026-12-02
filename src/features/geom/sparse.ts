@@ -1,0 +1,112 @@
+/**
+ * Accessor_Sparse (accessor.sparse): sparse accessors with and without a base bufferView.
+ *
+ * target=POSITION   the ✓ plate's POSITION accessor is sparse. Local corners are [0,W]^2 (node moved to
+ *                   centre it) so vertex 0 = (0,0,0) is the zero default. Base present: base holds the correct
+ *                   BL, BR and zeros for TR, TL; sparse [2,3] substitutes them (a viewer ignoring sparse
+ *                   draws degenerate triangles). Base absent: sparse [1,2,3] fills everything but vertex 0.
+ * target=TEXCOORD_0 positions are plain; the UV accessor is sparse. Base present: base UVs are right for
+ *                   BL, BR and on the X tile for TR, TL; sparse [2,3] substitutes the check window. Base absent: base = zeros (texel (0,0)
+ *                   is a red X tile) and sparse [0..3] supplies the check window.
+ * indexType         the sparse index componentType (ubyte/ushort/uint).
+ */
+import { f32, u16, u32, u8 } from "../../builder/bytes";
+import { CT } from "../../builder/doc";
+import {
+  addCheckMarker, addXPlate, atlasMaterial, ATLAS_BL, bounds, CHECK_BL, CHECK_SIZE, CHECK_Z, corners, cornerUvs, mutant,
+  normalsZ, X_TR
+} from "./common";
+import { registerFeature } from "../registry";
+import type { FeatureModule } from "../types";
+
+const ICT = { u8: CT.u8, u16: CT.u16, u32: CT.u32 } as const;
+
+export const sparse: FeatureModule = registerFeature({
+  id: "accessor.sparse",
+  group: "Accessor_Sparse",
+  summary: "Sparse accessors: with/without a base bufferView, sparse index type, on POSITION or TEXCOORD_0.",
+  axes: [
+    { name: "base", values: ["present", "absent"] },
+    { name: "indexType", values: ["u8", "u16", "u32"] },
+    { name: "target", values: ["POSITION", "TEXCOORD_0"] }
+  ],
+  oracle: "occlude",
+  build(p, cell) {
+    const doc = cell.scene.doc;
+    addXPlate(cell);
+    const present = p.base === "present";
+    const ict = p.indexType as "u8" | "u16" | "u32";
+    const idxBytes = (ids: number[]) => (ict === "u8" ? u8(ids) : ict === "u16" ? u16(ids) : u32(ids));
+    const attributes: Record<string, number> = {};
+
+    const sparseAccessor = (type: "VEC2" | "VEC3", base: number[][] | undefined, ids: number[], values: number[][], extra: Record<string, unknown>) => {
+      const n = type === "VEC3" ? 3 : 2;
+      const baseView = base ? doc.addView(f32(base.flat()), { target: 34962 }) : undefined;
+      const iv = doc.addView(idxBytes(ids));
+      const vv = doc.addView(f32(values.flat()));
+      return doc.addAccessor({
+        ...(baseView !== undefined ? { bufferView: baseView } : {}),
+        componentType: CT.f32,
+        count: 4,
+        type,
+        ...extra,
+        sparse: {
+          count: ids.length,
+          indices: { bufferView: iv, componentType: ICT[ict] },
+          values: { bufferView: vv }
+        }
+      });
+      void n;
+    };
+
+    let nodeT: [number, number, number] | undefined;
+    if (p.target === "POSITION") {
+      const W = CHECK_SIZE;
+      const local: number[][] = [[0, 0, 0], [W, 0, 0], [W, W, 0], [0, W, 0]];
+      const b = bounds(local);
+      const zero = [0, 0, 0];
+      attributes.POSITION = present
+        ? sparseAccessor("VEC3", [local[0], local[1], zero, zero], [2, 3], [local[2], local[3]], b)
+        : sparseAccessor("VEC3", undefined, [1, 2, 3], [local[1], local[2], local[3]], b);
+      attributes.TEXCOORD_0 = doc.addTexCoords(cornerUvs(CHECK_BL).flat());
+      nodeT = [-W / 2, -W / 2, CHECK_Z];
+    } else {
+      const q = corners();
+      attributes.POSITION = doc.addPositions(q.flat(), ...(Object.values(bounds(q)) as [number[], number[]]));
+      const good = cornerUvs(CHECK_BL);
+      const bad = cornerUvs(X_TR);
+      attributes.TEXCOORD_0 = present
+        ? sparseAccessor("VEC2", [good[0], good[1], bad[2], bad[3]], [2, 3], [good[2], good[3]], {})
+        : sparseAccessor("VEC2", undefined, [0, 1, 2, 3], good, {});
+    }
+    attributes.NORMAL = normalsZ(doc, 4);
+    const indices = doc.addIndices16([0, 1, 2, 0, 2, 3]);
+    const mesh = doc.push("meshes", {
+      name: "check.plate",
+      primitives: [{ attributes, indices, material: atlasMaterial(cell, ATLAS_BL), mode: 4 }]
+    });
+    cell.addChild(cell.scene.node({ name: "check.plate", mesh, translation: nodeT }));
+    addCheckMarker(cell);
+    void u32;
+  },
+  mutants: [
+    mutant({
+      id: "ignores-sparse",
+      description: "Viewer ignores accessor.sparse and uses only the base data (zeros when there is no bufferView)",
+      effective: () => true,
+      rewrite: (j) => j.accessors.forEach((a: any) => delete a.sparse) // eslint-disable-line @typescript-eslint/no-explicit-any
+    }),
+    mutant({
+      id: "ignores-sparse-base",
+      description: "Viewer applies sparse substitution onto zeros instead of the base bufferView data",
+      effective: (p) => p.base === "present",
+      rewrite: (j) => j.accessors.forEach((a: any) => a.sparse && delete a.bufferView) // eslint-disable-line @typescript-eslint/no-explicit-any
+    }),
+    mutant({
+      id: "sparse-indices-as-u16",
+      description: "Viewer reads the sparse index list as UNSIGNED_SHORT whatever its componentType",
+      effective: (p) => p.indexType !== "u16",
+      rewrite: (j) => j.accessors.forEach((a: any) => a.sparse && (a.sparse.indices.componentType = 5123)) // eslint-disable-line @typescript-eslint/no-explicit-any
+    })
+  ]
+});

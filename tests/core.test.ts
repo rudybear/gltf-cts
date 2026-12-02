@@ -28,7 +28,7 @@ describe("generateSuite", () => {
   });
 
   it("manifest.json and test-index.json have the documented shape", () => {
-    const { files, tests } = generateSuite();
+    const { files, tests } = generateSuite({ features: ["sampler.wrap"] });
     const m = JSON.parse(dec.decode(files.get("manifest.json")!));
     expect(m.generator).toBe("gltf-cts 0.1.0");
     expect(m.specVersion).toBe("2.0");
@@ -44,7 +44,7 @@ describe("generateSuite", () => {
     expect(idx[0]).toMatchObject({ name: "Texture_Sampler_01", tags: ["testing", "core"] });
     expect(idx[0].variants["glTF-Binary"]).toBe("Positive/Texture_Sampler/Texture_Sampler_01/glTF-Binary/Texture_Sampler_01.glb");
     expect(tests).toHaveLength(11);
-    expect(manifestFor({})).toEqual(tests);
+    expect(manifestFor({ features: ["sampler.wrap"] })).toEqual(tests);
   });
 
   it("the sheet has one node per cell, named by params, and deduplicates textures and samplers", () => {

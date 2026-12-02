@@ -49,6 +49,8 @@ export class Doc {
   json: Record<string, any>;
   private w = new BinWriter();
   images: DocImage[] = [];
+  /** Additional buffers (index 1..): always emitted as data-URI buffers, in every format. */
+  private extraBuffers: Uint8Array[] = [];
 
   constructor(opts: { version?: string; minVersion?: string } = {}) {
     this.json = { asset: { version: opts.version ?? "2.0", generator: GENERATOR } };
@@ -80,6 +82,14 @@ export class Doc {
   addIndices16(values: number[]): number {
     const bv = this.addView(u16(values), { target: 34963 });
     return this.addAccessor({ bufferView: bv, componentType: CT.u16, count: values.length, type: "SCALAR" });
+  }
+  /** Register an additional buffer (index >= 1, data URI in every format; GLB only allows buffer 0 as BIN chunk). */
+  addBuffer(bytes: Uint8Array): number {
+    this.extraBuffers.push(padTo(bytes, 4));
+    return this.extraBuffers.length;
+  }
+  private appendExtraBuffers(json: Record<string, any>): void {
+    for (const b of this.extraBuffers) (json.buffers ??= []).push({ byteLength: b.length, uri: dataUri(b) });
   }
   push(key: string, obj: unknown): number {
     const arr = (this.json[key] ??= []) as unknown[];
@@ -130,12 +140,15 @@ export class Doc {
     const bin = w.bytes();
     if (format === "glTF-Binary") {
       if (bin.length) json.buffers = [{ byteLength: bin.length }];
+      this.appendExtraBuffers(json);
       out.set(`${base}.glb`, glb2([{ type: T_JSON, bytes: compact(json) }, ...(bin.length ? [{ type: T_BIN, bytes: bin }] : [])]));
     } else if (format === "glTF-Embedded") {
       if (bin.length) json.buffers = [{ byteLength: bin.length, uri: dataUri(bin) }];
+      this.appendExtraBuffers(json);
       out.set(`${base}.gltf`, pretty(json));
     } else {
       if (bin.length) json.buffers = [{ byteLength: bin.length, uri: `${base}.bin` }];
+      this.appendExtraBuffers(json);
       out.set(`${base}.gltf`, pretty(json));
       if (bin.length) out.set(`${base}.bin`, bin);
       for (const [f, b] of sidecars) out.set(f, b);

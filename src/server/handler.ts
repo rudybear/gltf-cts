@@ -77,7 +77,7 @@ export function createHandler(opts: HandlerOptions = {}): (req: IncomingMessage,
     const f = listFeatures().find((x) => x.group === group);
     if (!f) return undefined;
     let rendered;
-    if (name === sheetName(f)) rendered = renderSheet(f, planTests({ features: [f.id] }));
+    if (name === sheetName(f) && f.sheet !== false) rendered = renderSheet(f, planTests({ features: [f.id] }));
     else {
       const plan = plans().get(name);
       if (!plan || plan.feature !== f) return undefined;
@@ -108,10 +108,13 @@ export function createHandler(opts: HandlerOptions = {}): (req: IncomingMessage,
     const groups = new Map<string, ManifestEntry[]>();
     for (const t of tests) groups.set(t.group, [...(groups.get(t.group) ?? []), t]);
     const rows = (t: ManifestEntry) => {
-      const p = (f: Format) => `/assets/${t.group}/${t.name}/${f}/${t.files[f]!.split("/").pop()}`;
-      const view = `${VIEWER}?model=${encodeURIComponent(origin + p("glTF-Binary"))}`;
+      const p = (f: Format) => `/assets/${t.group}/${t.name}/${f}/${t.files[f]?.split("/").pop()}`;
+      const link = (f: Format, label: string) => (t.files[f] ? `<a href="${p(f)}">${label}</a>` : "");
+      // some permutations cannot be carried by GLB (e.g. a second buffer): fall back to the embedded glTF for the viewer link
+      const viewFmt: Format = t.files["glTF-Binary"] ? "glTF-Binary" : "glTF-Embedded";
+      const view = `${VIEWER}?model=${encodeURIComponent(origin + p(viewFmt))}`;
       const params = t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", ");
-      return `<tr><td>${esc(t.name)}</td><td>${esc(params)}</td><td><a href="${p("glTF-Binary")}">GLB</a> · <a href="${p("glTF-Embedded")}">glTF (embedded)</a> · <a href="${p("glTF")}">glTF</a> · <a href="/assets/${t.group}/${t.name}/metadata.json">metadata</a></td><td><a href="${esc(view)}">View in Khronos Sample Viewer</a></td></tr>`;
+      return `<tr><td>${esc(t.name)}</td><td>${esc(params)}</td><td>${[link("glTF-Binary", "GLB"), link("glTF-Embedded", "glTF (embedded)"), link("glTF", "glTF")].filter(Boolean).join(" · ")} · <a href="/assets/${t.group}/${t.name}/metadata.json">metadata</a></td><td><a href="${esc(view)}">View in Khronos Sample Viewer</a></td></tr>`;
     };
     const body = [...groups].map(([g, ts]) => `<h2>${esc(g)}</h2><table><tr><th>Test</th><th>Parameters</th><th>Download</th><th>Viewer</th></tr>${ts.map(rows).join("")}</table>`).join("");
     return `<!doctype html><html><head><meta charset="utf-8"><title>gltf-cts</title><style>body{font:14px system-ui;margin:2em}td,th{padding:2px 10px;text-align:left}</style></head><body><h1>gltf-cts</h1><p>Self-verifying glTF conformance assets: green check = pass, red X = fail. API: <a href="/api/features">/api/features</a>, <a href="/api/tests">/api/tests</a>, <a href="/api/manifest.json">/api/manifest.json</a>, <a href="/api/test-index.json">/api/test-index.json</a>.</p>${body}</body></html>`;

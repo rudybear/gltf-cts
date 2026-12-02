@@ -116,7 +116,14 @@ src/cli.ts, src/server/*, src/node/*, src/validate.ts                  Node-only
    effectively renders).
 2. For CPU-checkable oracles add `simulate(markers, viewer)`; the generic tests then require green for
    the correct reading and red for each mutant.
-3. Import it from `src/features/index.ts`. Nothing in `permute`, `emit`, `core`, the CLI or the server
+3. Geometric (occlusion / reveal) modules also declare, per mutant, `rewrite(json, p)` (the generated glTF as a broken
+   viewer reads it) and/or `evalOptions`; `src/oracle/sceneEval.ts` is a browser-safe CPU scene evaluator (accessor
+   decoding incl. sparse, node worlds, morph weights, static skinning, primitive modes, front-face rule, visibility)
+   that `tests/geom.test.ts` uses to prove the correct reading covers the red X and every mutant exposes it.
+   Optional module flags: `sheet: false` (no sheet, e.g. several scenes), `unsupportedFormats(p)` (formats that cannot
+   carry a permutation, e.g. a second buffer in GLB), `finalize(p, doc)` (restructure the finished single-cell document).
+   `expected-failures.json` lists renderer gaps found while rendering the assets.
+4. Import it from `src/features/index.ts`. Nothing in `permute`, `emit`, `core`, the CLI or the server
    changes.
 
 ## Texture_Sampler (`sampler.wrap`)
@@ -131,3 +138,19 @@ on the check tile. Filters are NEAREST, no mipmaps. See the header of `src/featu
 
 `pnpm test` (vitest), `pnpm typecheck`. CI: install, typecheck, test, `gltf-cts check`,
 `gltf-cts generate --out $RUNNER_TEMP/out`, `gltf-cts validate $RUNNER_TEMP/out`.
+
+## Geometry and structure groups (occlude / reveal)
+
+Every cell has a red X plate (0.80 wide, +0.01 z) under a green check plate (0.86 wide, +0.02 z) that only
+covers it when the feature is read correctly. Headers of `src/features/geom/*.ts` document each design.
+
+| Group (`id`) | Axes | Valid / total |
+| --- | --- | --- |
+| Buffer_Layout (`buffer.layout`) | tight/interleaved, accessor byteOffset, bufferView byteOffset, 1/2 buffers (buffer 1 is a data URI, so those cells have no GLB) | 12 |
+| Accessor_ComponentType (`accessor.componentType`) | indices none/u8/u16/u32, TEXCOORD_0 float/unorm8/unorm16, COLOR_0 VEC3/VEC4 x float/unorm8/unorm16 (one factor at a time) | 12 |
+| Accessor_Sparse (`accessor.sparse`) | base present/absent, index type u8/u16/u32, POSITION/TEXCOORD_0 | 12 |
+| Mesh_PrimitiveMode (`mesh.primitiveMode`) | 7 modes x indexed (line/point modes are goldenOnly ✓ glyphs) | 14 |
+| Node_Transform (`node.transform`) | matrix/TRS/T/R/S, depth 1-3, negative scale none/one/three axes | 33 |
+| Scene (`scene.default`) | `scene` 0/1/omitted, 1/2 scenes (no sheet) | 4 |
+| Mesh_Morph (`mesh.morphStatic`) | weights on mesh/node/both, 1/2 targets, POSITION/TEXCOORD_0 | 12 |
+| Skin_Static (`skin.static`) | 1/2 joints, inverseBindMatrices present/absent, skeleton set/unset, JOINTS_0 u8/u16 | 16 |

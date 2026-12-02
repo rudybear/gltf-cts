@@ -2,7 +2,7 @@
  * Pure generator core (browser-safe: no node:* imports, no filesystem).
  * `generateSuite` -> Map<relPath, bytes> is what the CLI writes and the server serves.
  */
-import { FORMATS, type Format } from "./builder/doc";
+import { FORMATS, type Doc, type Format } from "./builder/doc";
 import { composeCell, composeSheet, type AssetResult, type CellSpec } from "./cell/sheet";
 import {
   FORMAT_DIRS, groupReadme, mainFile, manifestJson, metadataJson, pad, paramText, testDir, testIndexJson,
@@ -80,7 +80,8 @@ export function cellSpec(plan: TestPlan): CellSpec {
   return {
     name: f.axes.map((a) => `${a.name}=${describeValue(a, params[a.name])}`).join(","),
     labelLines: [plan.name, ...f.axes.map((a) => `${a.name}=${describeValue(a, params[a.name])}`)],
-    build: (cell) => f.build(params, cell)
+    build: (cell) => f.build(params, cell),
+    ...(f.finalize ? { finalize: (doc: Doc) => f.finalize!(params, doc) } : {})
   };
 }
 const sceneSpec = (f: FeatureModule) => ({ minVersion: f.minVersion, extensionsUsed: f.extensionsUsed });
@@ -133,11 +134,14 @@ function renderAsset(
   };
 }
 
+const supported = (f: FeatureModule, plans: Params[], formats: Format[]): Format[] =>
+  formats.filter((fmt) => !plans.some((p) => f.unsupportedFormats?.(p).includes(fmt)));
+
 export function renderTest(plan: TestPlan, formats: Format[] = FORMATS, emit = true): Rendered {
-  return renderAsset(plan.feature, plan.name, "cell", plan.params, buildCellAsset(plan), formats, {}, emit);
+  return renderAsset(plan.feature, plan.name, "cell", plan.params, buildCellAsset(plan), supported(plan.feature, [plan.params], formats), {}, emit);
 }
 export function renderSheet(f: FeatureModule, plans: TestPlan[], formats: Format[] = FORMATS, emit = true): Rendered {
-  return renderAsset(f, sheetName(f), "sheet", {}, buildSheetAsset(f, plans), formats, { cells: plans.map((p) => cellSpec(p).name) }, emit);
+  return renderAsset(f, sheetName(f), "sheet", {}, buildSheetAsset(f, plans), supported(f, plans.map((p) => p.params), formats), { cells: plans.map((p) => cellSpec(p).name) }, emit);
 }
 
 export interface Suite {
@@ -204,7 +208,7 @@ function suite(q: Query, emit: boolean): Suite {
         for (const [k, v] of r.files) files.set(k, v);
         rows.push(r.entry);
       }
-    if (layouts.includes("sheet")) {
+    if (layouts.includes("sheet") && f.sheet !== false) {
       const r = renderSheet(f, mine, formats, emit);
       for (const [k, v] of r.files) files.set(k, v);
       rows.push(r.entry);
@@ -245,6 +249,7 @@ export function generateOne(featureId: string, params: Params, format: Format = 
   const ok = f.valid ? f.valid(full) : true;
   if (ok !== true) throw new QueryError("invalid parameter combination", { reason: ok });
   const plan = planTests({ features: [featureId], where, coverage: "full" })[0];
+  if (f.unsupportedFormats?.(full).includes(format)) throw new QueryError(`format ${format} cannot carry this permutation`, { unsupported: f.unsupportedFormats(full) });
   const r = renderTest(plan, [format]);
   const path = mainFile(f.group, plan.name, format);
   return { name: plan.name, path, bytes: r.files.get(path)!, files: r.files, entry: r.entry };

@@ -35,6 +35,8 @@ export interface TexturedMarkerSpec {
 
 export interface CellResult {
   node: number;
+  /** Extra scene roots that must not sit under the cell node (e.g. skinned mesh nodes). */
+  extraRoots?: number[];
   markers: MarkerMeta[];
   bounds: Box;
 }
@@ -80,6 +82,7 @@ export function addLabelQuad(
 export class CellBuilder {
   private children: number[] = [];
   private markers: MarkerMeta[] = [];
+  private extraRoots: number[] = [];
   private bounds: Box;
 
   constructor(
@@ -126,6 +129,16 @@ export class CellBuilder {
     };
   }
 
+  /** Attach an already-created node (built via `scene.node` / `scene.doc.push`) under the cell node. */
+  addChild(node: number): void {
+    this.children.push(node);
+  }
+
+  /** Add a node as an additional scene root instead of a cell child. */
+  addRoot(node: number): void {
+    this.extraRoots.push(node);
+  }
+
   addMarker(m: Omit<MarkerMeta, "cell">): void {
     this.markers.push({ ...m, cell: this.name });
   }
@@ -160,6 +173,7 @@ export class CellBuilder {
     const b = this.bounds;
     return {
       node,
+      ...(this.extraRoots.length ? { extraRoots: this.extraRoots } : {}),
       markers: this.markers,
       bounds: { min: b.min.map(r6) as Box["min"], max: b.max.map(r6) as Box["max"] }
     };

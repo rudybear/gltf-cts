@@ -158,7 +158,7 @@ describe("server", () => {
   it("api/tests, manifest.json and test-index.json follow the query and match the generator", async () => {
     const t = (await (await fetch(`${base}/api/tests?feature=sampler.wrap&where=wrapS=MIRRORED_REPEAT;wrapT=REPEAT,CLAMP_TO_EDGE&layout=cells`)).json()) as { tests: { name: string; params: Record<string, unknown> }[] };
     expect(t.tests.map((x) => x.name)).toEqual(["Texture_Sampler_08", "Texture_Sampler_09"]);
-    const pw = (await (await fetch(`${base}/api/tests?coverage=pairwise&layout=cells`)).json()) as { tests: unknown[] };
+    const pw = (await (await fetch(`${base}/api/tests?feature=sampler.wrap&coverage=pairwise&layout=cells`)).json()) as { tests: unknown[] };
     expect(pw.tests).toHaveLength(10);
     const m = await (await fetch(`${base}/api/manifest.json`)).text();
     expect(m).toBe(Buffer.from(generateSuite().files.get("manifest.json")!).toString());
