@@ -18,7 +18,10 @@ export interface Result {
   /** xfail/xpass: why; skipped/error: what happened. */
   note?: string;
   markers?: Slim[];
+  /** This render's PNG relative to the report directory. */
   image?: string;
+  /** Golden / failure-mode screenshot path relative to the goldens root (`<Group>/<Name>/screenshot/*.png`), when written. */
+  golden?: string;
 }
 export type Slim = Pick<MarkerStats, "id" | "cell" | "oracle" | "mode" | "n" | "fGreen" | "fRed" | "pair"> & { mean: number[] };
 
@@ -54,7 +57,7 @@ const cnt = (o: Record<string, number>, k: string) => o[k] ?? 0;
 
 export function reportMd(results: Result[], summaries: Record<string, RendererSummary>): string {
   const L: string[] = ["# Render report", ""];
-  L.push("Real asset: every marker majority green and at most " + THRESHOLDS.realRedMax * 100 + "% red. Mutant: some marker at least " + THRESHOLDS.mutantRedMin * 100 + "% red (strong), or less than " + THRESHOLDS.mutantGreenMax * 100 + "% green (weak). comparePair: mean colours within " + THRESHOLDS.pairTolerance + "/255. goldenOnly: screenshot only (info).", "");
+  L.push("Real asset: every marker majority green and at most " + THRESHOLDS.realRedMax * 100 + "% red. Mutant: some marker at least " + THRESHOLDS.mutantRedMin * 100 + "% red (strong), or less than " + THRESHOLDS.mutantGreenMax * 100 + "% green (weak; " + THRESHOLDS.pointsGreenMin * 100 + "% for sample-point markers). comparePair: mean colours within " + THRESHOLDS.pairTolerance + "/255. goldenOnly: screenshot only (info).", "");
   L.push("| Renderer | Real pass | fail | xfail | error | info | Mutants caught | (weak) | missed | xfail | skipped | info |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   for (const [name, s] of Object.entries(summaries))
     L.push(`| ${name}: ${s.info} | ${cnt(s.real, "pass")} | ${cnt(s.real, "fail")} | ${cnt(s.real, "xfail")} | ${cnt(s.real, "error")} | ${cnt(s.real, "info")} | ${cnt(s.mutants, "caught")} | ${s.weak} | ${cnt(s.mutants, "missed")} | ${cnt(s.mutants, "xfail")} | ${cnt(s.mutants, "skipped")} | ${cnt(s.mutants, "info")} |`);
@@ -93,4 +96,37 @@ function worst(r: Result): string {
   if (!m.length) return "";
   const pick = r.mutant ? m.reduce((a, b) => (b.fRed > a.fRed ? b : a)) : m.reduce((a, b) => (b.fGreen < a.fGreen ? b : a));
   return `${pick.cell ?? ""} ${pick.id}: green ${pick.fGreen}, red ${pick.fRed}${pick.pair ? `, pair diff ${pick.pair.diff}` : ""}`.trim();
+}
+
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Self-contained HTML page of the same data as report.md (summary, notable results, per-test thumbnails). */
+export function reportHtml(results: Result[], summaries: Record<string, RendererSummary>): string {
+  const renderers = Object.keys(summaries);
+  const n = (o: Record<string, number>, k: string) => o[k] ?? 0;
+  const rows = renderers.map((r) => {
+    const s = summaries[r];
+    return `<tr><th>${esc(r)}</th><td>${esc(s.info)}</td><td class="ok">${n(s.real, "pass")}</td><td class="bad">${n(s.real, "fail") + n(s.real, "error")}</td><td>${n(s.real, "xfail")}</td><td>${n(s.real, "info")}</td><td class="ok">${n(s.mutants, "caught")}</td><td>${s.weak}</td><td class="bad">${n(s.mutants, "missed")}</td><td>${n(s.mutants, "xfail")}</td><td>${n(s.mutants, "skipped") + n(s.mutants, "error")}</td></tr>`;
+  });
+  const tests = [...new Set(results.map((r) => r.test))];
+  const body = tests.map((t) => {
+    const cells = renderers.map((rn) => {
+      const mine = results.filter((r) => r.test === t && r.renderer === rn);
+      const real = mine.find((r) => !r.mutant);
+      const m = mine.filter((r) => r.mutant);
+      const caught = m.filter((r) => r.status === "caught").length;
+      const img = real?.image ? `<a href="${real.image}"><img src="${real.image}" height="90" loading="lazy"></a>` : "";
+      return `<td>${img}<br><span class="${real && isFailure(real.status) ? "bad" : real?.status === "pass" ? "ok" : ""}">${real?.status ?? "-"}</span></td><td>${m.length ? `${caught}/${m.length}` : "-"}</td>`;
+    });
+    return `<tr><th>${esc(t)}</th>${cells.join("")}</tr>`;
+  });
+  const notable = results.filter((r) => isFailure(r.status) || r.status === "xfail" || r.status === "xpass" || (r.status === "caught" && r.strength === "weak"));
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>gltf-cts render report</title>
+<style>body{font:14px system-ui,sans-serif;margin:16px;max-width:1200px;color:#222}table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}.ok{color:#0a7a3c}.bad{color:#c0261c;font-weight:600}img{image-rendering:pixelated;border:1px solid #ccc}</style></head><body>
+<h1>Render report</h1><p><a href="../">back to the suite</a> | <a href="report.json">report.json</a> | <a href="report.md">report.md</a></p>
+<p>Real asset: every marker majority green (at least ${THRESHOLDS.realGreenMin * 100}%) and at most ${THRESHOLDS.realRedMax * 100}% red. Mutant ("what a broken viewer shows"): some marker at least ${THRESHOLDS.mutantRedMin * 100}% red (strong) or under ${THRESHOLDS.mutantGreenMax * 100}% green (weak). comparePair: mean colours within ${THRESHOLDS.pairTolerance}/255. goldenOnly: screenshot only.</p>
+<table><thead><tr><th>Renderer</th><th>GPU</th><th>Real pass</th><th>fail/error</th><th>xfail</th><th>info</th><th>Mutants caught</th><th>(weak)</th><th>missed</th><th>xfail</th><th>skipped/error</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+<h2>Failures, known gaps and weak catches</h2>${notable.length ? `<table><thead><tr><th>Renderer</th><th>Test</th><th>Mutant</th><th>Status</th><th>Note</th></tr></thead><tbody>${notable.map((r) => `<tr><td>${esc(r.renderer)}</td><td>${esc(r.test)}</td><td>${esc(r.mutant ?? "(real)")}</td><td class="${isFailure(r.status) ? "bad" : ""}">${r.status === "caught" ? "weak" : r.status}</td><td>${esc(r.note ?? worst(r))}</td></tr>`).join("")}</tbody></table>` : "<p>None.</p>"}
+<h2>Per test</h2><table><thead><tr><th>Test</th>${renderers.map((r) => `<th>${esc(r)} real</th><th>${esc(r)} mutants caught</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody></table></body></html>
+`;
 }

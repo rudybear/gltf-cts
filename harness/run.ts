@@ -13,7 +13,7 @@ import { fitCamera, imageSize } from "./camera";
 import { launch, openRenderer, type RendererPage } from "./browser";
 import { loadExpected, findExpected } from "./expected";
 import { applyMutant, injectCamera } from "./mutate";
-import { isFailure, reportJson, reportMd, slim, summarise, type Result, type Status } from "./report";
+import { isFailure, reportHtml, reportJson, reportMd, slim, summarise, type Result, type Status } from "./report";
 import { startPageServer } from "./server";
 import { THRESHOLDS } from "./thresholds";
 
@@ -92,8 +92,11 @@ export async function main(argv: string[]): Promise<number> {
             fs.mkdirSync(path.dirname(path.join(outDir, rel)), { recursive: true });
             fs.writeFileSync(path.join(outDir, rel), res.png);
             res.result.image = rel;
-            if (goldens && rid === (renderers.includes("three") ? "three" : renderers[0]))
-              goldenFiles.set(`${t.group}/${t.name}/screenshot/${job.mutant ? `fail-${job.mutant}` : "screenshot"}.png`, res.png);
+            if (goldens && rid === (renderers.includes("three") ? "three" : renderers[0])) {
+              const g = `${t.group}/${t.name}/screenshot/${job.mutant ? `fail-${job.mutant}` : "screenshot"}.png`;
+              goldenFiles.set(g, res.png);
+              res.result.golden = g;
+            }
           }
         }
         process.stdout.write(`\r${rid}: ${t.name}                    `);
@@ -109,6 +112,7 @@ export async function main(argv: string[]): Promise<number> {
   const summaries = Object.fromEntries(renderers.map((r) => [r, summarise(results, r, infos[r] ?? r)]));
   fs.writeFileSync(path.join(outDir, "report.json"), reportJson(results, summaries));
   fs.writeFileSync(path.join(outDir, "report.md"), reportMd(results, summaries));
+  fs.writeFileSync(path.join(outDir, "index.html"), reportHtml(results, summaries));
   if (goldens) writeGoldens(goldens, goldenFiles, suite.tests);
 
   for (const [r, s] of Object.entries(summaries)) console.log(`${r} (${s.info}): real ${JSON.stringify(s.real)}; mutants ${JSON.stringify(s.mutants)}; weak ${s.weak}`);
@@ -145,7 +149,11 @@ async function renderOne(
     return { png: out.png, result: { ...base, status: v, markers: stats.map(slim), note: log.length ? `console: ${log[0].slice(0, 200)}` : undefined } };
   } catch (e) {
     page.drainLog();
-    return { result: { ...base, status: "error", note: String((e as Error).message ?? e).split("\n")[0].slice(0, 300) } };
+    const note = String((e as Error).message ?? e).split("\n")[0].replace(/^page\.evaluate: /, "").slice(0, 300);
+    // A corrupted (mutated) asset that the renderer cannot load or that crashes it is not an oracle failure; a real asset that does not render is.
+    return base.mutant
+      ? { result: { ...base, status: "skipped", note: `mutant asset not renderable: ${note}` } }
+      : { result: { ...base, status: "error", note } };
   }
 }
 

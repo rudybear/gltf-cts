@@ -120,14 +120,14 @@ export const isAsserted = (s: MarkerStats): boolean => (s.oracle === "comparePai
 export function markerPasses(s: MarkerStats, t: Thresholds = THRESHOLDS): boolean {
   if (s.n === 0) return false;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff <= t.pairTolerance;
-  return s.fGreen >= t.realGreenMin && s.fRed <= t.realRedMax;
+  return s.fGreen >= (s.mode === "points" ? t.pointsGreenMin : t.realGreenMin) && s.fRed <= t.realRedMax;
 }
 
 /** Mutant render: does this marker visibly show the failure? */
 export function markerCatches(s: MarkerStats, t: Thresholds = THRESHOLDS): boolean {
   if (s.n === 0) return false;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff > t.pairTolerance;
-  return s.fRed >= t.mutantRedMin || s.fGreen < t.mutantGreenMax;
+  return s.fRed >= t.mutantRedMin || s.fGreen < (s.mode === "points" ? t.pointsGreenMin : t.mutantGreenMax);
 }
 
 export type Verdict = "pass" | "fail" | "info";

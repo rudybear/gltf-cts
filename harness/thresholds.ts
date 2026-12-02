@@ -13,6 +13,12 @@ export const THRESHOLDS = {
   mutantRedMin: 0.25,
   /** ... or when less than this fraction is green (clearly not green). */
   mutantGreenMax: 0.5,
+  /**
+   * Sample-point markers (white art with a few coloured features, e.g. a frame and a check stroke): a mutant often
+   * flips only some of the points, so the green bar is higher: pass when at least this fraction of the points is
+   * green, and a mutant is caught when fewer are. Real assets measure 1.0 in every renderer.
+   */
+  pointsGreenMin: 0.8,
   /** comparePair: max per-channel difference (0..255) of the two swatches' mean colours still counted as equal. */
   pairTolerance: 24,
   /** Sample-point markers: patch radius in pixels is marker size / this, clamped to [1, 3]. */

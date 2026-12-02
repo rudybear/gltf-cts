@@ -1,6 +1,6 @@
 /** three.js preview: orthographic front camera looking down -Z at the XY-plane test cell. */
 import {
-  AmbientLight, Box3, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
+  AmbientLight, Box3, type Mesh, type Texture, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
@@ -43,8 +43,23 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     renderer.setSize(w, canvas.clientHeight || w, false);
   }
 
+  /** Free the GPU resources of a model that is being replaced (the harness renders hundreds of assets in one page). */
+  function dispose(root: Object3D): void {
+    root.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      m.geometry.dispose();
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material])
+        for (const v of Object.values(mat)) if (v && (v as Texture).isTexture) (v as Texture).dispose();
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.dispose();
+    });
+  }
+
   function show(root: Object3D, fixed?: FixedView): void {
-    if (current) scene.remove(current);
+    if (current) {
+      scene.remove(current);
+      dispose(current);
+    }
     current = root;
     scene.add(root);
     if (fixed) {
