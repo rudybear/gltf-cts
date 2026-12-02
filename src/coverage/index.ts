@@ -51,8 +51,8 @@ export interface CoverageItem extends SpecItem {
   /** Why the status is what it is. */
   reason: string;
   covers: ItemCover[];
+  /** Distinct valid permutations over all covering modules (their cell names are in `covers[].tests`). */
   permutations: number;
-  tests: string[];
   oracles: OracleKind[];
   mutants: MutantStats;
   /** Enum children (ids), for property items. */
@@ -180,7 +180,7 @@ export function buildCoverage(): CoverageReport {
     const covers = (claims.get(it.id) ?? []).map((f) => coverOf(f, it.id, byFeature.get(f.id) ?? []));
     const tests = [...new Set(covers.flatMap((c) => c.tests))];
     items.set(it.id, {
-      ...it, status: "none", reason: "", covers, permutations: tests.length, tests,
+      ...it, status: "none", reason: "", covers, permutations: tests.length,
       oracles: [...new Set(covers.flatMap((c) => c.oracles))].sort(),
       mutants: covers.reduce((a, c) => ({ total: a.total + c.mutants.total, renderVerified: a.renderVerified + c.mutants.renderVerified, evaluatorOnly: a.evaluatorOnly + c.mutants.evaluatorOnly, red: a.red + c.mutants.red }), { total: 0, renderVerified: 0, evaluatorOnly: 0, red: 0 })
     });

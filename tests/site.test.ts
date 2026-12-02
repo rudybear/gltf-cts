@@ -27,8 +27,8 @@ const get = async (p: string) => new Uint8Array(await (await fetch(`http://127.0
 
 describe("static site build", () => {
   it("writes pages, api json, .nojekyll and a bundle with relative URLs", () => {
-    for (const f of ["index.html", "generate.html", "api/features.json", "api/manifest.json", "api/test-index.json", ".nojekyll", GLB]) expect(fs.existsSync(path.join(out, f)), f).toBe(true);
-    for (const page of ["index.html", "generate.html"]) {
+    for (const f of ["index.html", "generate.html", "coverage.html", "api/coverage.json", "api/features.json", "api/manifest.json", "api/test-index.json", ".nojekyll", GLB]) expect(fs.existsSync(path.join(out, f)), f).toBe(true);
+    for (const page of ["index.html", "generate.html", "coverage.html"]) {
       const html = fs.readFileSync(path.join(out, page), "utf8");
       expect(html).not.toMatch(/(src|href)="\//);
     }
@@ -43,7 +43,7 @@ describe("static site build", () => {
   });
 
   it("api json equals the server's endpoints", async () => {
-    for (const [file, url] of [["features.json", "/api/features"], ["manifest.json", "/api/manifest.json"], ["test-index.json", "/api/test-index.json"]])
+    for (const [file, url] of [["features.json", "/api/features"], ["manifest.json", "/api/manifest.json"], ["test-index.json", "/api/test-index.json"], ["coverage.json", "/api/coverage.json"]])
       expect(Buffer.compare(new Uint8Array(fs.readFileSync(path.join(out, "api", file))), await get(url)), file).toBe(0);
     expect(Buffer.compare(featuresJson(), fs.readFileSync(path.join(out, "api/features.json")))).toBe(0);
   });

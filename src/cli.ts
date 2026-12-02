@@ -120,7 +120,8 @@ async function main(): Promise<number> {
       case "coverage": {
         const fmt = a.flags.get("format")?.[0] ?? "md";
         if (fmt !== "md" && fmt !== "json") throw new QueryError(`unknown format "${fmt}"`, { formats: ["md", "json"] });
-        process.stdout.write(fmt === "json" ? JSON.stringify(buildCoverage(), null, 2) + "\n" : coverageMarkdown() + "\n");
+        // wait for the flush: process.exit() right after an async pipe write would truncate large output
+        await new Promise<void>((done) => process.stdout.write(fmt === "json" ? JSON.stringify(buildCoverage(), null, 2) + "\n" : coverageMarkdown() + "\n", () => done()));
         return 0;
       }
       case "validate": return await cmdValidate(a);

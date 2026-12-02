@@ -1,0 +1,42 @@
+:root { --c-covered:#1a7f37; --c-weak:#9a6700; --c-partial:#0969da; --c-planned:#6e7781; --c-none:#cf222e; --c-na:#8c959f;
+  --b-covered:#dafbe1; --b-weak:#fff8c5; --b-partial:#ddf4ff; --b-planned:#eaeef2; --b-none:#ffebe9; --b-na:#f6f8fa; }
+@media (prefers-color-scheme: dark) { :root { --c-covered:#3fb950; --c-weak:#d29922; --c-partial:#58a6ff; --c-planned:#9198a1; --c-none:#f85149; --c-na:#6e7681;
+  --b-covered:#12261e; --b-weak:#2d2305; --b-partial:#0c2d6b; --b-planned:#21262d; --b-none:#2d1214; --b-na:#161b22; } }
+main#cov { max-width:1280px; margin:0 auto; padding:0 16px; }
+.muted { color:var(--muted); }
+nav a[aria-current] { font-weight:700; text-decoration:none; color:var(--fg); }
+.bar { display:flex; height:22px; border-radius:6px; overflow:hidden; border:1px solid var(--line); margin:8px 0; }
+.bar span { display:block; min-width:2px; }
+.legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin:6px 0 12px; }
+.legend button { border:0; background:none; padding:2px 4px; cursor:pointer; }
+.legend button[aria-pressed="true"] { outline:2px solid var(--link); border-radius:6px; }
+.kpi { font-size:18px; margin:10px 0 2px; }
+.chip { display:inline-block; padding:0 7px; border-radius:10px; border:1px solid currentColor; font-size:12px; font-weight:600; white-space:nowrap; }
+.s-covered { color:var(--c-covered); background:var(--b-covered); } .s-weak { color:var(--c-weak); background:var(--b-weak); }
+.s-partial { color:var(--c-partial); background:var(--b-partial); } .s-planned { color:var(--c-planned); background:var(--b-planned); }
+.s-none { color:var(--c-none); background:var(--b-none); } .s-na { color:var(--c-na); background:var(--b-na); }
+.toolbar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:10px 0; padding:8px 12px; background:var(--card); border:1px solid var(--line); border-radius:6px; }
+.toolbar label { white-space:nowrap; }
+.toolbar input[type=search] { font:inherit; padding:3px 8px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; min-width:200px; }
+.seg button[aria-pressed="true"] { background:var(--link); color:#fff; border-color:var(--link); }
+details.area { margin:10px 0; border:1px solid var(--line); border-radius:6px; }
+details.area > summary { cursor:pointer; padding:8px 12px; font-weight:600; background:var(--card); border-radius:6px; display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+details.area[open] > summary { border-bottom:1px solid var(--line); border-radius:6px 6px 0 0; }
+details.area .mini { display:inline-flex; gap:6px; font-weight:400; }
+table.cov { font-size:13px; }
+table.cov td, table.cov th { white-space:normal; vertical-align:top; }
+table.cov th { position:sticky; top:0; background:var(--card); z-index:1; }
+table.cov td.num, table.cov td.rend { text-align:right; white-space:nowrap; }
+table.cov code { font-size:12px; word-break:break-all; }
+table.cov .why { color:var(--muted); font-size:12px; margin-top:2px; }
+table.cov tr.enum td:first-child { padding-left:24px; }
+.mods a { display:inline-block; margin-right:8px; }
+.ok-cell { color:var(--ok); font-weight:700; } .bad-cell { color:var(--bad); font-weight:700; } .na-cell { color:var(--muted); }
+.heat-grid { display:grid; grid-template-columns:minmax(160px,max-content) repeat(6, minmax(70px,1fr)); gap:2px; margin:8px 0; font-size:13px; }
+.heat-grid > div { padding:5px 8px; text-align:center; border-radius:3px; }
+.heat-grid .h { font-weight:600; background:var(--card); } .heat-grid .rowh { text-align:left; background:var(--card); font-weight:600; }
+.squares { display:flex; flex-wrap:wrap; gap:3px; margin:6px 0 14px; }
+.sq { width:26px; height:26px; padding:0; font:700 12px/24px system-ui, sans-serif; text-align:center; border:2px solid currentColor; border-radius:4px; cursor:pointer; }
+.sq:focus-visible { outline:3px solid var(--fg); outline-offset:1px; }
+.detail { position:sticky; bottom:0; margin-top:10px; padding:10px 14px; background:var(--card); border:1px solid var(--line); border-radius:6px; box-shadow:0 -2px 8px rgba(0,0,0,.15); }
+@media (max-width:640px) { .heat-grid { grid-template-columns:minmax(110px,max-content) repeat(6, minmax(44px,1fr)); font-size:11px; } }
