@@ -86,10 +86,13 @@ export interface ReadmeAxisCol {
   name: string;
 }
 /** Per-group README: one row per model, a column per axis, links to the variants. */
-export function groupReadme(group: string, summary: string, axes: string[], tests: ManifestEntry[]): Uint8Array {
+export function groupReadme(group: string, summary: string, axes: string[], tests: ManifestEntry[], shots?: ReadonlySet<string>): Uint8Array {
   const link = (t: ManifestEntry, f: Format, label: string) =>
     t.files[f] ? `[${label}](${t.files[f]!.replace(`Positive/${group}/`, "")})` : "";
-  const header = ["Model", ...axes, "glTF", "GLB", "Embedded"];
+  // Thumbnail + failure-mode columns only when rendered screenshots exist (generate without rendering stays unchanged).
+  const shot = (t: ManifestEntry, file: string) => (shots?.has(`${testDir(group, t.name)}/screenshot/${file}`) ? `${t.name}/screenshot/${file}` : undefined);
+  const withShots = !!shots && tests.some((t) => shot(t, "screenshot.png"));
+  const header = ["Model", ...(withShots ? ["Screenshot"] : []), ...axes, "glTF", "GLB", "Embedded", ...(withShots ? ["Failure modes"] : [])];
   const lines = [
     `# ${group}`,
     "",
@@ -102,8 +105,10 @@ export function groupReadme(group: string, summary: string, axes: string[], test
   ];
   for (const t of tests) {
     const cols = t.layout === "sheet" ? axes.map(() => "all") : axes.map((a) => String(t.params[a]));
+    const thumb = shot(t, "screenshot.png");
+    const fails = t.mutants.map((m) => ({ id: m.id, path: shot(t, `fail-${m.id}.png`) })).filter((m) => m.path).map((m) => `[${m.id}](${m.path})`).join(", ");
     lines.push(
-      `| ${t.name} | ${cols.join(" | ")} | ${link(t, "glTF", "glTF")} | ${link(t, "glTF-Binary", "GLB")} | ${link(t, "glTF-Embedded", "Embedded")} |`
+      `| ${t.name} | ${withShots ? `${thumb ? `<img src="${thumb}" width="120">` : ""} | ` : ""}${cols.join(" | ")} | ${link(t, "glTF", "glTF")} | ${link(t, "glTF-Binary", "GLB")} | ${link(t, "glTF-Embedded", "Embedded")} |${withShots ? ` ${fails} |` : ""}`
     );
   }
   return new TextEncoder().encode(lines.join("\n") + "\n");

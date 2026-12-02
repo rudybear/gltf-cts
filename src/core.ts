@@ -23,6 +23,8 @@ export interface Query {
   coverage?: Coverage;
   formats?: Format[];
   layouts?: Layout[];
+  /** Output-tree paths of rendered screenshots (`Positive/<Group>/<Name>/screenshot/*.png`); READMEs link them when present. */
+  screenshots?: ReadonlySet<string>;
 }
 
 export interface TestPlan {
@@ -95,6 +97,7 @@ export function buildSheetAsset(f: FeatureModule, plans: TestPlan[]): AssetResul
 
 function mutantsFor(f: FeatureModule, params: Params): ManifestMutant[] {
   return (f.mutants ?? [])
+    .filter((m) => !m.appliesTo || m.appliesTo(params))
     .map((m) => ({ id: m.id, description: m.description, viewer: m.mutate(params) }))
     .filter((m) => !sameParams(m.viewer, params));
 }
@@ -213,7 +216,7 @@ function suite(q: Query, emit: boolean): Suite {
       for (const [k, v] of r.files) files.set(k, v);
       rows.push(r.entry);
     }
-    if (emit) files.set(`Positive/${f.group}/README.md`, groupReadme(f.group, f.summary, f.axes.map((a) => a.name), rows));
+    if (emit) files.set(`Positive/${f.group}/README.md`, groupReadme(f.group, f.summary, f.axes.map((a) => a.name), rows, q.screenshots));
     tests.push(...rows);
   }
   if (emit) {

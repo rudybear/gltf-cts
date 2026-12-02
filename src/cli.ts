@@ -2,7 +2,7 @@
 import path from "node:path";
 import { describeFeature, generateSuite, queryFromParams, type Query } from "./core";
 import { listFeatures } from "./features/registry";
-import { diffCount, diffTree, readTree, writeTree } from "./node/disk";
+import { detectScreenshots, diffCount, diffTree, isScreenshot, readTree, writeTree } from "./node/disk";
 import { QueryError } from "./permute";
 import { listen } from "./server";
 import { validateTree } from "./validate";
@@ -57,13 +57,14 @@ function cmdList(): void {
 
 function cmdGenerate(a: Args): void {
   const dir = outDir(a);
-  const { files, tests } = generateSuite(queryOf(a));
+  const { files, tests } = generateSuite({ ...queryOf(a), screenshots: detectScreenshots(dir) });
   writeTree(dir, files);
   console.log(`wrote ${files.size} files (${tests.length} assets) to ${path.relative(process.cwd(), dir) || "."}`);
 }
 
 function cmdCheck(a: Args): number {
-  const q = queryOf(a);
+  // rendered screenshots in the checked tree are not generator output: READMEs link them, the PNGs themselves are ignored
+  const q: Query = { ...queryOf(a), screenshots: a.flags.has("out") ? detectScreenshots(outDir(a)) : undefined };
   const one = generateSuite(q).files;
   const two = generateSuite(q).files;
   const self = diffTree(one, two);
@@ -74,7 +75,9 @@ function cmdCheck(a: Args): number {
   console.log(`deterministic: two in-memory generations are byte-identical (${one.size} files)`);
   if (a.flags.has("out")) {
     const dir = outDir(a);
-    const d = diffTree(one, readTree(dir));
+    const onDisk = readTree(dir);
+    for (const rel of [...onDisk.keys()]) if (isScreenshot(rel)) onDisk.delete(rel);
+    const d = diffTree(one, onDisk);
     for (const [label, list] of [["stale", d.stale], ["missing", d.missing], ["extra", d.extra]] as const)
       for (const rel of list.slice(0, 20)) console.error(`${label}: ${rel}`);
     if (diffCount(d)) {

@@ -21,7 +21,7 @@ import { simulateUvSelect, WRAP_GL, type WrapName } from "../oracle/uvselect";
 import type { MarkerMeta, SamplePoint } from "../oracle/types";
 import type { Colour } from "../oracle/types";
 import type { RGBAImage } from "../raster/image";
-import type { FeatureModule, Mutant, Params } from "./types";
+import type { FeatureModule, GltfJson, Mutant, Params } from "./types";
 import { registerFeature } from "./registry";
 
 export const WRAPS: WrapName[] = ["REPEAT", "CLAMP_TO_EDGE", "MIRRORED_REPEAT"];
@@ -59,6 +59,21 @@ export function samplePoints(): SamplePoint[] {
 }
 
 const wrapOf = (p: Params, k: "wrapS" | "wrapT") => p[k] as WrapName;
+
+/**
+ * What a broken viewer shows: the marker texture's sampler gets the viewer's wrap modes (a sampler is
+ * added when the asset has none), with the same NEAREST filters as the real asset.
+ */
+function rewriteSampler(json: GltfJson, viewer: Params): void {
+  const wrapOfGl = (name: string) => WRAP_GL[viewer[name] as WrapName];
+  const sampler = { magFilter: 9728, minFilter: 9728, wrapS: wrapOfGl("wrapS"), wrapT: wrapOfGl("wrapT") };
+  const index = (json.samplers ??= []).push(sampler) - 1;
+  for (const mat of json.materials ?? []) {
+    if (!String(mat.name).startsWith("marker.")) continue;
+    const tex = mat.pbrMetallicRoughness?.baseColorTexture;
+    if (tex) json.textures[tex.index] = { ...json.textures[tex.index], sampler: index };
+  }
+}
 
 const mutants: Mutant[] = [
   {
@@ -117,6 +132,8 @@ const mutants: Mutant[] = [
     mutate: (p) => ({ ...p, wrapS: p.wrapT, wrapT: p.wrapS })
   }
 ];
+
+for (const m of mutants) m.rewrite = (json, p) => rewriteSampler(json, m.mutate(p));
 
 export const textureSampler: FeatureModule = registerFeature({
   id: "sampler.wrap",

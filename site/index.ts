@@ -37,6 +37,30 @@ async function openPreview(t: ManifestEntry): Promise<void> {
   }
 }
 
+/** Subset of harness/report.json the page uses (present only when the CI render step ran). */
+interface RenderReport {
+  summary: Record<string, { info: string; real: Record<string, number>; mutants: Record<string, number>; weak: number }>;
+  results: { renderer: string; test: string; mutant?: string; status: string; golden?: string }[];
+}
+let render: RenderReport | undefined;
+const shotOf = (test: string): string | undefined => render?.results.find((r) => r.test === test && !r.mutant && r.golden)?.golden;
+const failShots = (test: string) => (render?.results ?? []).filter((r) => r.test === test && r.mutant && r.golden);
+const asset = (golden: string) => `assets/${golden}`;
+
+function showRenderSummary(): void {
+  if (!render) return;
+  const box = document.getElementById("render-summary")!;
+  const total = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+  const lines = Object.entries(render.summary).map(([name, s]) => {
+    const real = s.real.pass ?? 0;
+    const caught = s.mutants.caught ?? 0;
+    const rendered = caught + (s.mutants.missed ?? 0) + (s.mutants.xfail ?? 0);
+    return `${name} (${s.info}): ${real} of ${total(s.real)} real assets show green${s.real.xfail ? `, ${s.real.xfail} known renderer gaps` : ""}; ${caught} of ${rendered} rendered broken-viewer variants show the failure.`;
+  });
+  box.hidden = false;
+  box.replaceChildren(el("div", { className: "note" }, el("b", {}, "Render check "), ...lines.flatMap((l) => [el("div", {}, l)]), link("Full render report", "render/index.html")));
+}
+
 function row(t: ManifestEntry): HTMLTableRowElement {
   const tr = document.createElement("tr");
   const params = t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", ");
@@ -56,12 +80,24 @@ function row(t: ManifestEntry): HTMLTableRowElement {
     view.rel = "noopener";
     viewCell.append(view);
   } else btn.disabled = true;
-  tr.append(el("td", {}, t.name), el("td", { className: "params" }, params), el("td", {}, btn), el("td", {}, ...links), viewCell);
+  tr.append(el("td", {}, t.name));
+  if (render) {
+    const g = shotOf(t.name);
+    tr.append(el("td", {}, g ? el("a", { href: asset(g) }, Object.assign(new Image(), { src: asset(g), className: "shot", alt: `${t.name} golden`, loading: "lazy" })) : ""));
+  }
+  tr.append(el("td", { className: "params" }, params), el("td", {}, btn), el("td", {}, ...links), viewCell);
+  if (render) {
+    const fails = failShots(t.name);
+    tr.append(el("td", { className: "fails" }, ...fails.map((f) => el("a", { href: asset(f.golden!), title: `${f.mutant}: what a broken viewer shows` }, Object.assign(new Image(), { src: asset(f.golden!), className: "shot", alt: f.mutant!, loading: "lazy" }), f.mutant!.slice(0, 18)))));
+  }
   return tr;
 }
 
 async function main(): Promise<void> {
   const root = document.getElementById("groups")!;
+  // The render report only exists after the CI render step; without it the page shows no screenshots.
+  render = await fetch("render/report.json").then((r) => (r.ok ? (r.json() as Promise<RenderReport>) : undefined), () => undefined);
+  showRenderSummary();
   const [manifest, feats] = await Promise.all([
     fetch("api/manifest.json").then((r) => r.json() as Promise<{ tests: ManifestEntry[] }>),
     fetch("api/features.json").then((r) => r.json() as Promise<{ features: { group: string; id: string; summary: string; oracle: string; counts: { full: number } }[] }>)
@@ -75,7 +111,8 @@ async function main(): Promise<void> {
   for (const g of groups) {
     const f = feats.features.find((x) => x.group === g);
     const tests = manifest.tests.filter((t) => t.group === g);
-    const table = el("table", {}, el("thead", {}, ...["Test", "Parameters", "Preview", "Download", "Viewer"].map((h) => el("th", {}, h))));
+    const heads = render ? ["Test", "Golden", "Parameters", "Preview", "Download", "Viewer", "Broken viewer (failure modes)"] : ["Test", "Parameters", "Preview", "Download", "Viewer"];
+    const table = el("table", {}, el("thead", {}, ...heads.map((h) => el("th", {}, h))));
     table.append(el("tbody", {}, ...tests.map(row)));
     root.append(el("h2", { textContent: g, id: g }), el("p", {}, f ? `${f.summary} (oracle: ${f.oracle}, ${f.counts.full} valid permutations)` : ""), table);
   }

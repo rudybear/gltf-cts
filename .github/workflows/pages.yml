@@ -29,6 +29,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm site:build
       - run: pnpm gltf-cts validate dist-site/assets
+      - run: pnpm exec playwright install --with-deps chromium
+      # Goldens and failure-mode screenshots go next to the assets, the report to render/. A renderer gap must not
+      # block publishing the gallery (the ci.yml `render` job is the gate), hence continue-on-error.
+      - run: pnpm render --renderer all --goldens dist-site/assets --out dist-site/render
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist-site

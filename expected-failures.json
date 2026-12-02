@@ -1,5 +1,5 @@
 {
-  "_doc": "Known renderer gaps: asset permutations where a renderer is expected to show a red X or fail to load although the asset is valid and the CPU oracle (src/oracle/sceneEval.ts) proves it correct. Keyed by renderer; `where` uses the --where syntax.",
+  "_doc": "Known renderer gaps: asset permutations where a renderer is expected to show a red X or fail to load although the asset is valid and the CPU oracle (src/oracle/sceneEval.ts) proves it correct. Keyed by renderer; `where` uses the --where syntax. Entries may also carry `mutant` (covers only that mutant's render), `test` (name glob) and, under a key matching neither renderer, apply to all renderers. Harness: harness/expected.ts.",
   "three.js r180 GLTFLoader": [
     {
       "featureId": "mesh.morphStatic",
@@ -12,6 +12,14 @@
       "where": "attribute=TEXCOORD_0;weightsOn=node,both",
       "expect": "load-error",
       "reason": "Same limitation: the geometry has no morph targets, but the loader then assigns node.weights to mesh.morphTargetInfluences, which is undefined: TypeError 'Cannot set properties of undefined (setting 0)'. The whole asset fails to load, and so does the Mesh_Morph sheet (it contains these cells)."
+    }
+  ],
+  "Khronos glTF Sample Renderer 1.2.0": [
+    {
+      "featureId": "mesh.morphStatic",
+      "where": "attribute=POSITION",
+      "expect": "load-error",
+      "reason": "The Sample Renderer fails to load every asset with POSITION morph targets here: page error 'RuntimeError: unreachable' from a wasm module during loadGltf (probably the mikktspace tangent generation). TEXCOORD_0 morph targets load and render fine. The Mesh_Morph sheet contains such cells and fails too."
     }
   ]
 }
