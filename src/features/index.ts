@@ -31,6 +31,7 @@ import "./anim/sampler";
 import "./lit/shading";
 import "./materialDefault";
 import "./textureColorSpace";
+import "./samplerMag";
 export { materialAlpha } from "./materialAlpha";
 export { materialBase } from "./materialBase";
 export { materialDoubleSided } from "./materialDoubleSided";

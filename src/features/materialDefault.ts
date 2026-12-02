@@ -88,8 +88,8 @@ export const materialDefault: FeatureModule = registerFeature({
       const drew = viewer.drawsDefault !== false;
       const testTint = viewer.defaultVertexColor === false ? 1 : tint;
       const test = drew ? shade(Number(viewer.defaultMetal ?? 1), testTint) : -1;
-      // the sim's metal-1 value is 0 for both: vertex colour is only visible through the (small) specular term, modelled as a fixed 0.1 x tint
-      const spec = (t: number) => 0.1 * t;
+      // the sim's metal-1 value is 0 for both: vertex colour is only visible through the (small) specular term, modelled as a fixed 0.5 x tint
+      const spec = (t: number) => 0.5 * t;
       return [drew && Math.abs(ref + spec(tint) - (test + spec(testTint))) <= LIT_TOL ? "green" : "red"] as Colour[];
     });
   }

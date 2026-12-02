@@ -8,10 +8,13 @@ describe("gltf-validator over the generated suite", () => {
     expect(results.length).toBeGreaterThanOrEqual(33); // every registered module: assets x formats
     for (const r of results) {
       expect(r.errors, r.name).toEqual([]);
-      expect(r.warnings, r.name).toEqual([]);
+      // Documented exception: Lit_Shading tangentGeneration cells deliberately use a normalTexture WITHOUT TANGENT (that is the behaviour under test,
+      // Specification.adoc l.1809); the validator says so with MESH_PRIMITIVE_GENERATED_TANGENT_SPACE. No other warning is allowed.
+      expect(r.warnings.filter((w) => w.code !== "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE" || !/Lit_Shading/.test(r.name)), r.name).toEqual([]);
       // Allowed INFOs: UNUSED_MESH_WEIGHTS is inherent to the Mesh_Morph "node.weights override
-      // mesh.weights" cases; UNUSED_OBJECT comes from the intentional TEXCOORD decoys in Material_Base.
-      expect(r.infos.filter((i) => i.code !== "UNUSED_MESH_WEIGHTS" && i.code !== "UNUSED_OBJECT"), r.name).toEqual([]);
+      // mesh.weights" cases; UNUSED_OBJECT comes from the intentional TEXCOORD decoys in Material_Base (and the unreferenced decoy node of Extensions_Unknown); UNSUPPORTED_EXTENSION is the
+      // validator saying it cannot validate the made-up CTS_* extensions of Extensions_Unknown / Extensions_Required, which is the point of those tests.
+      expect(r.infos.filter((i) => i.code !== "UNUSED_MESH_WEIGHTS" && i.code !== "UNUSED_OBJECT" && i.code !== "UNSUPPORTED_EXTENSION"), r.name).toEqual([]);
     }
   }, 120_000);
 });

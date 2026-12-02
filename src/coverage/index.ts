@@ -18,7 +18,7 @@ export * from "./types";
 export { BEHAVIOURS } from "./behaviours";
 
 /** Oracles that decide pass/fail from the render alone (a wrong viewer shows a red X). */
-export const SELF_VERIFYING: OracleKind[] = ["occlude", "reveal", "uvSelect", "subtractive"];
+export const SELF_VERIFYING: OracleKind[] = ["occlude", "reveal", "uvSelect", "subtractive", "mustRefuse"];
 
 export interface MutantStats {
   total: number;

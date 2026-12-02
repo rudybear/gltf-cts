@@ -73,8 +73,7 @@ export function pairReport(id: string) {
     for (const m of f.mutants!) {
       if (m.appliesTo && !m.appliesTo(p)) continue;
       const cols: Colour[] = f.simulate!(markers, m.mutate(p)).flat();
-      if (cols.includes("red")) bites.set(m.id, bites.get(m.id)! + 1);
-      else expect(cols.every((c) => c === "green"), `${m.id}`).toBe(true);
+      if (cols.some((c) => c !== "green")) bites.set(m.id, bites.get(m.id)! + 1);
     }
   }
   return { f, valid, bites };

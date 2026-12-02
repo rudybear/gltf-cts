@@ -56,12 +56,16 @@ describe("coverage matrix", () => {
     expect(byId("sampler.wrapS=33648").covers[0].tests.length).toBeGreaterThan(0);
   });
   it("partial = some values missing; n/a = bookkeeping; not covered = gaps", () => {
-    expect(byId("accessor.componentType=5120").status).toBe("covered"); // snorm8 animation outputs
-    expect(byId("mesh.primitive.targets").status).toBe("partial");
+    expect(byId("accessor.componentType=5120").status).toBe("covered"); // morph target deltas (snorm8)
+    expect(byId("mesh.primitive.targets").status).toBe("weak"); // NORMAL / TANGENT morph are lit comparePairs
+    expect(byId("accessor.type=MAT3").status).toBe("weak"); // loads-and-shows only
     expect(byId("animation.sampler.interpolation=CUBICSPLINE").status).toBe("covered");
     expect(byId("camera.perspective.yfov").status).toBe("covered"); // camera tests: render through the asset's camera
     expect(byId("asset.generator").status).toBe("na");
-    expect(byId("behaviour.default-material").status).toBe("none");
+    expect(byId("behaviour.default-material").status).toBe("weak"); // lit comparePair only
+    expect(byId("glTF.extensionsRequired").status).toBe("covered"); // mustRefuse + render-verified mutant
+    expect(byId("behaviour.glb-container").status).toBe("covered");
+    expect(byId("bufferView.target").status).toBe("na");
   });
   it("counts render-verifiable vs evaluator-only mutants", () => {
     expect(byId("sampler.wrapS=33648").mutants.renderVerified).toBeGreaterThan(0);
