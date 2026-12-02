@@ -8,6 +8,18 @@ importers:
 
   .:
     dependencies:
+      '@babylonjs/core':
+        specifier: 9.38.1
+        version: 9.38.1
+      '@babylonjs/loaders':
+        specifier: 9.38.1
+        version: 9.38.1(@babylonjs/core@9.38.1)(babylonjs-gltf2interface@9.38.0)
+      '@google/model-viewer':
+        specifier: 4.4.0
+        version: 4.4.0(three@0.180.0)
+      '@khronosgroup/gltf-viewer':
+        specifier: 1.2.0
+        version: 1.2.0
       gltf-validator:
         specifier: ^2.0.0-dev.3.10
         version: 2.0.0-dev.3.10
@@ -18,9 +30,6 @@ importers:
         specifier: ^4.19.0
         version: 4.23.15
     devDependencies:
-      '@khronosgroup/gltf-viewer':
-        specifier: 1.2.0
-        version: 1.2.0
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.7
@@ -44,6 +53,15 @@ importers:
         version: 2.1.9(@types/node@22.20.7)(lightningcss@1.33.0)
 
 packages:
+
+  '@babylonjs/core@9.38.1':
+    resolution: {integrity: sha512-IMzIzPi2MgDmj673WZTEyXIN7M4Q/m5A/+A1w9ls68bUDa3Julj834ceaalw56J5xC+/p31bjQJAb7JtzxHL2g==}
+
+  '@babylonjs/loaders@9.38.1':
+    resolution: {integrity: sha512-FukCHigF+/9xIQdh91jUejcqp4G4MaFRVD8G4tsh3EjLIb2iZmdY0+9Id8G9GJ+3Zs9MlPLGg9oH+1P+DQEjdQ==}
+    peerDependencies:
+      '@babylonjs/core': ^9.0.0
+      babylonjs-gltf2interface: ^9.0.0
 
   '@dimforge/rapier3d-compat@0.12.0':
     resolution: {integrity: sha512-uekIGetywIgopfD97oDL5PfeezkFpNhwlzlaEYNOA0N6ghdsOvh/HYjSMek5Q2O1PYvRSDFcqFVJl4r4ZBwOow==}
@@ -342,6 +360,12 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@google/model-viewer@4.4.0':
+    resolution: {integrity: sha512-8z1SB5sPlzKoak5mdx/D31brBakPYm3Qi31EfAucHAUrtrHHCbabypkKvSwReYhUpPaxyJ46oT47uWE/hrs1Zw==}
+    engines: {node: '>=6.0.0'}
+    peerDependencies:
+      three: ^0.183.0
+
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
@@ -350,6 +374,17 @@ packages:
 
   '@khronosgroup/gltf-viewer@1.2.0':
     resolution: {integrity: sha512-zP7xCPzzamETiW6tjZh/DIuOsx8mTtYK3NY6fbahAJc8YF5posrHnSz8jaZTo1ar2VGO8eJTBa5OiS7oDym6Dw==}
+
+  '@lit-labs/ssr-dom-shim@1.6.0':
+    resolution: {integrity: sha512-VHb0ALPMTlgKjM6yIxxoQNnpKyUKLD04VzeQdsiXkMqkvYlAHxq9glGLmgbb889/1GsohSOAjvQYoiBppXFqrQ==}
+
+  '@lit/reactive-element@2.1.2':
+    resolution: {integrity: sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==}
+
+  '@monogrid/gainmap-js@3.7.4':
+    resolution: {integrity: sha512-amEI/GnQq82VMienU1UQIz/gBGL3Y+F4Z1lVrSI8F0OsVOPw20TLc2aNh3gFC9RQmcsvGQl+lNfb5r/EBeIVrA==}
+    peerDependencies:
+      three: '>= 0.159.0'
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -616,6 +651,9 @@ packages:
   '@types/three@0.180.0':
     resolution: {integrity: sha512-ykFtgCqNnY0IPvDro7h+9ZeLY+qjgUWv+qEvUt84grhenO60Hqd4hScHE7VTB9nOQ/3QM8lkbNE+4vKjEpUxKg==}
 
+  '@types/trusted-types@2.0.7':
+    resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
+
   '@types/webxr@0.5.24':
     resolution: {integrity: sha512-h8fgEd/DpoS9CBrjEQXR+dIDraopAEfu4wYVNY2tEPwk60stPWhvZMf4Foo5FakuQ7HFZoa8WceaWFervK2Ovg==}
 
@@ -654,6 +692,9 @@ packages:
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
     engines: {node: '>=12'}
+
+  babylonjs-gltf2interface@9.38.0:
+    resolution: {integrity: sha512-FWxuPgI1HGhV5PjFdtaYj2DdN6v9IEVOrh9eYwVsaxsyZCrK+eS/5I49a05pK7rBAznSKFAjNFdsjZQikbxT6A==}
 
   cac@6.7.14:
     resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
@@ -735,11 +776,20 @@ packages:
   gltf-validator@2.0.0-dev.3.10:
     resolution: {integrity: sha512-odJ4k0tRkGXiDGn78yDBg+fBbAIvBnXxh3RwAta0emSxGtyagFE8B4xELB1oYe3S5RD8Ci3uZAsZaascH2LAEQ==}
 
+  immediate@3.0.6:
+    resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
+
   iobuffer@6.0.1:
     resolution: {integrity: sha512-SZWYkWNfjIXIBYSDpXDYIgshqtbOPsi4lviawAEceR1Kqk+sHDlcQjWrzNQsii80AyBY0q5c8HCTNjqo74ul+Q==}
 
+  is-promise@2.2.2:
+    resolution: {integrity: sha512-+lP4/6lKUBfQjZ2pdxThZvLUAafmZb8OAxFb8XXtiQmS35INgr85hdOGoEs124ez1FCnZJt6jau/T+alh58QFQ==}
+
   jpeg-js@0.4.4:
     resolution: {integrity: sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg==}
+
+  lie@3.3.0:
+    resolution: {integrity: sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ==}
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -815,6 +865,15 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
+  lit-element@4.2.2:
+    resolution: {integrity: sha512-aFKhNToWxoyhkNDmWZwEva2SlQia+jfG0fjIWV//YeTaWrVnOxD89dPKfigCUspXFmjzOEUQpOkejH5Ly6sG0w==}
+
+  lit-html@3.3.3:
+    resolution: {integrity: sha512-el8M6jK2o3RXBnrSHX3ZKrsN8zEV63pSExTO1wYJz7QndGYZ8353e2a5PPX+qHe2aGayfnchQmkAojaWAREOIA==}
+
+  lit@3.3.3:
+    resolution: {integrity: sha512-fycuvZg/hkpozL00lm1pEJH5nN/lr9ZXd6mJI2HSN4+Bzc+LDNdEApJ6HFbPkdFNHLvOplIIuJvxkS4XUxqirw==}
+
   loupe@3.2.1:
     resolution: {integrity: sha512-CdzqowRJCeLU72bHvWqwRBBlLcMEtIvGrlvef74kMnV2AolS9Y8xUv1I0U/MNAWMhBlKIoyuEgoJ0t/bbwHbLQ==}
 
@@ -871,6 +930,9 @@ packages:
   postcss@8.5.34:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
+
+  promise-worker-transferable@1.0.4:
+    resolution: {integrity: sha512-bN+0ehEnrXfxV2ZQvU2PetO0n4gqBD4ulq3MI1WOPLgr7/Mg9yRQkX5+0v1vagr74ZTsl7XtzlaYDo2EuCeYJw==}
 
   rolldown@1.3.4:
     resolution: {integrity: sha512-p2rq4bfBmF0M6yaR8+A89fbkBQynZI2fxUW4G07eq9kpctAkpo7q5BZ4X4Mo4XZ7HHROu33cX9PeopUFN6u+2Q==}
@@ -1044,6 +1106,13 @@ packages:
 
 snapshots:
 
+  '@babylonjs/core@9.38.1': {}
+
+  '@babylonjs/loaders@9.38.1(@babylonjs/core@9.38.1)(babylonjs-gltf2interface@9.38.0)':
+    dependencies:
+      '@babylonjs/core': 9.38.1
+      babylonjs-gltf2interface: 9.38.0
+
   '@dimforge/rapier3d-compat@0.12.0': {}
 
   '@esbuild/aix-ppc64@0.21.5':
@@ -1193,6 +1262,12 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
+  '@google/model-viewer@4.4.0(three@0.180.0)':
+    dependencies:
+      '@monogrid/gainmap-js': 3.7.4(three@0.180.0)
+      lit: 3.3.3
+      three: 0.180.0
+
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
   '@khronosgroup/gltf-interactivity-engine@1.2.1':
@@ -1207,6 +1282,17 @@ snapshots:
       jpeg-js: 0.4.4
       meshoptimizer: 1.3.0
       physx-js-webidl: 2.9.1
+
+  '@lit-labs/ssr-dom-shim@1.6.0': {}
+
+  '@lit/reactive-element@2.1.2':
+    dependencies:
+      '@lit-labs/ssr-dom-shim': 1.6.0
+
+  '@monogrid/gainmap-js@3.7.4(three@0.180.0)':
+    dependencies:
+      promise-worker-transferable: 1.0.4
+      three: 0.180.0
 
   '@oxc-project/types@0.160.0': {}
 
@@ -1360,6 +1446,8 @@ snapshots:
       fflate: 0.8.3
       meshoptimizer: 0.22.0
 
+  '@types/trusted-types@2.0.7': {}
+
   '@types/webxr@0.5.24': {}
 
   '@vitest/expect@2.1.9':
@@ -1405,6 +1493,8 @@ snapshots:
   '@webgpu/types@0.1.74': {}
 
   assertion-error@2.0.1: {}
+
+  babylonjs-gltf2interface@9.38.0: {}
 
   cac@6.7.14: {}
 
@@ -1510,9 +1600,17 @@ snapshots:
 
   gltf-validator@2.0.0-dev.3.10: {}
 
+  immediate@3.0.6: {}
+
   iobuffer@6.0.1: {}
 
+  is-promise@2.2.2: {}
+
   jpeg-js@0.4.4: {}
+
+  lie@3.3.0:
+    dependencies:
+      immediate: 3.0.6
 
   lightningcss-android-arm64@1.33.0:
     optional: true
@@ -1563,6 +1661,22 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
+  lit-element@4.2.2:
+    dependencies:
+      '@lit-labs/ssr-dom-shim': 1.6.0
+      '@lit/reactive-element': 2.1.2
+      lit-html: 3.3.3
+
+  lit-html@3.3.3:
+    dependencies:
+      '@types/trusted-types': 2.0.7
+
+  lit@3.3.3:
+    dependencies:
+      '@lit/reactive-element': 2.1.2
+      lit-element: 4.2.2
+      lit-html: 3.3.3
+
   loupe@3.2.1: {}
 
   magic-string@0.30.21:
@@ -1603,6 +1717,11 @@ snapshots:
       nanoid: 3.3.20
       picocolors: 1.1.1
       source-map-js: 1.3.0
+
+  promise-worker-transferable@1.0.4:
+    dependencies:
+      is-promise: 2.2.2
+      lie: 3.3.0
 
   rolldown@1.3.4:
     dependencies:

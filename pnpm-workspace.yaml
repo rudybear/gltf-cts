@@ -1,2 +1,5 @@
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - '@babylonjs/core@9.38.1'
+  - '@babylonjs/loaders@9.38.1'

@@ -21,12 +21,15 @@
     "render": "tsx harness/run.ts"
   },
   "dependencies": {
+    "@babylonjs/core": "9.38.1",
+    "@babylonjs/loaders": "9.38.1",
+    "@google/model-viewer": "4.4.0",
+    "@khronosgroup/gltf-viewer": "1.2.0",
     "gltf-validator": "^2.0.0-dev.3.10",
     "three": "0.180.0",
     "tsx": "^4.19.0"
   },
   "devDependencies": {
-    "@khronosgroup/gltf-viewer": "1.2.0",
     "@types/node": "^22.0.0",
     "@types/three": "0.180.0",
     "fflate": "^0.8.2",

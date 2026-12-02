@@ -18,7 +18,6 @@ button { font:inherit; padding:3px 10px; border:1px solid var(--line); backgroun
 button:hover { border-color:var(--link); }
 #preview-wrap { position:sticky; top:0; z-index:5; background:var(--bg); border-bottom:1px solid var(--line); padding:8px 0; }
 #preview-wrap[hidden] { display:none; }
-canvas#preview { width:100%; max-width:420px; aspect-ratio:1; display:block; background:#808080; border:1px solid var(--line); border-radius:6px; }
 .row { display:flex; flex-wrap:wrap; gap:16px; align-items:flex-start; }
 .controls { display:grid; grid-template-columns:max-content 1fr; gap:6px 12px; align-items:center; min-width:260px; }
 select { font:inherit; padding:3px 6px; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; max-width:100%; }
@@ -32,3 +31,17 @@ img.shot { width:96px; height:auto; display:block; border:1px solid var(--line);
 .fails { display:flex; flex-wrap:wrap; gap:6px; white-space:normal; min-width:200px; }
 .fails a { font-size:11px; text-align:center; text-decoration:none; }
 .fails img.shot { width:48px; }
+.vbar { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; margin:8px 0; }
+.vbar label { cursor:pointer; white-space:nowrap; }
+.vgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:12px; margin:8px 0; }
+.vcell { margin:0; min-width:0; }
+.vcell figcaption { margin-bottom:4px; }
+.vcell .ver { color:var(--muted); font-size:13px; }
+.vstage { position:relative; width:100%; max-width:420px; aspect-ratio:1; background:#808080; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+.vcell[data-state="loading"] .vstage { opacity:.6; }
+.vcell[data-state="error"] .vstage { border-color:var(--bad); }
+.vstage .vcanvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.vcell .error { max-width:420px; font-size:13px; overflow-wrap:anywhere; }
+.upload { margin:8px 0; }
+#preview-wrap .vstage { max-width:240px; }
+#preview-wrap .vgrid { grid-template-columns:repeat(auto-fill, minmax(200px, 240px)); }

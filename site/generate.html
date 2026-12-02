@@ -12,17 +12,18 @@
   <h1>Generate on demand</h1>
   <nav><a href="./index.html">Prebuilt suite</a><a href="./generate.html">Generate on demand</a><a href="https://github.com/rudybear/gltf-cts">GitHub</a></nav>
   <div class="note">The asset is generated <b>in your browser</b> and exists only here: it has no URL, so it cannot be opened in the Khronos Sample Viewer by link.
-    Download it and drag it in, use the prebuilt suite for shareable URLs, or run <code>gltf-cts serve</code> locally.</div>
+    Download it and drag it in, use the prebuilt suite for shareable URLs, or run <code>gltf-cts serve</code> locally.
+    The same asset is rendered by every selected viewer with identical staging, so a green cell in one viewer and a red one in another is a real difference between the engines.
+    The page URL (<code>?feature=&hellip;&amp;viewers=three,babylon</code>) captures the whole comparison and can be shared.</div>
 </header>
 <main>
-  <div class="row">
-    <div class="controls" id="controls"></div>
-    <div>
-      <canvas id="preview" width="420" height="420"></canvas>
-      <div id="error" class="error" hidden></div>
-      <p id="result"></p>
-    </div>
-  </div>
+  <div class="controls" id="controls"></div>
+  <p class="upload"><label>Or compare your own asset: <input type="file" id="upload" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"></label>
+    <button id="use-generated" hidden>Back to the generated asset</button>
+    <span style="color:var(--muted)">(a .gltf must be self-contained: embedded buffers and images)</span></p>
+  <p id="result"></p>
+  <div id="error" class="error" hidden></div>
+  <div id="viewers"></div>
 </main>
 </body>
 </html>

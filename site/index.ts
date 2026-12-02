@@ -1,6 +1,6 @@
 import type { ManifestEntry } from "../src/emit";
 import { assetPath } from "../src/api";
-import { createPreview, type Preview } from "./preview";
+import { createViewerPanel, type ViewerPanel } from "./viewers/panel";
 
 const VIEWER = "https://github.khronos.org/glTF-Sample-Viewer-Release/";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -19,18 +19,20 @@ const fileOf = (t: ManifestEntry, f: Fmt): string | undefined => (t.files[f] ? a
 /** Best single-file variant for previews and external viewers: GLB, else embedded .gltf. */
 const primaryFile = (t: ManifestEntry): string | undefined => fileOf(t, "glTF-Binary") ?? fileOf(t, "glTF-Embedded");
 
-let preview: Preview | undefined;
+let panel: ViewerPanel | undefined;
 async function openPreview(t: ManifestEntry): Promise<void> {
   const wrap = document.getElementById("preview-wrap")!;
   wrap.hidden = false;
-  preview ??= createPreview(document.getElementById("preview") as HTMLCanvasElement);
+  panel ??= createViewerPanel(document.getElementById("preview-viewers")!, ["three", "babylon"]);
   document.getElementById("preview-name")!.textContent = t.name;
   const status = document.getElementById("preview-status")!;
   status.textContent = "loading...";
   try {
     const url = primaryFile(t);
     if (!url) throw new Error("no single-file variant");
-    await preview.loadUrl(url);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    await panel.show({ bytes: new Uint8Array(await r.arrayBuffer()), kind: url.endsWith(".glb") ? "glb" : "gltf" });
     status.textContent = t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", ");
   } catch (e) {
     status.textContent = `failed: ${(e as Error).message}`;
