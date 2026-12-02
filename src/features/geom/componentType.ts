@@ -19,7 +19,7 @@
 import { f32, u16, u32, u8 } from "../../builder/bytes";
 import { CT } from "../../builder/doc";
 import {
-  addCheckMarker, addXPlate, atlasMaterial, ATLAS_TL, bounds, CHECK_GRID5, corners, cornerUvs, FULL, GRID5, mutant,
+  addCheckMarker, addXPlate, forCheckPrims, atlasMaterial, ATLAS_TL, bounds, CHECK_GRID5, corners, cornerUvs, FULL, GRID5, mutant,
   normalsZ, SAMPLES_128, SAMPLES_GRID5, TINTED
 } from "./common";
 import { registerFeature } from "../registry";
@@ -137,13 +137,13 @@ export const componentType: FeatureModule = registerFeature({
       id: "ignores-COLOR_0",
       description: "Viewer ignores the COLOR_0 vertex colour attribute",
       effective: (p) => p.color !== "none",
-      rewrite: (j) => j.meshes.forEach((m: any) => m.primitives.forEach((pr: any) => delete pr.attributes.COLOR_0)) // eslint-disable-line @typescript-eslint/no-explicit-any
+      rewrite: (j) => forCheckPrims(j, (pr) => delete pr.attributes.COLOR_0)
     }),
     mutant({
       id: "ignores-indices",
       description: "Viewer ignores `indices` and draws the vertex array in order",
       effective: (p) => p.indices !== "none",
-      rewrite: (j) => j.meshes.forEach((m: any) => m.primitives.forEach((pr: any) => delete pr.indices)) // eslint-disable-line @typescript-eslint/no-explicit-any
+      rewrite: (j) => forCheckPrims(j, (pr) => delete pr.indices)
     }),
     mutant({
       id: "indices-read-as-u16",
@@ -151,7 +151,7 @@ export const componentType: FeatureModule = registerFeature({
       effective: (p) => p.indices === "u8" || p.indices === "u32",
       rewrite: (j, p) => {
         void (p as Params);
-        for (const m of j.meshes) for (const pr of m.primitives) if (pr.indices !== undefined) j.accessors[pr.indices].componentType = 5123;
+        forCheckPrims(j, (pr) => pr.indices !== undefined && (j.accessors[pr.indices].componentType = 5123));
       }
     })
   ]

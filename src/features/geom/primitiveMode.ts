@@ -15,7 +15,7 @@
  */
 import { u16 } from "../../builder/bytes";
 import { CT } from "../../builder/doc";
-import { CHECK_SIZE, CHECK_Z, addCheckMarker, addXPlate, atlasMaterial, ATLAS_TL, bounds, CHECK_TL, GREEN_FACTOR, mutant, normalsZ } from "./common";
+import { CHECK_SIZE, CHECK_Z, addCheckMarker, addXPlate, forCheckPrims, atlasMaterial, ATLAS_TL, bounds, CHECK_TL, GREEN_FACTOR, mutant, normalsZ } from "./common";
 import { registerFeature } from "../registry";
 import type { FeatureModule } from "../types";
 
@@ -151,7 +151,7 @@ export const primitiveMode: FeatureModule = registerFeature({
       id: "ignores-indices",
       description: "Viewer ignores `indices` and draws the vertex array in order",
       effective: (p) => p.indexed === true,
-      rewrite: (j) => j.meshes.forEach((m: any) => m.primitives.forEach((pr: any) => delete pr.indices)) // eslint-disable-line @typescript-eslint/no-explicit-any
+      rewrite: (j) => forCheckPrims(j, (pr) => delete pr.indices)
     }),
     mutant({
       id: "line-loop-as-strip",
