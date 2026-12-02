@@ -74,11 +74,11 @@ const interpOf = (viewer: Params): Interp => {
 };
 
 const mutants: Mutant[] = [
-  { id: "ignores-baseColorFactor", description: "baseColorFactor is ignored (treated as 1,1,1,1)", mutate: (p) => ({ ...p, factor: "default" }) },
-  { id: "ignores-baseColorTexture", description: "baseColorTexture is ignored", mutate: (p) => ({ ...p, texture: "none" }) },
-  { id: "ignores-COLOR_0", description: "COLOR_0 vertex colours are not multiplied in", mutate: (p) => ({ ...p, color0: "absent" }) },
-  { id: "ignores-texCoord", description: "the texture's texCoord index is ignored: always TEXCOORD_0", mutate: (p) => ({ ...p, texCoord: 0 }) },
-  { id: "always-TEXCOORD_1", description: "texCoord index is mis-read: always TEXCOORD_1", mutate: (p) => ({ ...p, texCoord: 1 }) }
+  { id: "ignores-baseColorFactor", covers: ["material.pbrMetallicRoughness.baseColorFactor"], description: "baseColorFactor is ignored (treated as 1,1,1,1)", mutate: (p) => ({ ...p, factor: "default" }) },
+  { id: "ignores-baseColorTexture", covers: ["material.pbrMetallicRoughness.baseColorTexture", "mesh.primitive.attributes=TEXCOORD_0"], description: "baseColorTexture is ignored", mutate: (p) => ({ ...p, texture: "none" }) },
+  { id: "ignores-COLOR_0", covers: ["mesh.primitive.attributes=COLOR_0", "behaviour.vertex-color-multiplication"], description: "COLOR_0 vertex colours are not multiplied in", mutate: (p) => ({ ...p, color0: "absent" }) },
+  { id: "ignores-texCoord", covers: ["material.textureInfo.texCoord", "mesh.primitive.attributes=TEXCOORD_0", "mesh.primitive.attributes=TEXCOORD_1"], description: "the texture's texCoord index is ignored: always TEXCOORD_0", mutate: (p) => ({ ...p, texCoord: 0 }) },
+  { id: "always-TEXCOORD_1", covers: ["material.textureInfo.texCoord", "mesh.primitive.attributes=TEXCOORD_0", "mesh.primitive.attributes=TEXCOORD_1"], description: "texCoord index is mis-read: always TEXCOORD_1", mutate: (p) => ({ ...p, texCoord: 1 }) }
 ];
 
 export const materialBase: FeatureModule = registerFeature({
@@ -98,6 +98,28 @@ export const materialBase: FeatureModule = registerFeature({
         ? "no term to test: the default material is just white"
         : true,
   oracle: "subtractive",
+  covers: [
+    "material.pbrMetallicRoughness.baseColorFactor",
+    "material.pbrMetallicRoughness.baseColorTexture",
+    "material.textureInfo.texCoord",
+    "mesh.primitive.attributes=TEXCOORD_0",
+    "mesh.primitive.attributes=TEXCOORD_1",
+    "mesh.primitive.attributes=COLOR_0",
+    "behaviour.vertex-color-multiplication",
+    "material.pbrMetallicRoughness",
+    "material.textureInfo.index"
+  ],
+  coverWhere: {
+    "material.pbrMetallicRoughness.baseColorFactor": { factor: ["set"] },
+    "material.pbrMetallicRoughness.baseColorTexture": { texture: ["present"] },
+    "material.textureInfo.texCoord": { texture: ["present"] },
+    "mesh.primitive.attributes=TEXCOORD_0": { texture: ["present"] },
+    "mesh.primitive.attributes=TEXCOORD_1": { texture: ["present"] },
+    "mesh.primitive.attributes=COLOR_0": { color0: ["present"] },
+    "behaviour.vertex-color-multiplication": { color0: ["present"] },
+    "material.pbrMetallicRoughness": "implicit",
+    "material.textureInfo.index": "implicit"
+  },
   mutants,
   build(p, cell) {
     const t = termsOf(p);

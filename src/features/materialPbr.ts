@@ -161,13 +161,13 @@ function swatchMaterial(name: string, s: Swatch): { mat: MatSpec; tangent: boole
 }
 
 const mutants: Mutant[] = [
-  { id: "swaps-metal-rough-channels", description: "metallicRoughnessTexture read with metalness in G and roughness in B", mutate: (p) => ({ ...p, mr: "swapped" }) },
-  { id: "reads-R-as-metalness", description: "metallicRoughnessTexture read as R = metalness, G = roughness (occlusion-first packing)", mutate: (p) => ({ ...p, mr: "R-metal" }) },
-  { id: "ignores-metallicRoughnessTexture", description: "metallicRoughnessTexture ignored (factors only)", mutate: (p) => ({ ...p, mr: "ignored" }) },
-  { id: "ignores-normalTexture", description: "normalTexture ignored (flat shading)", mutate: (p) => ({ ...p, normalTexture: "ignored" }) },
-  { id: "ignores-normal-scale", description: "normalTexture.scale ignored (treated as 1)", mutate: (p) => ({ ...p, normalScale: "ignored" }) },
-  { id: "ignores-occlusion-strength", description: "occlusionTexture.strength ignored (treated as 1)", mutate: (p) => ({ ...p, occlusionStrength: "ignored" }) },
-  { id: "reads-occlusion-from-G", description: "occlusionTexture read from the G channel instead of R", mutate: (p) => ({ ...p, occlusionChannel: "G" }) }
+  { id: "swaps-metal-rough-channels", covers: ["material.pbrMetallicRoughness.metallicFactor", "material.pbrMetallicRoughness.roughnessFactor", "material.pbrMetallicRoughness.metallicRoughnessTexture"], description: "metallicRoughnessTexture read with metalness in G and roughness in B", mutate: (p) => ({ ...p, mr: "swapped" }) },
+  { id: "reads-R-as-metalness", covers: ["material.pbrMetallicRoughness.metallicFactor", "material.pbrMetallicRoughness.roughnessFactor", "material.pbrMetallicRoughness.metallicRoughnessTexture"], description: "metallicRoughnessTexture read as R = metalness, G = roughness (occlusion-first packing)", mutate: (p) => ({ ...p, mr: "R-metal" }) },
+  { id: "ignores-metallicRoughnessTexture", covers: ["material.pbrMetallicRoughness.metallicRoughnessTexture"], description: "metallicRoughnessTexture ignored (factors only)", mutate: (p) => ({ ...p, mr: "ignored" }) },
+  { id: "ignores-normalTexture", covers: ["material.normalTexture", "mesh.primitive.attributes=NORMAL", "mesh.primitive.attributes=TANGENT"], description: "normalTexture ignored (flat shading)", mutate: (p) => ({ ...p, normalTexture: "ignored" }) },
+  { id: "ignores-normal-scale", covers: ["material.normalTextureInfo.scale"], description: "normalTexture.scale ignored (treated as 1)", mutate: (p) => ({ ...p, normalScale: "ignored" }) },
+  { id: "ignores-occlusion-strength", covers: ["material.occlusionTextureInfo.strength"], description: "occlusionTexture.strength ignored (treated as 1)", mutate: (p) => ({ ...p, occlusionStrength: "ignored" }) },
+  { id: "reads-occlusion-from-G", covers: ["material.occlusionTexture"], description: "occlusionTexture read from the G channel instead of R", mutate: (p) => ({ ...p, occlusionChannel: "G" }) }
 ];
 
 export const materialPbr: FeatureModule = registerFeature({
@@ -179,6 +179,28 @@ export const materialPbr: FeatureModule = registerFeature({
     { name: "variant", values: ["a", "b"] }
   ],
   oracle: "comparePair",
+  covers: [
+    "material.pbrMetallicRoughness.metallicFactor",
+    "material.pbrMetallicRoughness.roughnessFactor",
+    "material.pbrMetallicRoughness.metallicRoughnessTexture",
+    "material.normalTexture",
+    "material.normalTextureInfo.scale",
+    "material.occlusionTexture",
+    "material.occlusionTextureInfo.strength",
+    "mesh.primitive.attributes=NORMAL",
+    "mesh.primitive.attributes=TANGENT"
+  ],
+  coverWhere: {
+    "material.pbrMetallicRoughness.metallicFactor": { property: ["metallicRoughness", "metallicRoughnessFactors"] },
+    "material.pbrMetallicRoughness.roughnessFactor": { property: ["metallicRoughness", "metallicRoughnessFactors"] },
+    "material.pbrMetallicRoughness.metallicRoughnessTexture": { property: ["metallicRoughness", "metallicRoughnessFactors"] },
+    "material.normalTexture": { property: ["normalScale"] },
+    "material.normalTextureInfo.scale": { property: ["normalScale"] },
+    "material.occlusionTexture": { property: ["occlusionStrength"] },
+    "material.occlusionTextureInfo.strength": { property: ["occlusionStrength"] },
+    "mesh.primitive.attributes=NORMAL": { property: ["normalScale"] },
+    "mesh.primitive.attributes=TANGENT": { property: ["normalScale"] }
+  },
   golden: true,
   mutants,
   build(p, cell) {

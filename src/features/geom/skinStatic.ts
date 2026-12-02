@@ -34,6 +34,25 @@ export const skinStatic: FeatureModule = registerFeature({
     { name: "jointsType", values: ["u8", "u16"] }
   ],
   oracle: "occlude",
+  covers: [
+    "node.skin",
+    "skin.joints",
+    "skin.inverseBindMatrices",
+    "skin.skeleton",
+    "mesh.primitive.attributes=JOINTS_0",
+    "mesh.primitive.attributes=WEIGHTS_0",
+    "accessor.componentType=5121",
+    "accessor.componentType=5123",
+    "accessor.type=MAT4",
+    "behaviour.skinning-joint-matrices"
+  ],
+  coverWhere: {
+    "skin.inverseBindMatrices": { ibm: ["present"] },
+    "skin.skeleton": { skeleton: ["set"] },
+    "accessor.componentType=5121": { jointsType: ["u8"] },
+    "accessor.componentType=5123": { jointsType: ["u16"] },
+    "accessor.type=MAT4": { ibm: ["present"] }
+  },
   build(p, cell) {
     const doc = cell.scene.doc;
     addXPlate(cell);

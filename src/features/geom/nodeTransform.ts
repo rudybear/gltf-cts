@@ -74,6 +74,25 @@ export const nodeTransform: FeatureModule = registerFeature({
   ],
   valid: (p) => (p.negScale !== "none" && (p.repr === "t" || p.repr === "r") ? "no scale component in a translation-only / rotation-only chain" : true),
   oracle: "occlude",
+  covers: [
+    "node.matrix",
+    "node.translation",
+    "node.rotation",
+    "node.scale",
+    "node.children",
+    "node.mesh",
+    "behaviour.node-transform-order",
+    "behaviour.negative-determinant-winding"
+  ],
+  coverWhere: {
+    "node.matrix": { repr: ["matrix"] },
+    "node.translation": { repr: ["trs", "t"] },
+    "node.rotation": { repr: ["trs", "r"] },
+    "node.scale": { repr: ["trs", "s"] },
+    "node.children": { depth: ["2", "3"] },
+    "node.mesh": "implicit",
+    "behaviour.negative-determinant-winding": { negScale: ["one", "three"] }
+  },
   build(p, cell) {
     const doc = cell.scene.doc;
     addXPlate(cell, undefined, undefined, X_RECT);

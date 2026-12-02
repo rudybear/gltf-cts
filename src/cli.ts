@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import path from "node:path";
 import { describeFeature, generateSuite, queryFromParams, type Query } from "./core";
+import { buildCoverage, coverageMarkdown } from "./coverage";
 import { listFeatures } from "./features/registry";
 import { detectScreenshots, diffCount, diffTree, isScreenshot, readTree, writeTree } from "./node/disk";
 import { QueryError } from "./permute";
@@ -14,6 +15,7 @@ const USAGE = `gltf-cts <command>
   generate [options]                     write the test tree
   check [--out DIR] [options]            determinism self-check (generate twice in memory);
                                          with --out also verify the tree on disk (stale/missing/extra)
+  coverage [--format md|json]            glTF 2.0 core spec-coverage matrix (items x status)
   validate [DIR]                         run gltf-validator on every .gltf/.glb (default Output)
   serve [--port 8090] [--host 127.0.0.1] on-demand HTTP server
 
@@ -115,6 +117,13 @@ async function main(): Promise<number> {
       case "list": cmdList(); return 0;
       case "generate": cmdGenerate(a); return 0;
       case "check": return cmdCheck(a);
+      case "coverage": {
+        const fmt = a.flags.get("format")?.[0] ?? "md";
+        if (fmt !== "md" && fmt !== "json") throw new QueryError(`unknown format "${fmt}"`, { formats: ["md", "json"] });
+        // wait for the flush: process.exit() right after an async pipe write would truncate large output
+        await new Promise<void>((done) => process.stdout.write(fmt === "json" ? JSON.stringify(buildCoverage(), null, 2) + "\n" : coverageMarkdown() + "\n", () => done()));
+        return 0;
+      }
       case "validate": return await cmdValidate(a);
       case "serve": {
         const port = Number(a.flags.get("port")?.[0] ?? 8090);

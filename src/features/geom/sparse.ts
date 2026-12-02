@@ -31,6 +31,30 @@ export const sparse: FeatureModule = registerFeature({
     { name: "target", values: ["POSITION", "TEXCOORD_0"] }
   ],
   oracle: "occlude",
+  covers: [
+    "accessor.sparse",
+    "accessor.sparse.count",
+    "accessor.sparse.indices",
+    "accessor.sparse.values",
+    "accessor.sparse.indices.bufferView",
+    "accessor.sparse.values.bufferView",
+    "accessor.sparse.indices.componentType",
+    "accessor.sparse.indices.componentType=5121",
+    "accessor.sparse.indices.componentType=5123",
+    "accessor.sparse.indices.componentType=5125",
+    "behaviour.sparse-substitution",
+    "behaviour.sparse-without-bufferview-zero-filled",
+    "mesh.primitive.attributes=POSITION",
+    "mesh.primitive.attributes=TEXCOORD_0"
+  ],
+  coverWhere: {
+    "accessor.sparse.indices.componentType=5121": { indexType: ["u8"] },
+    "accessor.sparse.indices.componentType=5123": { indexType: ["u16"] },
+    "accessor.sparse.indices.componentType=5125": { indexType: ["u32"] },
+    "behaviour.sparse-without-bufferview-zero-filled": { base: ["absent"] },
+    "mesh.primitive.attributes=POSITION": { target: ["POSITION"] },
+    "mesh.primitive.attributes=TEXCOORD_0": { target: ["TEXCOORD_0"] }
+  },
   build(p, cell) {
     const doc = cell.scene.doc;
     addXPlate(cell);

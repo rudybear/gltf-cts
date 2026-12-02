@@ -36,6 +36,33 @@ Animation, cameras, extensions, glTF 2.1 and negative (invalid) cases are planne
 Every asset passes the Khronos glTF-Validator with 0 errors and 0 warnings, and generation is
 byte-deterministic.
 
+## Coverage
+
+`gltf-cts coverage [--format md|json]` and the site's **Coverage** tab (`coverage.html`, data at `api/coverage.json`, served as
+`GET /api/coverage.json` by `gltf-cts serve`) show which parts of the glTF 2.0 core spec the suite tests. Rows are every property and
+enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src/coverage/spec-2.0.json`, from the schemas vendored in
+`third_party/gltf-2.0-schema`) plus a hand-kept list of normative behaviours (`src/coverage/behaviours.ts`). Current numbers:
+
+<!-- coverage-summary -->
+| status | items | meaning |
+| --- | ---: | --- |
+| covered | 92 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive) and a mutant shows a red X for it |
+| weak | 39 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it) |
+| partial | 3 | some enum values are missing (e.g. `accessor.componentType` 5120 / 5122, morph targets NORMAL / TANGENT / COLOR_0) |
+| planned | 31 | animations and cameras (time-based oracles, a follow-up) |
+| not covered | 20 | no module exercises it (e.g. default material, GLB container, `extensionsUsed`) |
+| n/a | 6 | not visually testable (metadata, hints) |
+<!-- /coverage-summary -->
+
+That is 49.7% of the 185 testable items covered, 72.4% at least touched. The page also joins the CI render report
+(`render/report.json`, any renderer) to show pass counts per item and renderer.
+
+Updating the declarations: a feature module lists what it really exercises in `covers` (spec ids and `behaviour.*` ids) and may narrow an id to the
+permutations that exercise it with `coverWhere` (`{ wrapS: ["MIRRORED_REPEAT"] }`, a list of those for "or", or `"implicit"` when every asset contains the
+item but no mutant isolates it). Material and texture mutants say which ids they break with `covers`. A test fails on an unknown id, an unknown axis or an
+empty declaration. After changing the vendored schemas run `pnpm spec:catalogue` (`tsx scripts/gen-spec-catalogue.ts --check` and the test suite fail on a
+stale catalogue). Mutant counts of geometry modules are per module and permutation (their mutants carry no per-id attribution).
+
 ## Screenshots
 
 **The suite.** Each group has a table of permutations with downloads, a reference screenshot,
@@ -63,6 +90,10 @@ the marker regions for green or red and publishes a per-renderer report. Known e
 [`expected-failures.json`](expected-failures.json), each with its root cause.
 
 ![Render report](docs/images/render-report.png)
+
+**Coverage.** The Coverage tab matrix of the glTF 2.0 core spec against the suite (here filtered to the gaps of one area, with the render report joined):
+
+![Coverage matrix](docs/images/coverage.png)
 
 ## Quick start
 

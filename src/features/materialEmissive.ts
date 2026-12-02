@@ -54,14 +54,14 @@ const interpOf = (viewer: Params): Interp => {
 };
 
 const mutants: Mutant[] = [
-  { id: "ignores-emissive", description: "emissiveFactor and emissiveTexture are both ignored (black quad)", mutate: (p) => ({ ...p, ignore: "all" }) },
+  { id: "ignores-emissive", covers: ["material.emissiveFactor", "material.emissiveTexture"], description: "emissiveFactor and emissiveTexture are both ignored (black quad)", mutate: (p) => ({ ...p, ignore: "all" }) },
   {
-    id: "ignores-emissiveFactor",
+    id: "ignores-emissiveFactor", covers: ["material.emissiveFactor"],
     description: "emissiveFactor is ignored (treated as 1,1,1)",
     mutate: (p) => (p.emissive === "textureOnly" ? p : { ...p, ignore: "factor" })
   },
   {
-    id: "ignores-emissiveTexture",
+    id: "ignores-emissiveTexture", covers: ["material.emissiveTexture"],
     description: "emissiveTexture is ignored",
     mutate: (p) => (p.emissive === "factorOnly" ? p : { ...p, ignore: "texture" })
   }
@@ -73,6 +73,14 @@ export const materialEmissive: FeatureModule = registerFeature({
   summary: "emissiveFactor / emissiveTexture on a black base: emission is the only green; without it a dark-red X outline shows.",
   axes: [{ name: "emissive", values: ["factorOnly", "textureOnly", "both"] }],
   oracle: "subtractive",
+  covers: [
+    "material.emissiveFactor",
+    "material.emissiveTexture"
+  ],
+  coverWhere: {
+    "material.emissiveFactor": { emissive: ["factorOnly", "both"] },
+    "material.emissiveTexture": { emissive: ["textureOnly", "both"] }
+  },
   mutants,
   build(p, cell) {
     const kind = String(p.emissive);

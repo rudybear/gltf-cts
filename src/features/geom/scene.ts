@@ -31,6 +31,18 @@ export const scene: FeatureModule = registerFeature({
     return true;
   },
   oracle: "reveal",
+  covers: [
+    "glTF.scene",
+    "scene.nodes",
+    "behaviour.default-scene",
+    "asset.version",
+    "glTF.asset"
+  ],
+  coverWhere: {
+    "scene.nodes": { scenes: ["2"] },
+    "asset.version": "implicit",
+    "glTF.asset": "implicit"
+  },
   sheet: false,
   build(p, cell) {
     addXPlate(cell);

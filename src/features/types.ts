@@ -2,6 +2,7 @@ import type { CellBuilder } from "../cell/cell";
 import type { Doc, Format } from "../builder/doc";
 import type { EvalOptions } from "../oracle/sceneEval";
 import type { Colour, MarkerMeta, OracleKind } from "../oracle/types";
+import type { Where } from "../permute";
 
 export type AxisValue = string | number | boolean;
 export type Params = Record<string, AxisValue>;
@@ -17,6 +18,12 @@ export interface Axis {
 export interface Mutant {
   id: string;
   description: string;
+  /**
+   * Spec ids this mutant breaks. When set, the coverage matrix counts it only for those ids; when absent, for every
+   * id its module covers where the mutant is effective. Material/texture modules set it; geometry modules rely on the
+   * narrowed `coverWhere` permutations.
+   */
+  covers?: string[];
   mutate(p: Params): Params;
   /** Geometric oracles: rewrite the generated glTF JSON the way this broken viewer reads it (in place, on a clone). */
   rewrite?(json: any, p: Params): void; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -40,6 +47,20 @@ export interface FeatureModule {
   /** Validity constraint on a full parameter set: true, or the reason it is filtered out. */
   valid?(p: Params): true | string;
   oracle: OracleKind;
+  /**
+   * Spec items this module really exercises: ids from src/coverage/spec-2.0.json (`sampler.wrapS=33648`)
+   * and src/coverage/behaviours.ts (`behaviour.default-sampler`). Claim only what a mutant can break;
+   * a test fails on an unknown id. Without `coverWhere` an id is exercised by every valid permutation.
+   */
+  covers?: string[];
+  /**
+   * Narrows a covered id to the permutations that exercise it: a Where (axis -> values, all must match),
+   * a list of Wheres (any may match), or "implicit": every asset contains it but no mutant isolates it
+   * (status "weak"). The mutants counted for the id are those that change the narrowed permutations.
+   */
+  coverWhere?: Record<string, Where | Where[] | "implicit">;
+  /** Caveats shown next to a covered id on the coverage page. */
+  coverNotes?: Record<string, string>;
   /** The oracle alone cannot judge every aspect; golden screenshots complement it. */
   golden?: boolean;
   minVersion?: "2.0" | "2.1";

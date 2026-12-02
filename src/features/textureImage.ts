@@ -44,11 +44,11 @@ const interpOf = (viewer: Params): Interp => ({
 });
 
 const mutants: Mutant[] = [
-  { id: "image-not-loaded", description: "the image fails to load/decode: no texture, factor only", mutate: (p) => ({ ...p, decoded: false }) },
-  { id: "decoded-upside-down", description: "the decoded image is flipped vertically", mutate: (p) => ({ ...p, orientation: "flipped" }) },
-  { id: "bgr-decode", description: "decoder returns BGR instead of RGB", mutate: (p) => ({ ...p, channels: "BGR" }) },
+  { id: "image-not-loaded", covers: ["texture.source", "image.uri", "image.bufferView", "image.mimeType", "image.mimeType=image/png", "image.mimeType=image/jpeg", "behaviour.data-uri", "behaviour.external-uri"], description: "the image fails to load/decode: no texture, factor only", mutate: (p) => ({ ...p, decoded: false }) },
+  { id: "decoded-upside-down", covers: ["texture.source", "behaviour.texture-origin-top-left"], description: "the decoded image is flipped vertically", mutate: (p) => ({ ...p, orientation: "flipped" }) },
+  { id: "bgr-decode", covers: ["texture.source", "image.mimeType", "image.mimeType=image/png", "image.mimeType=image/jpeg"], description: "decoder returns BGR instead of RGB", mutate: (p) => ({ ...p, channels: "BGR" }) },
   {
-    id: "jpeg-not-supported",
+    id: "jpeg-not-supported", covers: ["image.mimeType", "image.mimeType=image/jpeg"],
     description: "JPEG images are not decoded (PNG only)",
     mutate: (p) => (p.format === "JPEG" ? { ...p, decoded: false } : p)
   }
@@ -63,6 +63,30 @@ export const textureImage: FeatureModule = registerFeature({
     { name: "source", values: ["uri", "bufferView", "dataUri"] }
   ],
   oracle: "uvSelect",
+  covers: [
+    "texture.source",
+    "image.uri",
+    "image.bufferView",
+    "image.mimeType",
+    "image.mimeType=image/png",
+    "image.mimeType=image/jpeg",
+    "behaviour.data-uri",
+    "behaviour.external-uri",
+    "behaviour.texture-origin-top-left"
+  ],
+  coverWhere: {
+    "image.uri": { source: ["uri"] },
+    "image.bufferView": { source: ["bufferView"] },
+    "image.mimeType=image/png": { format: ["PNG"] },
+    "image.mimeType=image/jpeg": { format: ["JPEG"] },
+    "behaviour.data-uri": { source: ["dataUri"] },
+    "behaviour.external-uri": { source: ["uri"] }
+  },
+  coverNotes: {
+    "image.uri": "external image files exist only in the glTF/ folder layout; the GLB and embedded variants (what the renderers load) use a bufferView / data URI instead",
+    "behaviour.external-uri": "external image files exist only in the glTF/ folder layout, which the render harness does not load",
+    "behaviour.data-uri": "a data URI image is only emitted in the glTF-Embedded layout (not in GLB)"
+  },
   mutants,
   build(p, cell) {
     const jpeg = p.format === "JPEG";

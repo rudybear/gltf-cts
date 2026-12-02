@@ -75,6 +75,29 @@ export const primitiveMode: FeatureModule = registerFeature({
     { name: "indexed", values: [true, false] }
   ],
   oracle: "occlude",
+  covers: [
+    "mesh.primitive.mode",
+    "mesh.primitive.mode=TRIANGLES",
+    "mesh.primitive.mode=TRIANGLE_STRIP",
+    "mesh.primitive.mode=TRIANGLE_FAN",
+    "mesh.primitive.mode=POINTS",
+    "mesh.primitive.mode=LINES",
+    "mesh.primitive.mode=LINE_LOOP",
+    "mesh.primitive.mode=LINE_STRIP",
+    "mesh.primitive.indices",
+    "behaviour.non-indexed-primitives"
+  ],
+  coverWhere: {
+    "mesh.primitive.mode=TRIANGLES": { mode: ["TRIANGLES"] },
+    "mesh.primitive.mode=TRIANGLE_STRIP": { mode: ["TRIANGLE_STRIP"] },
+    "mesh.primitive.mode=TRIANGLE_FAN": { mode: ["TRIANGLE_FAN"] },
+    "mesh.primitive.mode=POINTS": { mode: ["POINTS"] },
+    "mesh.primitive.mode=LINES": { mode: ["LINES"] },
+    "mesh.primitive.mode=LINE_LOOP": { mode: ["LINE_LOOP"] },
+    "mesh.primitive.mode=LINE_STRIP": { mode: ["LINE_STRIP"] },
+    "mesh.primitive.indices": { indexed: ["true"] },
+    "behaviour.non-indexed-primitives": { indexed: ["false"] }
+  },
   build(p, cell) {
     const doc = cell.scene.doc;
     const mode = p.mode as string;

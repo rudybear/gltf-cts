@@ -2,7 +2,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { sha256hex } from "../builder/bytes";
 import type { Format } from "../builder/doc";
-import { apiManifestJson, apiTestIndexJson, featuresJson, testsJson } from "../api";
+import { apiManifestJson, apiTestIndexJson, coverageJson, featuresJson, testsJson } from "../api";
 import {
   FORMAT_ALIASES, generateOne, manifestFor, planTests, queryFromParams, renderSheet, renderTest,
   sheetName, type Query, type TestPlan
@@ -118,7 +118,7 @@ export function createHandler(opts: HandlerOptions = {}): (req: IncomingMessage,
       return `<tr><td>${esc(t.name)}</td><td>${esc(params)}</td><td>${[link("glTF-Binary", "GLB"), link("glTF-Embedded", "glTF (embedded)"), link("glTF", "glTF")].filter(Boolean).join(" · ")} · <a href="/assets/${t.group}/${t.name}/metadata.json">metadata</a></td><td><a href="${esc(view)}">View in Khronos Sample Viewer</a></td></tr>`;
     };
     const body = [...groups].map(([g, ts]) => `<h2>${esc(g)}</h2><table><tr><th>Test</th><th>Parameters</th><th>Download</th><th>Viewer</th></tr>${ts.map(rows).join("")}</table>`).join("");
-    return `<!doctype html><html><head><meta charset="utf-8"><title>gltf-cts</title><style>body{font:14px system-ui;margin:2em}td,th{padding:2px 10px;text-align:left}</style></head><body><h1>gltf-cts</h1><p>Self-verifying glTF conformance assets: green check = pass, red X = fail. API: <a href="/api/features">/api/features</a>, <a href="/api/tests">/api/tests</a>, <a href="/api/manifest.json">/api/manifest.json</a>, <a href="/api/test-index.json">/api/test-index.json</a>.</p>${body}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><title>gltf-cts</title><style>body{font:14px system-ui;margin:2em}td,th{padding:2px 10px;text-align:left}</style></head><body><h1>gltf-cts</h1><p>Self-verifying glTF conformance assets: green check = pass, red X = fail. API: <a href="/api/features">/api/features</a>, <a href="/api/tests">/api/tests</a>, <a href="/api/manifest.json">/api/manifest.json</a>, <a href="/api/test-index.json">/api/test-index.json</a>, <a href="/api/coverage.json">/api/coverage.json</a>.</p>${body}</body></html>`;
   }
 
   function route(req: IncomingMessage, res: ServerResponse): void {
@@ -148,6 +148,7 @@ export function createHandler(opts: HandlerOptions = {}): (req: IncomingMessage,
     if (decoded[0] === "api") {
       const what = decoded.slice(1).join("/");
       if (what === "features") return send(req, res, 200, "application/json", featuresJson());
+      if (what === "coverage.json" || what === "coverage") return send(req, res, 200, "application/json", coverageJson());
       const q: Query = queryFromParams(get);
       if (what === "tests") return send(req, res, 200, "application/json", testsJson(q));
       if (what === "manifest.json") return send(req, res, 200, "application/json", apiManifestJson(q));

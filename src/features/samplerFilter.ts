@@ -101,22 +101,22 @@ const samplerOf = (mag: string, min: string, wrap: boolean): SamplerSpec | null 
 
 const mutants: Mutant[] = [
   {
-    id: "mag-nearest-as-linear",
+    id: "mag-nearest-as-linear", covers: ["sampler.magFilter", "sampler.magFilter=9728"],
     description: "magFilter NEAREST is rendered with bilinear filtering",
     mutate: (p) => ({ ...p, magFilter: p.magFilter === "NEAREST" ? "LINEAR" : p.magFilter })
   },
   {
-    id: "mag-linear-as-nearest",
+    id: "mag-linear-as-nearest", covers: ["sampler.magFilter", "sampler.magFilter=9729"],
     description: "magFilter LINEAR is rendered NEAREST (blocky)",
     mutate: (p) => ({ ...p, magFilter: p.magFilter === "LINEAR" ? "NEAREST" : p.magFilter })
   },
   {
-    id: "no-mipmaps-generated",
+    id: "no-mipmaps-generated", covers: ["sampler.minFilter", "sampler.minFilter=9984", "sampler.minFilter=9985", "sampler.minFilter=9986", "sampler.minFilter=9987", "behaviour.mipmap-generation"],
     description: "the viewer never generates mipmaps: mipmap min filters fall back to NEAREST/LINEAR",
     mutate: (p) => ({ ...p, minFilter: isMip(String(p.minFilter)) ? String(p.minFilter).startsWith("NEAREST") ? "NEAREST" : "LINEAR" : p.minFilter })
   },
   {
-    id: "ignores-sampler-filters",
+    id: "ignores-sampler-filters", covers: ["sampler.magFilter", "sampler.minFilter", "sampler.magFilter=9729", "sampler.minFilter=9729"],
     description: "sampler filters are ignored: LINEAR magnification and no mipmaps",
     mutate: (p) => ({ ...p, magFilter: "LINEAR", minFilter: "LINEAR" })
   }
@@ -131,6 +131,30 @@ export const samplerFilter: FeatureModule = registerFeature({
     { name: "minFilter", values: [...MIN_FILTERS] }
   ],
   oracle: "comparePair",
+  covers: [
+    "sampler.magFilter",
+    "sampler.minFilter",
+    "sampler.magFilter=9728",
+    "sampler.magFilter=9729",
+    "sampler.minFilter=9728",
+    "sampler.minFilter=9729",
+    "sampler.minFilter=9984",
+    "sampler.minFilter=9985",
+    "sampler.minFilter=9986",
+    "sampler.minFilter=9987",
+    "behaviour.mipmap-generation"
+  ],
+  coverWhere: {
+    "sampler.magFilter=9728": { magFilter: ["NEAREST"] },
+    "sampler.magFilter=9729": { magFilter: ["LINEAR"] },
+    "sampler.minFilter=9728": { minFilter: ["NEAREST"] },
+    "sampler.minFilter=9729": { minFilter: ["LINEAR"] },
+    "sampler.minFilter=9984": { minFilter: ["NEAREST_MIPMAP_NEAREST"] },
+    "sampler.minFilter=9985": { minFilter: ["LINEAR_MIPMAP_NEAREST"] },
+    "sampler.minFilter=9986": { minFilter: ["NEAREST_MIPMAP_LINEAR"] },
+    "sampler.minFilter=9987": { minFilter: ["LINEAR_MIPMAP_LINEAR"] },
+    "behaviour.mipmap-generation": { minFilter: ["NEAREST_MIPMAP_NEAREST", "LINEAR_MIPMAP_NEAREST", "NEAREST_MIPMAP_LINEAR", "LINEAR_MIPMAP_LINEAR"] }
+  },
   golden: true,
   mutants,
   build(p, cell) {
