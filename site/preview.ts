@@ -9,6 +9,8 @@ export interface Preview {
   loadUrl(url: string): Promise<void>;
   /** Load a GLB (binary) or self-contained .gltf (embedded) from memory. */
   loadBytes(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void>;
+  /** Remove the current model (e.g. after an invalid parameter combination). */
+  clear(): void;
 }
 
 export function createPreview(canvas: HTMLCanvasElement): Preview {
@@ -56,6 +58,11 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
       if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
       const isGlb = /\.glb(\?|$)/.test(url);
       show(await parse(isGlb ? await r.arrayBuffer() : await r.text()));
+    },
+    clear() {
+      if (current) scene.remove(current);
+      current = undefined;
+      renderer.render(scene, camera);
     },
     async loadBytes(bytes, kind) {
       show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)));

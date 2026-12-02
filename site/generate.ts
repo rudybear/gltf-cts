@@ -63,6 +63,7 @@ async function run(): Promise<void> {
   } catch (e) {
     result.replaceChildren();
     delete result.dataset.name;
+    preview.clear();
     errorBox.hidden = false;
     if (e instanceof QueryError) {
       const reason = (e.detail as { reason?: string } | undefined)?.reason;
