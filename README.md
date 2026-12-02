@@ -1,18 +1,84 @@
 # gltf-cts
 
 An extensible **glTF conformance test suite generator**. Each feature module declares parameter
-axes and validity constraints; the tool emits every valid permutation (full cartesian, or a
-deterministic pairwise subset) as **self-verifying test assets**.
+axes and validity constraints. The tool emits every valid permutation (full cartesian, or a
+deterministic pairwise subset) as **self-verifying test assets**: open one in any glTF viewer and
 
-Open an asset in any glTF viewer:
+- a **green check** (✓) means the viewer implements the feature correctly;
+- a **red X** (✗) means it does not.
 
-- a **green check** (✓) where the feature is implemented correctly;
-- a **red X** (✗) where it is not.
+Failures differ in *shape* as well as colour, so colour-blind readers can tell them apart.
 
-Failures differ in *shape* as well as colour, so they are readable by colour-blind users.
+**Live site:** <https://rudybear.github.io/gltf-cts/>. It has the prebuilt suite, an
+[on-demand generator with side-by-side viewers](https://rudybear.github.io/gltf-cts/generate.html)
+and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
 
-Assets are generated on demand (`gltf-cts serve`) or written to disk (`gltf-cts generate --out DIR`).
-Generated output is **not committed**; this repo holds only the generator. Assets are CC0-1.0, code is Apache-2.0.
+![Correct viewer vs a viewer that ignores node rotation](docs/images/pass-vs-fail.png)
+
+*The same `Node_Transform` sheet (33 permutations) in a correct viewer and in one that ignores
+`node.rotation`. Every cell whose transform uses rotation exposes the red X.*
+
+## What it covers
+
+Phase 1 covers the static features of core glTF 2.0, in 16 feature groups with 193 test permutations, plus one sheet per group:
+- buffer layouts and accessor component types;
+- sparse accessors;
+- all primitive modes;
+- node transforms (matrix/TRS, hierarchy, negative scale);
+- the default scene;
+- static morph targets and skinning;
+- base colour, alpha modes, double-sided, emissive and metallic-roughness;
+- image formats and containers;
+- sampler wrap and filter modes.
+
+Animation, cameras, extensions, glTF 2.1 and negative (invalid) cases are planned follow-ups.
+
+Every asset passes the Khronos glTF-Validator with 0 errors and 0 warnings, and generation is
+byte-deterministic.
+
+## Screenshots
+
+**The suite.** Each group has a table of permutations with downloads, a reference screenshot,
+"what a broken viewer shows" screenshots and a *View in Khronos Sample Viewer* link.
+
+![Site index](docs/images/site-index.png)
+
+![Group table with reference thumbnails](docs/images/site-group.png)
+
+**Compare viewers.** The generate page builds any permutation in the browser and renders it in
+three.js, Babylon.js, the Khronos glTF Sample Renderer and `<model-viewer>` side by side, with
+identical staging. In this example three.js and model-viewer fail on a valid `TEXCOORD_0`
+morph target; Babylon.js and the Sample Renderer pass.
+
+![Viewer comparison](docs/images/compare-viewers.png)
+
+**Failure modes.** Every test declares *mutants*: what a broken viewer would do. The render harness
+applies each one and requires a visible failure, which proves that the marker catches the bug.
+The renders are published as failure-mode screenshots:
+
+![Failure-mode screenshots for a skinning test](docs/images/failure-modes.png)
+
+**Render report.** CI renders every asset and every renderable mutant in each engine. It checks
+the marker regions for green or red and publishes a per-renderer report. Known engine gaps live in
+[`expected-failures.json`](expected-failures.json), each with its root cause.
+
+![Render report](docs/images/render-report.png)
+
+## Quick start
+
+```sh
+pnpm install
+pnpm gltf-cts list                                      # features, axes, permutation counts
+pnpm gltf-cts generate --out out                        # whole suite as files
+pnpm gltf-cts generate --feature material.alphaMode --where mode=BLEND --out out-alpha
+pnpm gltf-cts validate out                              # Khronos glTF-Validator, expect 0 errors
+pnpm gltf-cts serve --port 8090                         # on-demand HTTP server (see below)
+pnpm render --renderer all --out reports/render         # render check in real engines
+pnpm site:build                                         # the static site into dist-site/
+```
+
+Generated output is **not committed**; this repo holds only the generator. CI builds the suite and
+publishes it to GitHub Pages. Assets are CC0-1.0, code is Apache-2.0.
 
 ## Marker convention
 
