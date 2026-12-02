@@ -5,7 +5,7 @@
  */
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { babylonCamera } from "../camera";
-import { createBabylonStage, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
+import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
 import { capture } from "./capture";
 import "./types";
 
@@ -19,6 +19,18 @@ window.harnessRender = async (req) => {
   engine.setSize(req.width, req.height);
   const container = await loadIntoScene(scene, new TextEncoder().encode(req.gltf), "gltf");
   try {
+    if (req.assetCamera !== undefined) {
+      // Camera test: render through the camera the glTF loader created for cameras[assetCamera]. Babylon takes the aspect
+      // ratio from the render size (the camera's glTF aspectRatio is not used) and maxZ 0 = infinite far plane.
+      const gc = gltfCameraOf(container, req.assetCamera);
+      if (!gc) throw new Error(`Babylon.js loader created no camera for glTF camera ${req.assetCamera}`);
+      scene.activeCamera = gc;
+      scene.render();
+      scene.render();
+      const out = capture(canvas, dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
+      scene.activeCamera = camera;
+      return out;
+    }
     const cam = babylonCamera(req.camera, worldBounds(container).max.z);
     Object.assign(camera, { orthoLeft: cam.orthoLeft, orthoRight: cam.orthoRight, orthoTop: cam.orthoTop, orthoBottom: cam.orthoBottom, minZ: 0.01, maxZ: 1000 });
     camera.position.set(...cam.position);

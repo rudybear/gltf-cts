@@ -27,6 +27,10 @@ export interface ManifestEntry {
   bounds: Box;
   markers: MarkerMeta[];
   mutants: ManifestMutant[];
+  /** Camera tests: the glTF camera (index into `cameras`) the viewer must render through (viewers do not choose it for you). */
+  assetCamera?: number;
+  /** Camera tests: viewport size in pixels the oracle assumes (effective aspect ratio = width / height). */
+  viewport?: { width: number; height: number };
   /** Format -> main file (path relative to the output root). */
   files: Partial<Record<Format, string>>;
   metadata: string;

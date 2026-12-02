@@ -73,6 +73,24 @@ export function worldBounds(container: AssetContainer): { min: Vector3; max: Vec
   return { min, max };
 }
 
+/** The glTF JSON pointers (`/cameras/<index>`) the loader recorded on a Babylon camera (GLTFLoader.AddPointerMetadata, in `_internalMetadata`). */
+const pointersOf = (c: Camera): string[] => (c as unknown as { _internalMetadata?: { gltf?: { pointers?: string[] } } })._internalMetadata?.gltf?.pointers ?? [];
+
+/** The Babylon camera the glTF loader made for glTF camera `index`, if any. */
+export function gltfCameraOf(container: AssetContainer, index: number): Camera | undefined {
+  return container.cameras.find((c) => pointersOf(c).includes(`/cameras/${index}`));
+}
+
+/** Names of the glTF cameras the loader created, ordered by glTF camera index. */
+export function gltfCameraNames(container: AssetContainer): { index: number; name: string }[] {
+  const out: { index: number; name: string }[] = [];
+  for (const c of container.cameras) {
+    const ptr = pointersOf(c).find((x) => x.startsWith("/cameras/"));
+    if (ptr) out.push({ index: Number(ptr.slice("/cameras/".length)), name: c.name });
+  }
+  return out.sort((a, b) => a.index - b.index);
+}
+
 /** Remove the container from the scene and free its GPU resources (meshes, materials, textures). */
 export function unloadContainer(container: AssetContainer | undefined): void {
   if (!container) return;

@@ -18,6 +18,7 @@ import "./geom/nodeTransform";
 import "./geom/scene";
 import "./geom/morphStatic";
 import "./geom/skinStatic";
+import "./camera";
 export { materialAlpha } from "./materialAlpha";
 export { materialBase } from "./materialBase";
 export { materialDoubleSided } from "./materialDoubleSided";

@@ -12,6 +12,36 @@
       "where": "attribute=TEXCOORD_0;weightsOn=node,both",
       "expect": "load-error",
       "reason": "Same limitation: the geometry has no morph targets, but the loader then assigns node.weights to mesh.morphTargetInfluences, which is undefined: TypeError 'Cannot set properties of undefined (setting 0)'. The whole asset fails to load, and so does the Mesh_Morph sheet (it contains these cells)."
+    },
+    {
+      "featureId": "camera.pose",
+      "where": "pose=scaledParent",
+      "expect": "not-green",
+      "reason": "three.js builds the camera's view matrix as the inverse of camera.matrixWorld, which includes the (non-uniform) scale of the camera's ancestors. The spec derives the view matrix from the rotation and translation of the node's global matrix only (Specification.adoc 'Cameras', 3001), so the scale must not reach the view. The picture is stretched, the tile frames miss their sample points."
+    },
+    {
+      "featureId": "camera.clipping",
+      "where": "zfar=absent",
+      "expect": "not-green",
+      "reason": "GLTFLoader.loadCamera creates `new PerspectiveCamera(fov, aspect, znear, zfar || 2e6)`: an absent zfar (infinite projection, adoc 3013) becomes a FINITE far plane at 2e6, so the check tile at depth 5e6 is clipped (only the 5e6 marker fails; tiles at 1e3 and 1e5 are fine)."
+    }
+  ],
+  "Babylon.js 9.38.1": [
+    {
+      "featureId": "camera.pose",
+      "where": "pose=scaledParent",
+      "expect": "not-green",
+      "reason": "Babylon.js's glTF loader parents the camera to the node's TransformNode and TargetCamera._computeViewMatrix multiplies the view matrix by the parent's world matrix, scale included (the loader only sets scaling.x = -1 on the camera node for handedness). The spec derives the view matrix from rotation and translation only (adoc 3001), so the (non-uniform) ancestor scale must be ignored. The picture is stretched."
+    },
+    {
+      "featureId": "camera.perspective",
+      "mutant": "aspect-fixed-1",
+      "reason": "Babylon.js never reads camera.aspectRatio: the projection always uses the render size's aspect ratio. The spec leaves a given ratio that differs from the viewport to the viewer (adoc 3053), so this mutant (aspectRatio 1 on a non-square viewport) shows no failure in Babylon.js. Assets whose ratio equals the viewport's pass."
+    },
+    {
+      "featureId": "camera.perspective",
+      "mutant": "aspect-inverted",
+      "reason": "Same: Babylon.js ignores camera.aspectRatio (adoc 3053 allows it when the ratio differs from the viewport)."
     }
   ]
 }
