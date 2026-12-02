@@ -11,6 +11,10 @@ export async function launch(): Promise<Browser> {
 const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T> =>
   Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`renderer hung (Target timeout after ${ms} ms)`)), ms).unref())]);
 
+/** Per-asset render limit on a warm page, and for the first render on a freshly opened page (start-up costs). */
+export const RENDER_TIMEOUT_MS = 90_000;
+export const COLD_RENDER_TIMEOUT_MS = 240_000;
+
 /** Extra attempts after a hang or crash of the renderer page. */
 export const MAX_RETRIES = 2;
 
@@ -28,12 +32,18 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
     page.on("console", (m) => m.type() === "error" && log.push(m.text()));
     page.on("pageerror", (e) => log.push(String(e)));
     await page.goto(`${baseUrl}/${renderer}.html`);
-    await page.waitForFunction("window.harnessReady === true", undefined, { timeout: 60_000 });
+    await page.waitForFunction("window.harnessReady === true", undefined, { timeout: 180_000 });
     return page;
   };
+  // The first render on a fresh page also pays one-off start-up costs: wasm compilation and, for the Sample Renderer,
+  // environment (IBL) prefiltering. Under SwiftShader on a GitHub runner that alone can exceed the per-asset limit, so
+  // it gets a longer limit. Without this, every retry (which opens a fresh page) hit the same cold-start timeout.
   let page = await open();
+  let fresh = true;
   const once = async (req: RenderRequest) => {
-    const r = (await withTimeout(page.evaluate((q: RenderRequest) => window.harnessRender!(q), req), 45_000)) as RenderResult;
+    const limit = fresh ? COLD_RENDER_TIMEOUT_MS : RENDER_TIMEOUT_MS;
+    fresh = false;
+    const r = (await withTimeout(page.evaluate((q: RenderRequest) => window.harnessRender!(q), req), limit)) as RenderResult;
     return { png: Buffer.from(r.png.split(",")[1], "base64"), rgba: Buffer.from(r.rgba, "base64"), info: r.info };
   };
   let renders = 0;
@@ -43,6 +53,7 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
       if (++renders % 150 === 0) {
         await withTimeout(page.close(), 5000).catch(() => undefined);
         page = await open();
+        fresh = true;
       }
       // A hung or crashed renderer page (GPU process / OOM / timeout under SwiftShader, flaky on CI runners) is
       // replaced and the asset retried, up to MAX_RETRIES times. Errors that are not hangs/crashes (a load error of a
@@ -54,6 +65,7 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
           if (!/crashed|closed|Target/i.test(String((e as Error).message)) || retries >= MAX_RETRIES) throw Object.assign(e as Error, { retries });
           await withTimeout(page.close(), 5000).catch(() => undefined);
           page = await open();
+          fresh = true;
         }
       }
     },
