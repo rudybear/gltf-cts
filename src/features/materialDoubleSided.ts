@@ -24,9 +24,9 @@ import type { FeatureModule, Mutant, Params } from "./types";
 const interpOf = (viewer: Params): Interp => ({ doubleSided: viewer.doubleSided === true, flipFacing: viewer.facing === "flipped" });
 
 const mutants: Mutant[] = [
-  { id: "always-double-sided", description: "doubleSided=false is ignored: back faces are drawn", mutate: (p) => ({ ...p, doubleSided: true }) },
-  { id: "never-double-sided", description: "doubleSided=true is ignored: back faces are culled", mutate: (p) => ({ ...p, doubleSided: false }) },
-  { id: "winding-reversed", description: "front/back face determination uses the wrong winding order", mutate: (p) => ({ ...p, facing: "flipped" }) }
+  { id: "always-double-sided", covers: ["material.doubleSided"], description: "doubleSided=false is ignored: back faces are drawn", mutate: (p) => ({ ...p, doubleSided: true }) },
+  { id: "never-double-sided", covers: ["material.doubleSided"], description: "doubleSided=true is ignored: back faces are culled", mutate: (p) => ({ ...p, doubleSided: false }) },
+  { id: "winding-reversed", covers: ["material.doubleSided", "behaviour.front-face-ccw"], description: "front/back face determination uses the wrong winding order", mutate: (p) => ({ ...p, facing: "flipped" }) }
 ];
 
 export const materialDoubleSided: FeatureModule = registerFeature({
@@ -38,6 +38,10 @@ export const materialDoubleSided: FeatureModule = registerFeature({
     { name: "facing", values: ["toward", "away"] }
   ],
   oracle: "reveal",
+  covers: [
+    "material.doubleSided",
+    "behaviour.front-face-ccw"
+  ],
   mutants,
   build(p, cell) {
     const away = p.facing === "away";

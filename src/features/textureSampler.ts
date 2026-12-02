@@ -149,6 +149,28 @@ export const textureSampler: FeatureModule = registerFeature({
       ? "without a sampler the wrap mode is the REPEAT default, so only REPEAT/REPEAT is meaningful"
       : true,
   oracle: "uvSelect",
+  covers: [
+    "sampler.wrapS",
+    "sampler.wrapT",
+    "sampler.wrapS=10497",
+    "sampler.wrapS=33071",
+    "sampler.wrapS=33648",
+    "sampler.wrapT=10497",
+    "sampler.wrapT=33071",
+    "sampler.wrapT=33648",
+    "texture.sampler",
+    "behaviour.default-sampler"
+  ],
+  coverWhere: {
+    "sampler.wrapS=10497": { wrapS: ["REPEAT"] },
+    "sampler.wrapS=33071": { wrapS: ["CLAMP_TO_EDGE"] },
+    "sampler.wrapS=33648": { wrapS: ["MIRRORED_REPEAT"] },
+    "sampler.wrapT=10497": { wrapT: ["REPEAT"] },
+    "sampler.wrapT=33071": { wrapT: ["CLAMP_TO_EDGE"] },
+    "sampler.wrapT=33648": { wrapT: ["MIRRORED_REPEAT"] },
+    "texture.sampler": { samplerPresent: ["true"] },
+    "behaviour.default-sampler": { samplerPresent: ["false"] }
+  },
   mutants,
   build(p, cell) {
     const sU = WINDOW[wrapOf(p, "wrapS")];

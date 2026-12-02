@@ -11,3 +11,4 @@ export * from "./permute";
 export * from "./emit";
 export * from "./core";
 export * from "./api";
+export * from "./coverage";

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "vite";
-import { apiManifestJson, apiTestIndexJson, assetPath, featuresJson, generateSuite } from "../src";
+import { apiManifestJson, apiTestIndexJson, assetPath, coverageJson, featuresJson, generateSuite } from "../src";
 import { writeTree } from "../src/node/disk";
 import { siteConfig } from "../site/vite.config";
 
@@ -20,6 +20,7 @@ export async function buildSite(outDir: string): Promise<{ assets: number }> {
     ["api/features.json", featuresJson()],
     ["api/manifest.json", apiManifestJson()],
     ["api/test-index.json", apiTestIndexJson()],
+    ["api/coverage.json", coverageJson()],
     [".nojekyll", new Uint8Array(0)]
   ]));
   await build({ ...(siteConfig(outDir) as object), configFile: false });

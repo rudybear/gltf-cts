@@ -35,6 +35,23 @@ export const morphStatic: FeatureModule = registerFeature({
     { name: "attribute", values: ["POSITION", "TEXCOORD_0"] }
   ],
   oracle: "occlude",
+  covers: [
+    "mesh.primitive.targets",
+    "mesh.primitive.targets=POSITION",
+    "mesh.primitive.targets=TEXCOORD_0",
+    "mesh.weights",
+    "node.weights",
+    "behaviour.node-weights-override-mesh-weights",
+    "behaviour.morph-weighted-sum"
+  ],
+  coverWhere: {
+    "mesh.primitive.targets=POSITION": { attribute: ["POSITION"] },
+    "mesh.primitive.targets=TEXCOORD_0": { attribute: ["TEXCOORD_0"] },
+    "mesh.weights": { weightsOn: ["mesh", "both"] },
+    "node.weights": { weightsOn: ["node", "both"] },
+    "behaviour.node-weights-override-mesh-weights": { weightsOn: ["both"] },
+    "behaviour.morph-weighted-sum": { targets: ["2"] }
+  },
   build(p, cell) {
     const doc = cell.scene.doc;
     addXPlate(cell);

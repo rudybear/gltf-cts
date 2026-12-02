@@ -59,6 +59,39 @@ export const componentType: FeatureModule = registerFeature({
     return true;
   },
   oracle: "occlude",
+  covers: [
+    "accessor.componentType",
+    "accessor.componentType=5121",
+    "accessor.componentType=5123",
+    "accessor.componentType=5125",
+    "accessor.componentType=5126",
+    "accessor.normalized",
+    "behaviour.normalized-integer-decoding",
+    "accessor.type",
+    "accessor.type=SCALAR",
+    "accessor.type=VEC2",
+    "accessor.type=VEC3",
+    "accessor.type=VEC4",
+    "mesh.primitive.indices",
+    "behaviour.non-indexed-primitives",
+    "mesh.primitive.attributes=TEXCOORD_0",
+    "mesh.primitive.attributes=COLOR_0"
+  ],
+  coverWhere: {
+    "accessor.componentType=5121": [{ indices: ["u8"] }, { texcoord: ["unorm8"] }, { color: ["vec3_unorm8", "vec4_unorm8"] }],
+    "accessor.componentType=5123": { indices: ["u16"] },
+    "accessor.componentType=5125": { indices: ["u32"] },
+    "accessor.componentType=5126": [{ texcoord: ["float"] }, { color: ["vec3_float", "vec4_float"] }],
+    "accessor.normalized": [{ texcoord: ["unorm8", "unorm16"] }, { color: ["vec3_unorm8", "vec3_unorm16", "vec4_unorm8", "vec4_unorm16"] }],
+    "behaviour.normalized-integer-decoding": [{ texcoord: ["unorm8", "unorm16"] }, { color: ["vec3_unorm8", "vec3_unorm16", "vec4_unorm8", "vec4_unorm16"] }],
+    "accessor.type=SCALAR": { indices: ["u8", "u16", "u32"] },
+    "accessor.type=VEC2": { texcoord: ["float", "unorm8", "unorm16"] },
+    "accessor.type=VEC3": { color: ["vec3_float", "vec3_unorm8", "vec3_unorm16"] },
+    "accessor.type=VEC4": { color: ["vec4_float", "vec4_unorm8", "vec4_unorm16"] },
+    "mesh.primitive.indices": { indices: ["u8", "u16", "u32"] },
+    "behaviour.non-indexed-primitives": { indices: ["none"] },
+    "mesh.primitive.attributes=COLOR_0": { color: ["vec3_float", "vec3_unorm8", "vec3_unorm16", "vec4_float", "vec4_unorm8", "vec4_unorm16"] }
+  },
   build(p, cell) {
     const doc = cell.scene.doc;
     addXPlate(cell);

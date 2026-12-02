@@ -62,21 +62,21 @@ const interpOf = (viewer: Params): Interp => {
 };
 
 const mutants: Mutant[] = [
-  { id: "ignores-alphaMode", description: "alphaMode is ignored: everything renders OPAQUE", mutate: (p) => ({ ...p, mode: "OPAQUE" }) },
+  { id: "ignores-alphaMode", covers: ["material.alphaMode", "material.alphaMode=MASK", "material.alphaMode=BLEND", "material.alphaCutoff"], description: "alphaMode is ignored: everything renders OPAQUE", mutate: (p) => ({ ...p, mode: "OPAQUE" }) },
   {
-    id: "wrong-default-cutoff",
+    id: "wrong-default-cutoff", covers: ["material.alphaMode", "material.alphaMode=MASK", "material.alphaCutoff"],
     description: "an explicit alphaCutoff is ignored and the 0.5 default is used",
     mutate: (p) => ({ ...p, mode: String(p.mode).startsWith("MASK_0") ? "MASK_DEFAULT" : p.mode })
   },
   {
-    id: "mask-as-blend",
+    id: "mask-as-blend", covers: ["material.alphaMode", "material.alphaMode=MASK", "material.alphaMode=BLEND"],
     description: "MASK is rendered as BLEND (alpha mixes instead of cutting)",
     mutate: (p) => ({ ...p, mode: String(p.mode).startsWith("MASK") ? "BLEND" : p.mode })
   },
-  { id: "blend-as-opaque", description: "BLEND is rendered OPAQUE (alpha ignored)", mutate: (p) => ({ ...p, mode: p.mode === "BLEND" ? "OPAQUE" : p.mode }) },
-  { id: "opaque-honours-alpha", description: "OPAQUE honours alpha like BLEND (alpha 0 vanishes)", mutate: (p) => ({ ...p, mode: p.mode === "OPAQUE" ? "BLEND" : p.mode }) },
-  { id: "mask-as-opaque-high-cutoff", description: "MASK with a 0.75 cutoff is read with cutoff 0.5", mutate: (p) => ({ ...p, mode: p.mode === "MASK_0.75" ? "MASK_DEFAULT" : p.mode }) },
-  { id: "ignores-alpha-source", description: "the alpha of the chosen source (factor / texture / COLOR_0) is ignored", mutate: (p) => ({ ...p, alphaSource: "none" }) }
+  { id: "blend-as-opaque", covers: ["material.alphaMode", "material.alphaMode=BLEND"], description: "BLEND is rendered OPAQUE (alpha ignored)", mutate: (p) => ({ ...p, mode: p.mode === "BLEND" ? "OPAQUE" : p.mode }) },
+  { id: "opaque-honours-alpha", covers: ["material.alphaMode", "material.alphaMode=OPAQUE"], description: "OPAQUE honours alpha like BLEND (alpha 0 vanishes)", mutate: (p) => ({ ...p, mode: p.mode === "OPAQUE" ? "BLEND" : p.mode }) },
+  { id: "mask-as-opaque-high-cutoff", covers: ["material.alphaMode", "material.alphaMode=MASK", "material.alphaCutoff"], description: "MASK with a 0.75 cutoff is read with cutoff 0.5", mutate: (p) => ({ ...p, mode: p.mode === "MASK_0.75" ? "MASK_DEFAULT" : p.mode }) },
+  { id: "ignores-alpha-source", covers: ["behaviour.alpha-source-product", "material.pbrMetallicRoughness.baseColorFactor", "material.pbrMetallicRoughness.baseColorTexture", "mesh.primitive.attributes=COLOR_0"], description: "the alpha of the chosen source (factor / texture / COLOR_0) is ignored", mutate: (p) => ({ ...p, alphaSource: "none" }) }
 ];
 
 export const materialAlpha: FeatureModule = registerFeature({
@@ -88,6 +88,26 @@ export const materialAlpha: FeatureModule = registerFeature({
     { name: "alphaSource", values: [...ALPHA_SOURCES] }
   ],
   oracle: "reveal",
+  covers: [
+    "material.alphaMode",
+    "material.alphaMode=OPAQUE",
+    "material.alphaMode=MASK",
+    "material.alphaMode=BLEND",
+    "material.alphaCutoff",
+    "behaviour.alpha-source-product",
+    "material.pbrMetallicRoughness.baseColorFactor",
+    "material.pbrMetallicRoughness.baseColorTexture",
+    "mesh.primitive.attributes=COLOR_0"
+  ],
+  coverWhere: {
+    "material.alphaMode=OPAQUE": { mode: ["OPAQUE"] },
+    "material.alphaMode=MASK": { mode: ["MASK_0.25", "MASK_DEFAULT", "MASK_0.75"] },
+    "material.alphaMode=BLEND": { mode: ["BLEND"] },
+    "material.alphaCutoff": { mode: ["MASK_0.25", "MASK_DEFAULT", "MASK_0.75"] },
+    "material.pbrMetallicRoughness.baseColorFactor": { alphaSource: ["factor"] },
+    "material.pbrMetallicRoughness.baseColorTexture": { alphaSource: ["texture"] },
+    "mesh.primitive.attributes=COLOR_0": { alphaSource: ["vertex"] }
+  },
   mutants,
   build(p, cell) {
     const mode = parseMode(String(p.mode));

@@ -42,6 +42,14 @@ const GLB = "/assets/Texture_Sampler/Texture_Sampler_03/glTF-Binary/Texture_Samp
 const GLB_DISK = "Positive/Texture_Sampler/Texture_Sampler_03/glTF-Binary/Texture_Sampler_03.glb";
 
 describe("server", () => {
+  it("GET /api/coverage.json serves the coverage matrix", async () => {
+    const r = await fetch(`${base}/api/coverage.json`);
+    expect(r.status).toBe(200);
+    const j = (await r.json()) as { summary: { items: number }; items: { id: string }[] };
+    expect(j.items).toHaveLength(j.summary.items);
+    expect(j.items.map((i) => i.id)).toContain("sampler.wrapS=33648");
+  });
+
   it("GET /api/features lists features, axes, value domains and counts", async () => {
     const r = await fetch(`${base}/api/features`);
     expect(r.status).toBe(200);

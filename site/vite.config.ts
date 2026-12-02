@@ -42,7 +42,7 @@ export function siteConfig(outDir: string) {
       emptyOutDir: false,
       assetsDir: "bundle",
       chunkSizeWarningLimit: 1500,
-      rollupOptions: { input: { index: path.join(root, "index.html"), generate: path.join(root, "generate.html") } }
+      rollupOptions: { input: { index: path.join(root, "index.html"), generate: path.join(root, "generate.html"), coverage: path.join(root, "coverage.html") } }
     }
   });
 }

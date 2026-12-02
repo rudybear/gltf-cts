@@ -16,6 +16,7 @@
     "gltf-cts": "tsx src/cli.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "spec:catalogue": "tsx scripts/gen-spec-catalogue.ts",
     "site:build": "tsx scripts/build-site.ts",
     "site:dev": "vite --config site/vite.config.ts",
     "render": "tsx harness/run.ts",

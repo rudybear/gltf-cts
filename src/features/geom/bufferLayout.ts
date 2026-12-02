@@ -40,6 +40,40 @@ export const bufferLayout: FeatureModule = registerFeature({
   // GLB may only carry buffer 0 (the BIN chunk); a second buffer is a data URI, which the validator warns about in GLB
   unsupportedFormats: (p) => (p.buffers === 2 ? ["glTF-Binary"] : []),
   oracle: "occlude",
+  covers: [
+    "bufferView.byteStride",
+    "accessor.byteOffset",
+    "bufferView.byteOffset",
+    "bufferView.buffer",
+    "buffer.uri",
+    "behaviour.data-uri",
+    "accessor.bufferView",
+    "accessor.count",
+    "bufferView.byteLength",
+    "buffer.byteLength",
+    "bufferView.target",
+    "bufferView.target=34962",
+    "bufferView.target=34963",
+    "mesh.primitive.attributes=POSITION",
+    "accessor.type=VEC3"
+  ],
+  coverWhere: {
+    "bufferView.byteStride": { layout: ["interleaved"] },
+    "accessor.byteOffset": { accessorOffset: ["nonzero"] },
+    "bufferView.byteOffset": { viewOffset: ["nonzero"] },
+    "bufferView.buffer": { buffers: ["2"] },
+    "buffer.uri": { buffers: ["2"] },
+    "behaviour.data-uri": { buffers: ["2"] },
+    "accessor.bufferView": "implicit",
+    "accessor.count": "implicit",
+    "bufferView.byteLength": "implicit",
+    "buffer.byteLength": "implicit",
+    "bufferView.target": "implicit",
+    "bufferView.target=34962": "implicit",
+    "bufferView.target=34963": "implicit",
+    "mesh.primitive.attributes=POSITION": "implicit",
+    "accessor.type=VEC3": "implicit"
+  },
   build(p, cell) {
     const doc = cell.scene.doc;
     addXPlate(cell);

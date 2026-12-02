@@ -1,0 +1,45 @@
+/**
+ * Hand-maintained list of normative glTF 2.0 BEHAVIOURS that are not single schema properties.
+ * Feature modules claim them in `covers` exactly like spec item ids. Browser-safe (data only).
+ * Add an entry here, then list its id in the `covers` of the module that really exercises it.
+ */
+import type { SpecItem } from "./types";
+
+const b = (id: string, area: SpecItem["area"], title: string, spec: string, extra: Partial<SpecItem> = {}): SpecItem => ({
+  id: `behaviour.${id}`, area, schema: `spec: ${spec}`, title, kind: "behaviour", ...extra
+});
+
+export const BEHAVIOURS: SpecItem[] = [
+  b("node-transform-order", "Scenes & Nodes", "Local matrix is T * R * S; child world = parent world * local", "Transformations"),
+  b("negative-determinant-winding", "Scenes & Nodes", "Negative-determinant world transform reverses the triangle winding", "Meshes: primitives"),
+  b("default-scene", "Scenes & Nodes", "Scene given by `scene` is the one loaded; `scene` undefined with a single scene shows it", "Scenes", { note: "with several scenes and no `scene` the choice is implementation-defined, so it is not tested" }),
+  b("non-indexed-primitives", "Meshes & Primitives", "Primitive without `indices` draws its vertices in order", "Meshes: primitives"),
+  b("front-face-ccw", "Meshes & Primitives", "Front faces have counter-clockwise winding", "Meshes: primitives"),
+  b("flat-normals-when-absent", "Meshes & Primitives", "Flat normals are used when NORMAL is absent", "Meshes: primitives", { note: "shading-dependent: needs lit comparison, not testable with colour-class markers" }),
+  b("tangent-generation", "Meshes & Primitives", "Tangents are generated (MikkTSpace) when a normalTexture is used without TANGENT", "Meshes: primitives"),
+  b("node-weights-override-mesh-weights", "Morph targets", "node.weights overrides mesh.weights", "Meshes: morph targets"),
+  b("morph-weighted-sum", "Morph targets", "Morphed attribute = base + sum(weight_i * delta_i)", "Meshes: morph targets"),
+  b("sparse-without-bufferview-zero-filled", "Accessors & Buffers", "Sparse accessor without a base bufferView starts as all zeros", "Accessors: sparse"),
+  b("sparse-substitution", "Accessors & Buffers", "Sparse values replace the base values at the listed indices", "Accessors: sparse"),
+  b("normalized-integer-decoding", "Accessors & Buffers", "Normalized integers decode to [0,1] / [-1,1] floats", "Accessors: normalized"),
+  b("data-uri", "Accessors & Buffers", "Base64 data URIs are valid buffer and image sources", "Uniform resource identifiers"),
+  b("external-uri", "Accessors & Buffers", "Relative external .bin / image files resolve against the .gltf", "Uniform resource identifiers"),
+  b("glb-container", "Accessors & Buffers", "GLB header, 4-byte aligned JSON and BIN chunks; BIN chunk is buffer 0", "Binary glTF", { note: "every asset ships as GLB, but no mutant isolates container parsing" }),
+  b("default-material", "Materials", "A primitive without a material renders with the default material", "Default material"),
+  b("vertex-color-multiplication", "Materials", "COLOR_0 multiplies baseColor (factor x texture x vertex colour)", "Metallic-roughness material"),
+  b("alpha-source-product", "Materials", "Alpha = factor.a x texture.a x COLOR_0.a", "Alpha coverage"),
+  b("srgb-color-textures", "Materials", "baseColor and emissive textures are sRGB; all other textures are linear", "Metallic-roughness material"),
+  b("backface-normal-flip", "Materials", "Back faces of a double-sided material are shaded with the flipped normal", "Double sided", { note: "needs lighting; the render harness has golden screenshots only" }),
+  b("texture-origin-top-left", "Textures/Images/Samplers", "Texture coordinate (0,0) is the top-left texel", "Images"),
+  b("default-sampler", "Textures/Images/Samplers", "A texture without a sampler repeats (REPEAT/REPEAT)", "Samplers"),
+  b("mipmap-generation", "Textures/Images/Samplers", "Mipmap minFilters require the viewer to generate mipmaps", "Samplers"),
+  b("skinning-joint-matrices", "Skins", "Joint matrix = inverse(mesh node world) * joint world * inverseBindMatrix; vertices blend by weights", "Skins"),
+  b("animation-interpolation-math", "Animations", "STEP, LINEAR (slerp for rotation) and CUBICSPLINE (tangent layout) interpolation", "Animations"),
+  b("animation-time-clamping", "Animations", "Time outside the keyframe range clamps to the first / last keyframe", "Animations"),
+  b("camera-projection", "Cameras", "Perspective (incl. infinite zfar) and orthographic projections; node transform is the camera pose", "Cameras"),
+  b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
+];
+
+/** Areas whose items are in the plan's follow-ups (time-based oracles), not done yet. */
+export const PLANNED_AREAS: SpecItem["area"][] = ["Animations", "Cameras"];
+export const PLANNED_NOTE = "planned: needs a time-based oracle (animation) / camera-driven oracle, see the plan's follow-ups";
