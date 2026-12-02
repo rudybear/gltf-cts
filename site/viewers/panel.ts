@@ -1,4 +1,5 @@
 /** Viewer selector + side-by-side grid shared by the index and generate pages. */
+import { cameraNames } from "./gltfCameras";
 import { createViewer, VIEWERS, type Viewer, type ViewerId } from "./types";
 
 const STORAGE_KEY = "gltf-cts.viewers";
@@ -33,7 +34,13 @@ interface Cell {
   chain: Promise<void>;
 }
 
-export interface Model { bytes: Uint8Array; kind: "glb" | "gltf" }
+export interface Model {
+  bytes: Uint8Array;
+  kind: "glb" | "gltf";
+  /** Camera tests: the glTF camera to render through by default and the viewport size the oracle assumes (the stage takes its aspect ratio). */
+  assetCamera?: number;
+  viewport?: { width: number; height: number };
+}
 
 export interface ViewerPanel {
   selection(): ViewerId[];
@@ -79,6 +86,22 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
   const all = mk("Compare all", (c) => { selected = new Set(c ? ALL : []); apply(true); });
   all.box.id = "compare-all";
   bar.append(all.wrap);
+  // Camera selector: the free camera (each viewer's own framing) or one of the asset's glTF cameras.
+  const camLabel = document.createElement("label");
+  camLabel.title = "Camera tests only mean something when seen through the asset's own camera. model-viewer cannot render through a glTF camera.";
+  const camSelect = document.createElement("select");
+  camSelect.id = "camera-select";
+  camLabel.append("Camera: ", camSelect);
+  camLabel.hidden = true;
+  bar.append(camLabel);
+  let cameraSel: number | null = null;
+  const camNote = document.createElement("span");
+  camNote.className = "cam-note";
+  bar.append(camNote);
+  camSelect.onchange = () => {
+    cameraSel = camSelect.value === "" ? null : Number(camSelect.value);
+    void applyCameraAll();
+  };
 
   function persist(): void {
     const ids = ALL.filter((id) => selected.has(id));
@@ -127,6 +150,39 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
     }
   }
 
+  /** Stage aspect: the viewport the oracle assumes while a glTF camera is selected, else square. */
+  function applyStageShape(): void {
+    const vp = model?.viewport;
+    for (const c of cells.values()) {
+      if (vp && cameraSel !== null) {
+        c.stage.style.aspectRatio = `${vp.width} / ${vp.height}`;
+        c.stage.style.maxWidth = `${Math.round(Math.min(420, 420 * (vp.width / vp.height)))}px`;
+      } else {
+        c.stage.style.aspectRatio = "";
+        c.stage.style.maxWidth = "";
+      }
+    }
+  }
+  async function applyCamera(c: Cell): Promise<void> {
+    const v = c.viewer;
+    if (!v) return;
+    if (v.setCamera) await v.setCamera(cameraSel);
+  }
+  async function applyCameraAll(): Promise<void> {
+    applyStageShape();
+    await Promise.all([...cells.values()].map((c) => applyCamera(c)));
+    const noCam = [...cells.values()].filter((c) => c.viewer && !c.viewer.setCamera).map((c) => c.viewer!.label);
+    camNote.textContent = cameraSel !== null && noCam.length ? ` ${noCam.join(", ")}: cannot render through a glTF camera (free camera shown)` : "";
+  }
+  /** Fill the camera select for a new model; default = the test's assetCamera, else the free camera. */
+  function syncCameraList(m: Model): void {
+    const names = cameraNames(m.bytes, m.kind);
+    camSelect.replaceChildren(new Option("free camera", ""), ...names.map((n, i) => new Option(`glTF camera ${n}`, String(i))));
+    camLabel.hidden = names.length === 0;
+    cameraSel = m.assetCamera !== undefined && m.assetCamera < names.length ? m.assetCamera : null;
+    camSelect.value = cameraSel === null ? "" : String(cameraSel);
+  }
+
   function setState(c: Cell, state: "idle" | "loading" | "ok" | "error", msg?: string): void {
     c.root.dataset.state = state;
     c.error.hidden = state !== "error";
@@ -153,7 +209,9 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
   async function loadNow(c: Cell, m: Model, my: number): Promise<void> {
     try {
       const v = await ensure(c);
+      applyStageShape();
       await v.load(m.bytes, m.kind);
+      if (my === seq) await applyCameraAll();
       if (my === seq) setState(c, "ok");
     } catch (e) {
       // A failed load leaves the previous model on screen in some engines: clear it so the error is unambiguous.
@@ -190,6 +248,7 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
     selection: () => ALL.filter((id) => selected.has(id)),
     async show(m) {
       model = m;
+      syncCameraList(m);
       const my = ++seq;
       await Promise.all([...cells.values()].map((c) => loadInto(c, m, my)));
     },

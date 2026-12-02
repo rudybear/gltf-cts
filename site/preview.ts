@@ -1,6 +1,6 @@
 /** three.js preview: orthographic front camera looking down -Z at the XY-plane test cell. */
 import {
-  AmbientLight, Box3, type Mesh, type Texture, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
+  AmbientLight, Box3, type Camera, type Mesh, type PerspectiveCamera, type Texture, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
@@ -12,6 +12,8 @@ export interface FixedView {
   cy: number;
   halfW: number;
   halfH: number;
+  /** Camera tests: render through `gltf.cameras[assetCamera]` (the front camera fields are ignored). */
+  assetCamera?: number;
 }
 
 export interface Preview {
@@ -21,6 +23,10 @@ export interface Preview {
   loadBytes(bytes: Uint8Array, kind: "glb" | "gltf", fixed?: FixedView): Promise<void>;
   /** Remove the current model (e.g. after an invalid parameter combination). */
   clear(): void;
+  /** Names of the glTF cameras of the loaded model, by glTF camera index. */
+  cameras(): string[];
+  /** Render through glTF camera `index` (null = the free front camera); effective aspect per spec (camera's aspectRatio, else the canvas'). */
+  setCamera(index: number | null): void;
 }
 
 export function createPreview(canvas: HTMLCanvasElement): Preview {
@@ -36,6 +42,22 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
   const loader = new GLTFLoader();
   let current: Object3D | undefined;
+  /** glTF cameras by glTF camera index (GLTFLoader's `gltf.cameras`, each a child of its node) and their JSON definitions. */
+  let gltfCameras: Camera[] = [];
+  let cameraDefs: { name?: string; perspective?: { aspectRatio?: number } }[] = [];
+  let selected: number | null = null;
+
+  /** Render through a glTF camera. three.js does NOT take the aspect from the viewport for these: set it as the spec says. */
+  function renderThrough(index: number, w: number, h: number): void {
+    const cam = gltfCameras[index];
+    if (!cam) throw new Error(`no glTF camera ${index}`);
+    if ((cam as PerspectiveCamera).isPerspectiveCamera) {
+      (cam as PerspectiveCamera).aspect = cameraDefs[index]?.perspective?.aspectRatio ?? w / h;
+      (cam as PerspectiveCamera).updateProjectionMatrix();
+    }
+    renderer.render(scene, cam);
+    canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1);
+  }
 
   function resize(): void {
     const w = canvas.clientWidth || 420;
@@ -62,6 +84,12 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     }
     current = root;
     scene.add(root);
+    if (fixed?.assetCamera !== undefined) {
+      renderer.setPixelRatio(1);
+      renderer.setSize(fixed.width, fixed.height, false);
+      renderThrough(fixed.assetCamera, fixed.width, fixed.height);
+      return;
+    }
     if (fixed) {
       renderer.setPixelRatio(1);
       renderer.setSize(fixed.width, fixed.height, false);
@@ -73,7 +101,17 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
       canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1);
       return;
     }
+    draw();
+  }
+
+  /** Site rendering: through the selected glTF camera, else the free front camera framed on the model. */
+  function draw(): void {
     resize();
+    if (selected !== null && gltfCameras[selected]) {
+      renderThrough(selected, canvas.width, canvas.height);
+      return;
+    }
+    const root = current!;
     const box = new Box3().setFromObject(root);
     const c = box.getCenter(new Vector3());
     const s = box.getSize(new Vector3());
@@ -87,7 +125,14 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1);
   }
 
-  const parse = (data: ArrayBuffer | string): Promise<Object3D> => new Promise((ok, fail) => loader.parse(data, "", (g) => ok(g.scene), fail));
+  const parse = (data: ArrayBuffer | string): Promise<Object3D> =>
+    new Promise((ok, fail) =>
+      loader.parse(data, "", (g) => {
+        gltfCameras = g.cameras;
+        cameraDefs = (g.parser.json as { cameras?: typeof cameraDefs }).cameras ?? [];
+        ok(g.scene);
+      }, fail)
+    );
   return {
     async loadUrl(url) {
       const r = await fetch(url);
@@ -98,7 +143,14 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     clear() {
       if (current) scene.remove(current);
       current = undefined;
+      gltfCameras = [];
+      cameraDefs = [];
       renderer.render(scene, camera);
+    },
+    cameras: () => cameraDefs.map((c, i) => c.name ?? `camera ${i}`),
+    setCamera(index) {
+      selected = index;
+      if (current) draw();
     },
     async loadBytes(bytes, kind, fixed) {
       show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)), fixed);

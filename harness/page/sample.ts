@@ -50,7 +50,12 @@ window.harnessRender = async (req) => {
   state.gltf = gltf;
   state.sceneIndex = gltf.scene ?? 0;
   gltf.scenes[state.sceneIndex].applyTransformHierarchy(gltf);
-  state.cameraNodeIndex = gltf.nodes.findIndex((n: { name?: string }) => n.name === "harness-camera");
+  // camera tests: the node that instantiates cameras[assetCamera]; the others: the injected orthographic harness camera node
+  state.cameraNodeIndex =
+    req.assetCamera !== undefined
+      ? gltf.nodes.findIndex((n: { camera?: number }) => n.camera === req.assetCamera)
+      : gltf.nodes.findIndex((n: { name?: string }) => n.name === "harness-camera");
+  if (req.assetCamera !== undefined && state.cameraNodeIndex < 0) throw new Error(`no node instantiates glTF camera ${req.assetCamera}`);
   for (let i = 0; i < 3; i++) {
     view.renderFrame(state, canvas.width, canvas.height);
     await new Promise<void>((r) => requestAnimationFrame(() => r()));

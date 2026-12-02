@@ -53,6 +53,7 @@ export class KhronosViewer implements Viewer {
   private state!: Any;
   private loader!: Any;
   private urls: string[] = [];
+  private selected: number | null = null;
 
   async mount(container: HTMLElement): Promise<void> {
     this.stage = container;
@@ -106,10 +107,29 @@ export class KhronosViewer implements Viewer {
         // Column-major translation: the camera sits 10 units in front of the nearest face, looking down -Z.
         cam.transform = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, cx, cy, max[2] + 10, 1]);
       }
+      this.pickCamera();
       await this.draw();
     } finally {
       URL.revokeObjectURL(url);
     }
+  }
+
+  /** The Sample Renderer renders through a camera NODE: the node that instantiates cameras[selected]; undefined = its free user camera. */
+  private pickCamera(): void {
+    const nodes: Any[] = this.state.gltf?.nodes ?? [];
+    const node = this.selected === null ? -1 : nodes.findIndex((n) => n.camera === this.selected);
+    this.state.cameraNodeIndex = node >= 0 ? node : undefined;
+  }
+
+  async setCamera(index: number | null): Promise<void> {
+    this.selected = index;
+    if (!this.state.gltf) return;
+    const size = stageSize(this.stage);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = Math.round(size.w * dpr);
+    this.canvas.height = Math.round(size.h * dpr);
+    this.pickCamera();
+    await this.draw();
   }
 
   private async draw(): Promise<void> {

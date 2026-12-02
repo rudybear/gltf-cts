@@ -65,6 +65,11 @@ export interface FeatureModule {
   golden?: boolean;
   minVersion?: "2.0" | "2.1";
   extensionsUsed?: string[];
+  /**
+   * Camera tests only: the glTF camera (index into `cameras`) a viewer must render through and the viewport size
+   * the oracle assumes. Recorded in the manifest as `assetCamera` / `viewport`; the render harness uses both.
+   */
+  camera?(p: Params): { assetCamera: number; viewport: { width: number; height: number } };
   /** Place the test object and its markers into the cell. */
   build(p: Params, cell: CellBuilder): void;
   /** Formats that cannot carry this permutation (e.g. a second buffer is a data URI, which GLB flags with a warning). */

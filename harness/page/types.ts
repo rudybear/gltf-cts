@@ -6,6 +6,11 @@ export interface RenderRequest {
   height: number;
   /** Orthographic front camera in world units (three.js); the sample renderer reads it from the injected camera node. */
   camera: { cx: number; cy: number; halfW: number; halfH: number };
+  /**
+   * Camera tests: render through glTF camera `cameras[assetCamera]` of the asset (the front camera above is ignored) at
+   * exactly width x height. Effective aspect ratio per spec: the camera's `aspectRatio` when present, else width / height.
+   */
+  assetCamera?: number;
 }
 export interface RenderResult {
   /** PNG data URL of the canvas. */

@@ -37,9 +37,12 @@ export const BEHAVIOURS: SpecItem[] = [
   b("animation-interpolation-math", "Animations", "STEP, LINEAR (slerp for rotation) and CUBICSPLINE (tangent layout) interpolation", "Animations"),
   b("animation-time-clamping", "Animations", "Time outside the keyframe range clamps to the first / last keyframe", "Animations"),
   b("camera-projection", "Cameras", "Perspective (incl. infinite zfar) and orthographic projections; node transform is the camera pose", "Cameras"),
+  b("camera-view-matrix", "Cameras", "The camera looks down its node's local -Z; the view matrix uses the global rotation and translation only (scale is dropped)", "Cameras"),
+  b("camera-infinite-projection", "Cameras", "A perspective camera without zfar uses an infinite projection (no far clipping)", "Projection Matrices"),
+  b("camera-aspect-ratio", "Cameras", "Effective aspect ratio = aspectRatio when present, else the viewport's", "Projection Matrices"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
-/** Areas whose items are in the plan's follow-ups (time-based oracles), not done yet. */
-export const PLANNED_AREAS: SpecItem["area"][] = ["Animations", "Cameras"];
-export const PLANNED_NOTE = "planned: needs a time-based oracle (animation) / camera-driven oracle, see the plan's follow-ups";
+/** Areas whose items are in the plan's follow-ups (time-based oracles), not done yet. Cameras left this list with the camera ("peephole") modules. */
+export const PLANNED_AREAS: SpecItem["area"][] = ["Animations"];
+export const PLANNED_NOTE = "planned: needs a time-based oracle (animation), see the plan's follow-ups";

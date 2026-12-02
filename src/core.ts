@@ -141,7 +141,8 @@ const supported = (f: FeatureModule, plans: Params[], formats: Format[]): Format
   formats.filter((fmt) => !plans.some((p) => f.unsupportedFormats?.(p).includes(fmt)));
 
 export function renderTest(plan: TestPlan, formats: Format[] = FORMATS, emit = true): Rendered {
-  return renderAsset(plan.feature, plan.name, "cell", plan.params, buildCellAsset(plan), supported(plan.feature, [plan.params], formats), {}, emit);
+  const cam = plan.feature.camera?.(plan.params);
+  return renderAsset(plan.feature, plan.name, "cell", plan.params, buildCellAsset(plan), supported(plan.feature, [plan.params], formats), cam ? { assetCamera: cam.assetCamera, viewport: cam.viewport } : {}, emit);
 }
 export function renderSheet(f: FeatureModule, plans: TestPlan[], formats: Format[] = FORMATS, emit = true): Rendered {
   return renderAsset(f, sheetName(f), "sheet", {}, buildSheetAsset(f, plans), supported(f, plans.map((p) => p.params), formats), { cells: plans.map((p) => cellSpec(p).name) }, emit);

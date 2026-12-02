@@ -24,6 +24,8 @@ export interface EvalOptions {
   applyMeshNodeToSkinned?: boolean;
   /** Viewer expresses joints relative to the skeleton root node. */
   skeletonRelative?: boolean;
+  /** Camera tests (cameraEval.ts): viewer keeps the camera node's scale in the view matrix (the spec derives it from rotation and translation only). */
+  viewKeepsScale?: boolean;
 }
 
 export interface Tri {

@@ -22,6 +22,14 @@ export interface UvSelectInfo {
   v: [number, number];
 }
 
+/** A rectangle on the screen in viewport fractions (0..1, y down). */
+export interface ScreenBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
 export interface MarkerMeta {
   id: string;
   /** Cell name (params text) the marker belongs to; set in sheets. */
@@ -29,6 +37,17 @@ export interface MarkerMeta {
   oracle: OracleKind;
   /** World-space AABB of the marker surface. */
   box: Box;
+  /**
+   * Camera tests: the marker's rectangle on the SCREEN, as fractions of the viewport (x0,y0 = top-left corner,
+   * y down; 0..1). When present the render check classifies this rectangle of the image instead of projecting
+   * `box` through the harness's fixed front camera, and sample points are fractions of this rectangle.
+   */
+  screenBox?: ScreenBox;
+  /**
+   * Camera tests: nothing may be red here. The region shows only the background in a correct viewer (e.g. a red X
+   * beyond the far plane that has to be clipped); a viewer that fails to clip it shows red. No green is required.
+   */
+  forbidRed?: true;
   /** Colour a correct viewer shows at the sample points. */
   expected: "green";
   /** comparePair: id of the reference marker (same cell) whose mean colour this marker must match. */

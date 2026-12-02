@@ -147,12 +147,14 @@ async function renderOne(
   page: RendererPage, rid: RendererId, t: ManifestEntry, json: Record<string, any>, base: Result, infos: Record<string, string>
 ): Promise<{ result: Result; png?: Uint8Array }> {
   const cam = fitCamera(t.bounds);
-  const size = imageSize(cam, t.layout === "sheet" ? SHEET_WIDTH : CELL_WIDTH);
+  // Camera tests render THROUGH the asset's own camera at the viewport the oracle assumes; every other test through the fixed front camera.
+  const viaAsset = t.assetCamera !== undefined && !!t.viewport;
+  const size = viaAsset ? t.viewport! : imageSize(cam, t.layout === "sheet" ? SHEET_WIDTH : CELL_WIDTH);
   const zTop = Math.max(0, t.bounds.max[2], ...t.markers.map((m) => m.box.max[2]));
   const doc = structuredClone(json);
-  if (rid === "sample") injectCamera(doc, cam, zTop);
+  if (rid === "sample" && !viaAsset) injectCamera(doc, cam, zTop);
   try {
-    const out = await page.render({ gltf: JSON.stringify(doc), width: size.width, height: size.height, camera: cam });
+    const out = await page.render({ gltf: JSON.stringify(doc), width: size.width, height: size.height, camera: cam, ...(viaAsset ? { assetCamera: t.assetCamera } : {}) });
     infos[rid] = out.info;
     base.retries = out.retries || undefined;
     const px: Pixels = { width: size.width, height: size.height, data: out.rgba };
