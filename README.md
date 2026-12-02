@@ -54,7 +54,7 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 | n/a | 11 | not visually testable (metadata, hints, the version check) |
 <!-- /coverage-summary -->
 
-That is 78.4% of the 183 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
+That is 78.4% of the 190 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
 
 The harness has a **lit staging** (`lighting: "lit"` on a module: fixed directional light plus dim ambient, same in three.js / Babylon.js / the Sample Renderer) for shading comparePairs, and a **mustRefuse** oracle (a valid asset that requires an unknown extension must not load: pass on a load error or nothing drawn, fail when the red X renders). Container tests render the GLB itself. The page also joins the CI render report
 (`render/report.json`, any renderer) to show pass counts per item and renderer.
