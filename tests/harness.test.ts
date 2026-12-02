@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitCamera, imageSize, projectBox, projectPoint, shrinkRect } from "../harness/camera";
+import { babylonCamera, gltfToBabylon, fitCamera, imageSize, projectBox, projectPoint, shrinkRect } from "../harness/camera";
 import { assetStats, judgeMutant, judgeReal, markerCatches, markerPasses, regionStats, type Pixels } from "../harness/classify";
 import { applyMutant, injectCamera } from "../harness/mutate";
 import { findExpected, loadExpected } from "../harness/expected";
@@ -38,6 +38,21 @@ describe("camera and projection", () => {
     const [x, y] = projectPoint(cam, s, cam.cx + cam.halfW, cam.cy + cam.halfH);
     expect(x).toBeCloseTo(400);
     expect(y).toBeCloseTo(0);
+  });
+  it("maps the camera into Babylon's left-handed, __root__-converted space without mirroring", () => {
+    const off = fitCamera({ min: [1, -2, 0], max: [3, 2, 0] });
+    const b = babylonCamera(off, 0.5);
+    expect(b.position).toEqual([-off.cx, off.cy, 10.5]);
+    expect(b.target).toEqual([-off.cx, off.cy, 0.5]);
+    expect([b.orthoRight, b.orthoTop]).toEqual([off.halfW, off.halfH]);
+    // Left-handed view basis: forward = target - position, right = up x forward. A glTF point right of the centre
+    // (+X) must land on the right of the image, i.e. have positive dot with that right vector after the conversion.
+    const fwd = [b.target[0] - b.position[0], b.target[1] - b.position[1], b.target[2] - b.position[2]];
+    const right = [fwd[2] * 1 - 0, 0, -fwd[0] * 1]; // (0,1,0) x fwd
+    const [px] = gltfToBabylon([off.cx + 0.5, off.cy, 0]);
+    expect(right[0] * (px - b.position[0]) + right[2] * 0).toBeGreaterThan(0);
+    // The marker projection for the harness camera is the same one: +X is right of centre.
+    expect(projectPoint(off, { width: 400, height: 400 }, off.cx + 0.5, off.cy)[0]).toBeGreaterThan(200);
   });
   it("projects a box to a rectangle and shrinks it", () => {
     const s = { width: 400, height: 500 };
@@ -174,5 +189,27 @@ describe("expected failures", () => {
   it("accepts the plain array format and test globs", () => {
     const l = loadExpected([{ renderer: "sample", test: "Mesh_*", mutant: "m", reason: "r" }]);
     expect(findExpected(l, "sample", entry, "m")?.reason).toBe("r");
+  });
+});
+
+describe("sharding and merging", () => {
+  it("parses --shard i/n", async () => {
+    const { parseShard } = await import("../harness/run");
+    expect(parseShard(undefined)).toBeUndefined();
+    expect(parseShard("2/3")).toEqual({ i: 2, n: 3 });
+    for (const bad of ["0/3", "4/3", "x", "1/"]) expect(parseShard(bad)).toBeNull();
+  });
+  it("merges partial reports and recomputes summaries per renderer", async () => {
+    const { mergeReports } = await import("../harness/merge");
+    const r = (renderer: string, test: string, status: string, mutant?: string) => ({ renderer, test, feature: "f", layout: "cell", status, mutant }) as any;
+    const sum = (info: string) => ({ info, real: {}, mutants: {}, weak: 0 });
+    const m = mergeReports([
+      { results: [r("sample", "A", "pass"), r("sample", "A", "caught", "m")], summary: { sample: sum("S") } },
+      { results: [r("three", "B", "fail")], summary: { three: sum("T") } }
+    ]);
+    expect(Object.keys(m.summaries)).toEqual(["three", "sample"]);
+    expect(m.summaries.sample.real).toEqual({ pass: 1 });
+    expect(m.summaries.sample.mutants).toEqual({ caught: 1 });
+    expect(m.summaries.three).toMatchObject({ info: "T", real: { fail: 1 } });
   });
 });

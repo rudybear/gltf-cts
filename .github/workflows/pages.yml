@@ -14,8 +14,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Sharded like ci.yml (renderer x shard); goldens come from the three.js shards only.
+  render:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        renderer: [three, sample, babylon]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      # A renderer gap must not block publishing the gallery (the ci.yml render jobs are the gate), hence `|| true`.
+      # Goldens are written inside the partial report so one artifact carries both; the deploy job merges them.
+      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/3 --goldens reports/render/goldens --out reports/render || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: render-part-${{ matrix.renderer }}-${{ matrix.shard }}
+          path: reports/render
+
+  deploy:
+    needs: render
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -29,10 +59,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm site:build
       - run: pnpm gltf-cts validate dist-site/assets
-      - run: pnpm exec playwright install --with-deps chromium
-      # Goldens and failure-mode screenshots go next to the assets, the report to render/. A renderer gap must not
-      # block publishing the gallery (the ci.yml `render` job is the gate), hence continue-on-error.
-      - run: pnpm render --renderer all --goldens dist-site/assets --out dist-site/render
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: render-part-*
+          path: parts
+        continue-on-error: true
+      # Merge the partial reports into dist-site/render and the goldens / failure screenshots into dist-site/assets.
+      - run: pnpm render:merge parts/* --goldens dist-site/assets --out dist-site/render
         continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -7,12 +7,12 @@ import { main } from "../harness/run";
 
 const haveChromium = fs.existsSync(chromium.executablePath());
 
-// End to end over Texture_Sampler (10 cells + sheet) with three.js; skipped where Chromium is not installed.
+// End to end over Texture_Sampler (10 cells + sheet) with three.js and Babylon.js; skipped where Chromium is not installed.
 describe.skipIf(!haveChromium)("render harness smoke", () => {
-  it("renders Texture_Sampler: every real asset green, every mutant caught, goldens written", async () => {
+  it.each(["three", "babylon"])("renders Texture_Sampler with %s: every real asset green, every mutant caught, goldens written", async (renderer) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gltf-cts-render-"));
     const goldens = path.join(dir, "goldens");
-    const code = await main(["--renderer", "three", "--feature", "sampler.wrap", "--out", path.join(dir, "out"), "--goldens", goldens]);
+    const code = await main(["--renderer", renderer, "--feature", "sampler.wrap", "--out", path.join(dir, "out"), "--goldens", goldens]);
     expect(code).toBe(0);
     const report = JSON.parse(fs.readFileSync(path.join(dir, "out/report.json"), "utf8"));
     const real = report.results.filter((r: any) => !r.mutant);
@@ -25,6 +25,12 @@ describe.skipIf(!haveChromium)("render harness smoke", () => {
     expect(fs.existsSync(path.join(goldens, "Texture_Sampler/Texture_Sampler_Sheet/screenshot/screenshot.png"))).toBe(true);
     expect(fs.readdirSync(path.join(goldens, "Texture_Sampler/Texture_Sampler_01/screenshot")).some((f) => f.startsWith("fail-"))).toBe(true);
     expect(fs.existsSync(path.join(dir, "out/report.md"))).toBe(true);
+    expect(Object.keys(report.summary)).toEqual([renderer]);
+    expect(fs.existsSync(path.join(dir, `out/images/${renderer}/Texture_Sampler_01.png`))).toBe(true);
     fs.rmSync(dir, { recursive: true, force: true });
   }, 180_000);
+
+  it("rejects an unknown --renderer", async () => {
+    expect(await main(["--renderer", "bogus"])).toBe(2);
+  });
 });

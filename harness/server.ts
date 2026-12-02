@@ -27,7 +27,7 @@ export async function startPageServer(): Promise<PageServer> {
       outDir: dir,
       emptyOutDir: true,
       chunkSizeWarningLimit: 20000,
-      rollupOptions: { input: { three: path.join(here, "page/three.html"), sample: path.join(here, "page/sample.html") } }
+      rollupOptions: { input: { three: path.join(here, "page/three.html"), sample: path.join(here, "page/sample.html"), babylon: path.join(here, "page/babylon.html") } }
     }
   });
   const viewerLibs = path.join(path.dirname(createRequire(import.meta.url).resolve("@khronosgroup/gltf-viewer")), "libs");

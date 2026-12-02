@@ -18,7 +18,8 @@
     "typecheck": "tsc --noEmit",
     "site:build": "tsx scripts/build-site.ts",
     "site:dev": "vite --config site/vite.config.ts",
-    "render": "tsx harness/run.ts"
+    "render": "tsx harness/run.ts",
+    "render:merge": "tsx harness/merge.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.38.1",

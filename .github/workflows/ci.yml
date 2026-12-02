@@ -22,8 +22,15 @@ jobs:
       - run: pnpm gltf-cts generate --out $RUNNER_TEMP/out
       - run: pnpm gltf-cts validate $RUNNER_TEMP/out
 
+  # Sharded: one job per renderer x shard (a full two-renderer run took ~30 min on one runner), then a merge job.
   render:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        renderer: [three, sample, babylon]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -33,7 +40,32 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm render --renderer all --out reports/render
+      # Exit code 1 (unexpected failures) is decided by the merge job, which sees every shard.
+      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/3 --out reports/render || [ $? -eq 1 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: render-part-${{ matrix.renderer }}-${{ matrix.shard }}
+          path: reports/render
+
+  render-report:
+    needs: render
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: render-part-*
+          path: parts
+      - run: pnpm render:merge parts/* --out reports/render
       - uses: actions/upload-artifact@v4
         if: always()
         with:

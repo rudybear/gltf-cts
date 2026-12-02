@@ -8,18 +8,14 @@
  *  - HemisphericLight with identical sky and ground colour at intensity 1: uniform ambient, Lambert not divided by PI.
  *  - No environment texture, no tone mapping (the default), clear colour #808080, glTF animations not auto-started.
  */
-import { Engine } from "@babylonjs/core/Engines/engine";
-import { Scene } from "@babylonjs/core/scene";
-import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
-import { Camera } from "@babylonjs/core/Cameras/camera";
-import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
-import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
+import type { Engine } from "@babylonjs/core/Engines/engine";
+import type { Scene } from "@babylonjs/core/scene";
+import type { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
-import "@babylonjs/loaders/glTF/2.0";
 import type { Viewer, ViewerId } from "./types";
-import { BACKGROUND_RGB, orthoHalfExtents, stageSize } from "./staging";
+import { orthoHalfExtents, stageSize } from "./staging";
+import { createBabylonStage, loadIntoScene, unloadContainer, worldBounds } from "./babylonStage";
 
 export class BabylonViewer implements Viewer {
   readonly id: ViewerId = "babylon";
@@ -37,39 +33,13 @@ export class BabylonViewer implements Viewer {
     const canvas = document.createElement("canvas");
     canvas.className = "vcanvas";
     container.append(canvas);
-    this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, false);
-    this.scene = new Scene(this.engine);
-    this.scene.clearColor = new Color4(...BACKGROUND_RGB, 1);
-    const light = new HemisphericLight("ambient", new Vector3(0, 1, 0), this.scene);
-    light.diffuse = Color3.White();
-    light.groundColor = Color3.White();
-    light.specular = Color3.Black();
-    light.intensity = 1;
-    this.camera = new FreeCamera("front", new Vector3(0, 0, -10), this.scene);
-    this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
+    ({ engine: this.engine, scene: this.scene, camera: this.camera } = createBabylonStage(canvas));
   }
 
   async load(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void> {
     this.unload();
-    // The text-based .gltf path needs a File (an ArrayBufferView is only accepted for binary containers).
-    const source = kind === "glb" ? bytes : new File([bytes.slice().buffer], "model.gltf", { type: "model/gltf+json" });
-    const container = await LoadAssetContainerAsync(source, this.scene, {
-      pluginExtension: kind === "glb" ? ".glb" : ".gltf",
-      pluginOptions: { gltf: { animationStartMode: 0 } }
-    });
-    container.addAllToScene();
-    this.current = container;
-    await this.scene.whenReadyAsync();
-    const min = new Vector3(Infinity, Infinity, Infinity);
-    const max = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const m of container.meshes) {
-      if (m.getTotalVertices() === 0) continue;
-      m.computeWorldMatrix(true);
-      const b = m.getBoundingInfo().boundingBox;
-      min.minimizeInPlace(b.minimumWorld);
-      max.maximizeInPlace(b.maximumWorld);
-    }
-    if (!Number.isFinite(min.x)) { min.setAll(-0.5); max.setAll(0.5); }
+    this.current = await loadIntoScene(this.scene, bytes, kind);
+    const { min, max } = worldBounds(this.current);
     const size = stageSize(this.stage);
     this.engine.setSize(Math.round(size.w * (window.devicePixelRatio || 1)), Math.round(size.h * (window.devicePixelRatio || 1)));
     const c = min.add(max).scale(0.5);
@@ -82,8 +52,7 @@ export class BabylonViewer implements Viewer {
   }
 
   private unload(): void {
-    this.current?.removeAllFromScene();
-    this.current?.dispose();
+    unloadContainer(this.current);
     this.current = undefined;
   }
 

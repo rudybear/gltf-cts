@@ -1,6 +1,6 @@
 /**
  * Known renderer gaps (`/expected-failures.json`, repo root). Format: an object whose keys name a renderer
- * ("three.js ..." -> three, "... Sample Renderer" -> sample) mapping to entry lists, or a plain array of entries
+ * ("three.js ..." -> three, "... Sample Renderer" -> sample, "Babylon.js ..." -> babylon) mapping to entry lists, or a plain array of entries
  * with an explicit `renderer`. Entry: { featureId?, where?, test?, mutant?, expect?, reason }.
  *   where   `--where` syntax (a=v1,v2;b=v) matched against the test's params (a sheet matches when any of its cells does)
  *   test    exact test name (e.g. Material_PBR_03), `*` wildcards allowed
@@ -20,11 +20,11 @@ export interface ExpectedEntry {
   expect?: string;
   reason: string;
 }
-type RendererId = "three" | "sample";
+type RendererId = "three" | "sample" | "babylon";
 
 export function loadExpected(raw: unknown): { renderer: RendererId | "*"; entry: ExpectedEntry }[] {
   const out: { renderer: RendererId | "*"; entry: ExpectedEntry }[] = [];
-  const rid = (key: string): RendererId | "*" => (/sample/i.test(key) ? "sample" : /three/i.test(key) ? "three" : "*");
+  const rid = (key: string): RendererId | "*" => (/babylon/i.test(key) ? "babylon" : /sample/i.test(key) ? "sample" : /three/i.test(key) ? "three" : "*");
   if (Array.isArray(raw)) for (const e of raw as ExpectedEntry[]) out.push({ renderer: rid(e.renderer ?? "*"), entry: e });
   else if (raw && typeof raw === "object")
     for (const [k, v] of Object.entries(raw)) if (Array.isArray(v)) for (const e of v as ExpectedEntry[]) out.push({ renderer: rid(k), entry: e });

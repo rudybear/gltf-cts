@@ -18,6 +18,8 @@ export interface Result {
   /** xfail/xpass: why; skipped/error: what happened. */
   note?: string;
   markers?: Slim[];
+  /** Times the renderer page was restarted and the render retried after a hang or crash (absent: none). */
+  retries?: number;
   /** This render's PNG relative to the report directory. */
   image?: string;
   /** Golden / failure-mode screenshot path relative to the goldens root (`<Group>/<Name>/screenshot/*.png`), when written. */
@@ -86,7 +88,8 @@ export function reportMd(results: Result[], summaries: Record<string, RendererSu
       const caught = m.filter((r) => r.status === "caught" || r.status === "xfail").length;
       return `${real} | ${m.length ? `${m.filter((r) => r.status === "caught").length}/${m.length}${caught !== m.filter((r) => r.status === "caught").length ? "+xfail" : ""}` : "-"}`;
     });
-    L.push(`| ${t} | ${cols.join(" | ")} |`);
+    const stat = renderers.map((rn) => results.find((r) => r.test === t && r.renderer === rn && !r.mutant)?.status ?? "-");
+    L.push(`| ${t}${renderers.length > 1 && new Set(stat).size > 1 ? " (differ)" : ""} | ${cols.join(" | ")} |`);
   }
   return L.join("\n") + "\n";
 }
@@ -118,15 +121,20 @@ export function reportHtml(results: Result[], summaries: Record<string, Renderer
       const img = real?.image ? `<a href="${real.image}"><img src="${real.image}" height="90" loading="lazy"></a>` : "";
       return `<td>${img}<br><span class="${real && isFailure(real.status) ? "bad" : real?.status === "pass" ? "ok" : ""}">${real?.status ?? "-"}</span></td><td>${m.length ? `${caught}/${m.length}` : "-"}</td>`;
     });
-    return `<tr><th>${esc(t)}</th>${cells.join("")}</tr>`;
+    const sig = renderers.map((rn) => {
+      const mine = results.filter((r) => r.test === t && r.renderer === rn);
+      return `${mine.find((r) => !r.mutant)?.status ?? "-"}/${mine.filter((r) => r.mutant && r.status === "caught").length}`;
+    });
+    const differs = renderers.length > 1 && new Set(sig).size > 1;
+    return `<tr class="${differs ? "differs" : ""}"><th>${esc(t)}${differs ? " (renderers differ)" : ""}</th>${cells.join("")}</tr>`;
   });
   const notable = results.filter((r) => isFailure(r.status) || r.status === "xfail" || r.status === "xpass" || (r.status === "caught" && r.strength === "weak"));
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>gltf-cts render report</title>
-<style>body{font:14px system-ui,sans-serif;margin:16px;max-width:1200px;color:#222}table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}.ok{color:#0a7a3c}.bad{color:#c0261c;font-weight:600}img{image-rendering:pixelated;border:1px solid #ccc}</style></head><body>
+<style>body{font:14px system-ui,sans-serif;margin:16px;max-width:1200px;color:#222}table{border-collapse:collapse;margin:12px 0}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}.ok{color:#0a7a3c}.bad{color:#c0261c;font-weight:600}tr.differs>th{background:#fff1d6}tr.differs>td{background:#fff8ea}img{image-rendering:pixelated;border:1px solid #ccc}</style></head><body>
 <h1>Render report</h1><p><a href="../">back to the suite</a> | <a href="report.json">report.json</a> | <a href="report.md">report.md</a></p>
 <p>Real asset: every marker majority green (at least ${THRESHOLDS.realGreenMin * 100}%) and at most ${THRESHOLDS.realRedMax * 100}% red. Mutant ("what a broken viewer shows"): some marker at least ${THRESHOLDS.mutantRedMin * 100}% red (strong) or under ${THRESHOLDS.mutantGreenMax * 100}% green (weak). comparePair: mean colours within ${THRESHOLDS.pairTolerance}/255. goldenOnly: screenshot only.</p>
 <table><thead><tr><th>Renderer</th><th>GPU</th><th>Real pass</th><th>fail/error</th><th>xfail</th><th>info</th><th>Mutants caught</th><th>(weak)</th><th>missed</th><th>xfail</th><th>skipped/error</th></tr></thead><tbody>${rows.join("")}</tbody></table>
 <h2>Failures, known gaps and weak catches</h2>${notable.length ? `<table><thead><tr><th>Renderer</th><th>Test</th><th>Mutant</th><th>Status</th><th>Note</th></tr></thead><tbody>${notable.map((r) => `<tr><td>${esc(r.renderer)}</td><td>${esc(r.test)}</td><td>${esc(r.mutant ?? "(real)")}</td><td class="${isFailure(r.status) ? "bad" : ""}">${r.status === "caught" ? "weak" : r.status}</td><td>${esc(r.note ?? worst(r))}</td></tr>`).join("")}</tbody></table>` : "<p>None.</p>"}
-<h2>Per test</h2><table><thead><tr><th>Test</th>${renderers.map((r) => `<th>${esc(r)} real</th><th>${esc(r)} mutants caught</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody></table></body></html>
+<h2>Per test</h2><p>One column pair per renderer (render thumbnail + status, mutants caught). Rows highlighted in amber are tests where the renderers disagree on the real status or the number of mutants caught.</p><table><thead><tr><th>Test</th>${renderers.map((r) => `<th>${esc(r)} real</th><th>${esc(r)} mutants caught</th>`).join("")}</tr></thead><tbody>${body.join("")}</tbody></table></body></html>
 `;
 }

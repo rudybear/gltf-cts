@@ -1,12 +1,12 @@
 /**
- * `pnpm render [--renderer three|sample|all] [--feature id[,id]] [--out DIR] [--goldens DIR]`
+ * `pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--feature id[,id]] [--out DIR] [--goldens DIR]`
  * Renders every manifest test (and every renderable mutant) in headless Chromium, checks the markers, writes
  * report.json / report.md (+ every render as a PNG) to --out (default reports/render), and optionally goldens.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { generateSuite, manifestFor, queryFromParams } from "../src/core";
-import { groupReadme, type ManifestEntry } from "../src/emit";
+import { type ManifestEntry } from "../src/emit";
 import { getFeature } from "../src/features/registry";
 import { assetStats, judgeMutant, judgeReal, markerCatches, isAsserted, type Pixels } from "./classify";
 import { fitCamera, imageSize } from "./camera";
@@ -14,10 +14,12 @@ import { launch, openRenderer, type RendererPage } from "./browser";
 import { loadExpected, findExpected } from "./expected";
 import { applyMutant, injectCamera } from "./mutate";
 import { isFailure, reportHtml, reportJson, reportMd, slim, summarise, type Result, type Status } from "./report";
+import { writeGoldens } from "./goldens";
 import { startPageServer } from "./server";
 import { THRESHOLDS } from "./thresholds";
 
-type RendererId = "three" | "sample";
+type RendererId = "three" | "sample" | "babylon";
+const ALL: RendererId[] = ["three", "sample", "babylon"];
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
 function parseArgs(argv: string[]) {
@@ -32,15 +34,24 @@ function parseArgs(argv: string[]) {
   return flags;
 }
 
+/** `--shard i/n`: deterministic round-robin split of the (stably ordered) test list; undefined = no sharding, null = malformed. */
+export function parseShard(v: string | undefined): { i: number; n: number } | undefined | null {
+  if (v === undefined) return undefined;
+  const m = /^(\d+)\/(\d+)$/.exec(v);
+  if (!m) return null;
+  const i = Number(m[1]), n = Number(m[2]);
+  return i >= 1 && i <= n ? { i, n } : null;
+}
+
 const CELL_WIDTH = 400;
 const SHEET_WIDTH = 800;
 
 export async function main(argv: string[]): Promise<number> {
   const flags = parseArgs(argv);
   const which = flags.get("renderer") ?? "all";
-  const renderers: RendererId[] = which === "all" ? ["three", "sample"] : which === "three" || which === "sample" ? [which] : [];
+  const renderers: RendererId[] = which === "all" ? ALL : (ALL as string[]).includes(which) ? [which as RendererId] : [];
   if (!renderers.length) {
-    console.error(`unknown --renderer "${which}" (three|sample|all)`);
+    console.error(`unknown --renderer "${which}" (three|sample|babylon|all)`);
     return 2;
   }
   const outDir = path.resolve(flags.get("out") ?? "reports/render");
@@ -48,6 +59,12 @@ export async function main(argv: string[]): Promise<number> {
   const features = flags.get("feature");
   const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded"] : []));
   const suite = generateSuite(q);
+  const shard = parseShard(flags.get("shard"));
+  if (shard === null) {
+    console.error(`bad --shard "${flags.get("shard")}" (expected i/n, 1 <= i <= n)`);
+    return 2;
+  }
+  if (shard) suite.tests = suite.tests.filter((_, i) => i % shard.n === shard.i - 1);
   const expected = loadExpected(JSON.parse(fs.readFileSync(path.join(root, "expected-failures.json"), "utf8")));
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
@@ -59,6 +76,7 @@ export async function main(argv: string[]): Promise<number> {
   const goldenFiles = new Map<string, Uint8Array>();
   try {
     for (const rid of renderers) {
+      const t0 = Date.now();
       const page = await openRenderer(browser, server.url, rid);
       for (const t of suite.tests) {
         const file = t.files["glTF-Embedded"];
@@ -92,7 +110,7 @@ export async function main(argv: string[]): Promise<number> {
             fs.mkdirSync(path.dirname(path.join(outDir, rel)), { recursive: true });
             fs.writeFileSync(path.join(outDir, rel), res.png);
             res.result.image = rel;
-            if (goldens && rid === (renderers.includes("three") ? "three" : renderers[0])) {
+            if (goldens && rid === "three") {
               const g = `${t.group}/${t.name}/screenshot/${job.mutant ? `fail-${job.mutant}` : "screenshot"}.png`;
               goldenFiles.set(g, res.png);
               res.result.golden = g;
@@ -102,6 +120,7 @@ export async function main(argv: string[]): Promise<number> {
         process.stdout.write(`\r${rid}: ${t.name}                    `);
       }
       process.stdout.write("\n");
+      console.log(`${rid}: ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       await page.close();
     }
   } finally {
@@ -135,6 +154,7 @@ async function renderOne(
   try {
     const out = await page.render({ gltf: JSON.stringify(doc), width: size.width, height: size.height, camera: cam });
     infos[rid] = out.info;
+    base.retries = out.retries || undefined;
     const px: Pixels = { width: size.width, height: size.height, data: out.rgba };
     if (out.rgba.length !== size.width * size.height * 4) throw new Error(`readback size ${out.rgba.length} != ${size.width}x${size.height}x4`);
     const stats = assetStats(px, size, cam, t.markers);
@@ -150,27 +170,12 @@ async function renderOne(
     return { png: out.png, result: { ...base, status: v, markers: stats.map(slim), note: log.length ? `console: ${log[0].slice(0, 200)}` : undefined } };
   } catch (e) {
     page.drainLog();
+    base.retries = (e as { retries?: number }).retries || undefined;
     const note = String((e as Error).message ?? e).split("\n")[0].replace(/^page\.evaluate: /, "").slice(0, 300);
     // A corrupted (mutated) asset that the renderer cannot load or that crashes it is not an oracle failure; a real asset that does not render is.
     return base.mutant
       ? { result: { ...base, status: "skipped", note: `mutant asset not renderable: ${note}` } }
       : { result: { ...base, status: "error", note } };
-  }
-}
-
-/** Write screenshots into the generated tree layout (`<Group>/<Name>/screenshot/...`) and refresh group READMEs. */
-function writeGoldens(dir: string, files: Map<string, Uint8Array>, tests: ManifestEntry[]): void {
-  for (const [rel, bytes] of files) {
-    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-    fs.writeFileSync(path.join(dir, rel), bytes);
-  }
-  // READMEs with thumbnails, only where the tree holds the assets (a generated Output/Positive or the site's assets/).
-  const shots = new Set([...files.keys()].map((r) => `Positive/${r}`));
-  for (const group of new Set(tests.map((t) => t.group))) {
-    const rows = tests.filter((t) => t.group === group);
-    if (!fs.existsSync(path.join(dir, group, rows[0].name))) continue;
-    const f = getFeature(rows[0].featureId)!;
-    fs.writeFileSync(path.join(dir, group, "README.md"), groupReadme(group, f.summary, f.axes.map((a) => a.name), rows, shots));
   }
 }
 
