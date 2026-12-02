@@ -43,5 +43,13 @@
       "mutant": "aspect-inverted",
       "reason": "Same: Babylon.js ignores camera.aspectRatio (adoc 3053 allows it when the ratio differs from the viewport)."
     }
+  ],
+  "Babylon.js 9.38.1 glTF loader": [
+    {
+      "featureId": "animation.sampler",
+      "where": "case=offset;interpolation=CUBICSPLINE",
+      "expect": "red",
+      "reason": "The glTF loader pads an animation channel whose first key is after t = 0 with an extra key at frame 0 that copies the first key INCLUDING its out-tangent (probe: keys [0, 60, ...] for input times [1, 2, 4]). Between the padding key and the real first key the Hermite spline then follows the copied tangent instead of holding the first value, so before the first keyframe the property moves (spec: hold the first keyframe's value for all earlier times). STEP and LINEAR channels with the same offset hold correctly. The Sample Renderer and three.js hold."
+    }
   ]
 }
