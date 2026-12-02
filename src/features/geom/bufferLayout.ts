@@ -16,7 +16,7 @@
 import { f32 } from "../../builder/bytes";
 import { CT } from "../../builder/doc";
 import {
-  addCheckMarker, addXPlate, atlasMaterial, ATLAS_BL, bounds, CHECK_BL, corners, cornerUvs, mutant, normalsZ
+  addCheckMarker, addXPlate, forCheckPrims, atlasMaterial, ATLAS_BL, bounds, CHECK_BL, corners, cornerUvs, mutant, normalsZ
 } from "./common";
 import { registerFeature } from "../registry";
 import type { FeatureModule } from "../types";
@@ -124,9 +124,12 @@ export const bufferLayout: FeatureModule = registerFeature({
     }),
     mutant({
       id: "ignores-bufferView-byteOffset",
-      description: "Viewer ignores bufferView.byteOffset and reads every view from the start of its buffer",
+      description: "Viewer ignores bufferView.byteOffset and reads the ✓ plate's views from the start of their buffer",
       effective: () => true,
-      rewrite: (j) => j.bufferViews.forEach((v: any) => delete v.byteOffset) // eslint-disable-line @typescript-eslint/no-explicit-any
+      rewrite: (j) =>
+        forCheckPrims(j, (pr) => {
+          for (const a of [...Object.values(pr.attributes), pr.indices]) if (a !== undefined) delete j.bufferViews[j.accessors[a as number].bufferView].byteOffset;
+        })
     }),
     mutant({
       id: "ignores-buffer-index",

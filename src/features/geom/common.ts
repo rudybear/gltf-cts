@@ -117,11 +117,11 @@ export function atlasMaterial(cell: CellBuilder, image: string, name = image): n
 }
 
 /** The red X plate every geometric test hides (or reveals). */
-export function addXPlate(cell: CellBuilder, win: UvWin = X_TL, atlas = ATLAS_TL): void {
+export function addXPlate(cell: CellBuilder, win: UvWin = X_TL, atlas = ATLAS_TL, size: [number, number] = [X_SIZE, X_SIZE]): void {
   cell.addQuad({
     name: "x.plate",
     center: [0, 0],
-    size: [X_SIZE, X_SIZE],
+    size,
     layer: X_LAYER,
     material: { name: "x", image: { name: atlas, image: geomImage(atlas)! }, sampler: NEAREST_CLAMP },
     uv: win
@@ -131,22 +131,28 @@ export function addXPlate(cell: CellBuilder, win: UvWin = X_TL, atlas = ATLAS_TL
 /** Register the ✓ plate as the cell's marker (expected green at the sample points). */
 export function addCheckMarker(
   cell: CellBuilder,
-  opts: { samples?: SamplePoint[]; oracle?: "occlude" | "reveal" | "subtractive" | "goldenOnly"; id?: string } = {}
+  opts: { samples?: SamplePoint[]; oracle?: "occlude" | "reveal" | "subtractive" | "goldenOnly"; id?: string; size?: [number, number] } = {}
 ): void {
   cell.addMarker({
     id: opts.id ?? "check",
     oracle: opts.oracle ?? "occlude",
-    box: cell.boxOf([0, 0], [CHECK_SIZE, CHECK_SIZE], CHECK_LAYER),
+    box: cell.boxOf([0, 0], opts.size ?? [CHECK_SIZE, CHECK_SIZE], CHECK_LAYER),
     expected: "green",
     samplePoints: opts.samples ?? SAMPLES_128
   });
 }
 
 /** Corner order of every plate: BL, BR, TR, TL (counter-clockwise seen from +Z). */
-export const corners = (size = CHECK_SIZE, z = CHECK_Z): [number, number, number][] => {
+export const corners = (size = CHECK_SIZE, z = CHECK_Z, height = size): [number, number, number][] => {
   const h = size / 2;
-  return [[-h, -h, z], [h, -h, z], [h, h, z], [-h, h, z]];
+  const v = height / 2;
+  return [[-h, -v, z], [h, -v, z], [h, v, z], [-h, v, z]];
 };
+
+/** Run `fn` on the primitives of the ✓ meshes only ("check.*"); wrong-viewer rewrites must not also destroy the red X plate. */
+export function forCheckPrims(json: any, fn: (prim: any) => void): void { // eslint-disable-line @typescript-eslint/no-explicit-any
+  for (const m of json.meshes) if (String(m.name).startsWith("check")) for (const pr of m.primitives) fn(pr);
+}
 /** UVs matching `corners`: BL, BR, TR, TL, with t running from the top edge down. */
 export const cornerUvs = (w: UvWin): [number, number][] => [[w.u[0], w.v[1]], [w.u[1], w.v[1]], [w.u[1], w.v[0]], [w.u[0], w.v[0]]];
 

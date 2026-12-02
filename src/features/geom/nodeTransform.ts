@@ -26,6 +26,9 @@ type V3 = [number, number, number];
 type V4 = [number, number, number, number];
 interface Comp { t?: V3; r?: V4; s?: V3 }
 
+/** Wide, non-square plates: a 90 degree rotation does not map them onto themselves, so ignoring a rotation exposes the X. */
+const X_RECT: [number, number] = [0.8, 0.5];
+const CHECK_RECT: [number, number] = [0.86, 0.56];
 const Q = Math.SQRT1_2;
 const qz = (deg: number): V4 => [0, 0, Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360)];
 const R90: V4 = [0, 0, Q, Q];
@@ -73,12 +76,12 @@ export const nodeTransform: FeatureModule = registerFeature({
   oracle: "occlude",
   build(p, cell) {
     const doc = cell.scene.doc;
-    addXPlate(cell);
+    addXPlate(cell, undefined, undefined, X_RECT);
     const comps = chain(p);
     const mats = comps.map(compMatrix);
     const M = mats.reduce((a, b) => mul(a, b));
     const inv = invert(M);
-    const world = corners();
+    const world = corners(CHECK_RECT[0], undefined, CHECK_RECT[1]);
     const local = world.map((c) => clean3(transformPoint(inv, c)).map(Math.fround) as V3);
     // local normal = M^T * (0,0,1) = the z row of M's columns
     const nl = [M[2], M[6], M[10]];
@@ -119,7 +122,7 @@ export const nodeTransform: FeatureModule = registerFeature({
       if (i + 1 < ids.length) doc.json.nodes[id].children = [ids[i + 1]];
     });
     cell.addChild(ids[0]);
-    addCheckMarker(cell);
+    addCheckMarker(cell, { size: CHECK_RECT });
     void CHECK_Z;
   },
   mutants: [
