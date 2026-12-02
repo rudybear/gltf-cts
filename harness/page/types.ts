@@ -11,6 +11,11 @@ export interface RenderRequest {
    * exactly width x height. Effective aspect ratio per spec: the camera's `aspectRatio` when present, else width / height.
    */
   assetCamera?: number;
+  /**
+   * Animated assets: apply every animation of the asset at this time (seconds, <= its duration) before drawing. Absent =
+   * the asset's static pose (no animation applied).
+   */
+  time?: number;
 }
 export interface RenderResult {
   /** PNG data URL of the canvas. */

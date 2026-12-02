@@ -50,6 +50,10 @@ window.harnessRender = async (req) => {
   state.gltf = gltf;
   state.sceneIndex = gltf.scene ?? 0;
   gltf.scenes[state.sceneIndex].applyTransformHierarchy(gltf);
+  // every animation enabled, the clock pinned to `time`; without a time the asset is drawn in its static pose
+  state.animationIndices = req.time !== undefined ? (gltf.animations ?? []).map((_: unknown, i: number) => i) : [];
+  if (req.time !== undefined) state.animationTimer.setTimeOverride(req.time);
+  else state.animationTimer.clearTimeOverride();
   // camera tests: the node that instantiates cameras[assetCamera]; the others: the injected orthographic harness camera node
   state.cameraNodeIndex =
     req.assetCamera !== undefined

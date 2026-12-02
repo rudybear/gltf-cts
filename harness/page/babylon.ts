@@ -35,6 +35,14 @@ window.harnessRender = async (req) => {
     Object.assign(camera, { orthoLeft: cam.orthoLeft, orthoRight: cam.orthoRight, orthoTop: cam.orthoTop, orthoBottom: cam.orthoBottom, minZ: 0.01, maxZ: 1000 });
     camera.position.set(...cam.position);
     camera.setTarget(new Vector3(...cam.target));
+    if (req.time !== undefined) {
+      // every animation group, paused at `time` (the glTF loader maps seconds to frames at 60 fps; goToFrame clamps to each channel's key range)
+      for (const g of container.animationGroups) {
+        g.start(false, 1, g.from, g.to);
+        g.pause();
+        g.goToFrame(req.time * 60);
+      }
+    }
     scene.render();
     scene.render();
     return capture(canvas, dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");

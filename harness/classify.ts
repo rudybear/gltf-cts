@@ -32,6 +32,8 @@ export interface MarkerStats extends RegionStats {
   fRed: number;
   /** Camera tests: a region that must show no red (clipped geometry); green is not required. */
   forbidRed?: true;
+  /** Animated marker (a frame of `MarkerMeta.timed`): any failing sample point counts (see THRESHOLDS.timedGreenMin). */
+  timed?: true;
   /** comparePair only: reference marker id and max-channel difference of the mean colours. */
   pair?: { with: string; diff: number };
 }
@@ -104,7 +106,7 @@ export function markerStats(img: Pixels, size: { width: number; height: number }
     mode = "area";
     region = regionStats(img, shrinkRect(rect, t.shrink));
   }
-  return { id: m.id, cell: m.cell, oracle: m.oracle, mode, ...region, fGreen: frac(region.green, region.n), fRed: frac(region.red, region.n), ...(m.forbidRed ? { forbidRed: true as const } : {}) };
+  return { id: m.id, cell: m.cell, oracle: m.oracle, mode, ...region, fGreen: frac(region.green, region.n), fRed: frac(region.red, region.n), ...(m.forbidRed ? { forbidRed: true as const } : {}), ...(m.timed ? { timed: true as const } : {}) };
 }
 
 /** Stats for every marker of an asset; comparePair markers also get the colour distance to their reference. */
@@ -125,6 +127,7 @@ export const isAsserted = (s: MarkerStats): boolean => (s.oracle === "comparePai
 export function markerPasses(s: MarkerStats, t: Thresholds = THRESHOLDS): boolean {
   if (s.n === 0) return false;
   if (s.forbidRed) return s.fRed <= t.realRedMax;
+  if (s.timed) return s.fGreen >= t.timedGreenMin && s.fRed <= t.timedRedMax;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff <= t.pairTolerance;
   return s.fGreen >= (s.mode === "points" ? t.pointsGreenMin : t.realGreenMin) && s.fRed <= t.realRedMax;
 }
@@ -133,6 +136,7 @@ export function markerPasses(s: MarkerStats, t: Thresholds = THRESHOLDS): boolea
 export function markerCatches(s: MarkerStats, t: Thresholds = THRESHOLDS): boolean {
   if (s.n === 0) return false;
   if (s.forbidRed) return s.fRed >= t.mutantRedMin;
+  if (s.timed) return s.fGreen < t.timedGreenMin || s.fRed > t.timedRedMax;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff > t.pairTolerance;
   return s.fRed >= (s.mode === "points" ? t.pointsRedMin : t.mutantRedMin) || s.fGreen < (s.mode === "points" ? t.pointsGreenMin : t.mutantGreenMax);
 }

@@ -384,9 +384,13 @@ export function frame(cell: CellBuilder, M: Mat4, time: number): TimedFrame {
   };
 }
 
-/** Sample times for a track layout: 0, a few interior points of every segment, and the end. */
+/**
+ * Sample times for a track layout: 0, a few interior points of every segment, and shortly before the end. Never the
+ * exact end: a STEP channel's last key is an exact key time there, where the Khronos Sample Renderer returns the
+ * PREVIOUS key's value (see expected-failures.json), and the reference ramps over STEP_EPS at every edge.
+ */
 export function segmentTimes(keys: number[], duration: number, fracs = [0.3, 0.75]): number[] {
-  const set = new Set<number>([0, fr(duration)]);
+  const set = new Set<number>([0, fr(duration - 0.05)]);
   const k = [...new Set([0, ...keys, duration])].sort((a, b) => a - b);
   for (let i = 0; i + 1 < k.length; i++) for (const f of fracs) set.add(fr(Math.round((k[i] + (k[i + 1] - k[i]) * f) * 1000) / 1000));
   return [...set].sort((a, b) => a - b);

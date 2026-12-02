@@ -1,5 +1,6 @@
 /** three.js preview: orthographic front camera looking down -Z at the XY-plane test cell. */
 import {
+  AnimationMixer, LoopOnce, type AnimationClip,
   AmbientLight, Box3, type Camera, type Mesh, type PerspectiveCamera, type Texture, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -16,11 +17,19 @@ export interface FixedView {
   assetCamera?: number;
 }
 
+/** Animated assets: every clip plays on one mixer; `setTime` jumps to an absolute time (clamping at the clips' ends) and redraws. */
+export interface PreviewAnimation {
+  duration: number;
+  setTime(t: number): void;
+}
+
 export interface Preview {
+  /** The loaded model's animations (all clips), or undefined when it has none. */
+  animation(): PreviewAnimation | undefined;
   /** Load a .glb / .gltf by URL. */
   loadUrl(url: string): Promise<void>;
   /** Load a GLB (binary) or self-contained .gltf (embedded) from memory. */
-  loadBytes(bytes: Uint8Array, kind: "glb" | "gltf", fixed?: FixedView): Promise<void>;
+  loadBytes(bytes: Uint8Array, kind: "glb" | "gltf", fixed?: FixedView, time?: number): Promise<void>;
   /** Remove the current model (e.g. after an invalid parameter combination). */
   clear(): void;
   /** Names of the glTF cameras of the loaded model, by glTF camera index. */
@@ -42,6 +51,10 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
   const loader = new GLTFLoader();
   let current: Object3D | undefined;
+  let mixer: AnimationMixer | undefined;
+  let clips: AnimationClip[] = [];
+  /** Redraws the current view (fixed harness view or the site's free / glTF camera) after the animation time changed. */
+  let redraw = (): void => { renderer.render(scene, camera); };
   /** glTF cameras by glTF camera index (GLTFLoader's `gltf.cameras`, each a child of its node) and their JSON definitions. */
   let gltfCameras: Camera[] = [];
   let cameraDefs: { name?: string; perspective?: { aspectRatio?: number } }[] = [];
@@ -83,14 +96,31 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
       dispose(current);
     }
     current = root;
+    mixer?.stopAllAction();
+    mixer = undefined;
     scene.add(root);
+    if (clips.length) {
+      mixer = new AnimationMixer(root);
+      for (const clip of clips) {
+        const a = mixer.clipAction(clip);
+        a.setLoop(LoopOnce, 1);
+        a.clampWhenFinished = true; // hold the last keyframe after the clip's end
+        a.play();
+      }
+    }
+    redraw = draw;
     if (fixed?.assetCamera !== undefined) {
       renderer.setPixelRatio(1);
       renderer.setSize(fixed.width, fixed.height, false);
       renderThrough(fixed.assetCamera, fixed.width, fixed.height);
+      redraw = () => renderThrough(fixed.assetCamera!, fixed.width, fixed.height);
       return;
     }
     if (fixed) {
+      redraw = () => {
+        renderer.render(scene, camera);
+        canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1);
+      };
       renderer.setPixelRatio(1);
       renderer.setSize(fixed.width, fixed.height, false);
       camera.left = -fixed.halfW; camera.right = fixed.halfW; camera.top = fixed.halfH; camera.bottom = -fixed.halfH;
@@ -129,6 +159,7 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     new Promise((ok, fail) =>
       loader.parse(data, "", (g) => {
         gltfCameras = g.cameras;
+        clips = g.animations;
         cameraDefs = (g.parser.json as { cameras?: typeof cameraDefs }).cameras ?? [];
         ok(g.scene);
       }, fail)
@@ -142,6 +173,8 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     },
     clear() {
       if (current) scene.remove(current);
+      mixer?.stopAllAction();
+      mixer = undefined;
       current = undefined;
       gltfCameras = [];
       cameraDefs = [];
@@ -152,8 +185,23 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
       selected = index;
       if (current) draw();
     },
-    async loadBytes(bytes, kind, fixed) {
+    async loadBytes(bytes, kind, fixed, time) {
       show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)), fixed);
+      if (time !== undefined && mixer) {
+        mixer.setTime(time);
+        redraw();
+      }
+    },
+    animation() {
+      if (!mixer || !clips.length) return undefined;
+      const m = mixer;
+      return {
+        duration: Math.max(...clips.map((c) => c.duration)),
+        setTime(t) {
+          m.setTime(t);
+          redraw();
+        }
+      };
     }
   };
 }
