@@ -46,3 +46,17 @@ export function b64(bytes: Uint8Array): string {
 export const dataUri = (bytes: Uint8Array, mime = "application/octet-stream"): string =>
   `data:${mime};base64,${b64(bytes)}`;
 export const sha256hex = (bytes: Uint8Array): string => sha256(bytes);
+export function fromB64(text: string): Uint8Array {
+  const clean = text.replace(/=+$/, "");
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let o = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const n = [0, 1, 2, 3].reduce((a, k) => (a << 6) | Math.max(0, B64.indexOf(clean[i + k] ?? "A")), 0);
+    if (o < out.length) out[o++] = (n >> 16) & 255;
+    if (o < out.length) out[o++] = (n >> 8) & 255;
+    if (o < out.length) out[o++] = n & 255;
+  }
+  return out;
+}
+/** Bytes of a `data:...;base64,` URI. */
+export const fromDataUri = (uri: string): Uint8Array => fromB64(uri.slice(uri.indexOf(",") + 1));

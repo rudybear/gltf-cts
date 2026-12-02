@@ -33,6 +33,8 @@ export const ATLAS_TL = "geom_atlas_tl";
 export const ATLAS_BL = "geom_atlas_bl";
 /** 256 px atlas of 5x5 tiles of 51 px: check at (0,0), X elsewhere, green bleed around the check. 0.2 = 51/255 is exact for unorm8/unorm16. */
 export const GRID5 = "geom_grid5";
+/** 512x128 strip of four tiles: [X, check, X, X] (a morph / texcoord that overshoots to either side lands on a red X tile). */
+export const STRIP3 = "geom_strip3";
 /** One 128 px tile: orange-red check on black. Multiplied by COLOR_0 (0,1,1) it becomes the green check. */
 export const TINTED = "geom_tinted";
 
@@ -91,6 +93,8 @@ export function geomImage(name: string): RGBAImage | undefined {
         img.blit(composeAtlas(rows), 0, 0);
         return withCheck(img, checkMark(tile, { frame: 8 }), 0, 0, 6);
       });
+    case STRIP3:
+      return once(name, () => composeAtlas([[crossMark(T, { frame: F }), checkMark(T, { frame: F }), crossMark(T, { frame: F }), crossMark(T, { frame: F })]]));
     case TINTED:
       return once(name, tintedTile);
     default:

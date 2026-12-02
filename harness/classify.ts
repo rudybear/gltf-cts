@@ -129,6 +129,8 @@ export function markerPasses(s: MarkerStats, t: Thresholds = THRESHOLDS): boolea
   if (s.forbidRed) return s.fRed <= t.realRedMax;
   if (s.timed) return s.fGreen >= t.timedGreenMin && s.fRed <= t.timedRedMax;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff <= t.pairTolerance;
+  // mustRefuse: the render must NOT show the red X (a correct viewer refuses to load; one that loads anyway shows it)
+  if (s.oracle === "mustRefuse") return s.fRed < t.mutantRedMin;
   return s.fGreen >= (s.mode === "points" ? t.pointsGreenMin : t.realGreenMin) && s.fRed <= t.realRedMax;
 }
 
@@ -138,6 +140,7 @@ export function markerCatches(s: MarkerStats, t: Thresholds = THRESHOLDS): boole
   if (s.forbidRed) return s.fRed >= t.mutantRedMin;
   if (s.timed) return s.fGreen < t.timedGreenMin || s.fRed > t.timedRedMax;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff > t.pairTolerance;
+  if (s.oracle === "mustRefuse") return s.fRed >= t.mutantRedMin;
   return s.fRed >= (s.mode === "points" ? t.pointsRedMin : t.mutantRedMin) || s.fGreen < (s.mode === "points" ? t.pointsGreenMin : t.mutantGreenMax);
 }
 

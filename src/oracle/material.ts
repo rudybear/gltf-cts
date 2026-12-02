@@ -70,6 +70,7 @@ export interface Interp {
   flipFacing?: boolean; // winding read the wrong way round: front and back faces swap
   flipV?: boolean; // image decoded upside down (v -> 1 - v)
   swapRB?: boolean; // decoder returns BGR texels
+  colourTexturesAs?: "linear" | "twiceSrgb"; // baseColor / emissive texel bytes read as linear (no decode) or decoded twice
 }
 
 export type ResolveImage = (key: string) => RGBAImage;
@@ -102,6 +103,8 @@ export function shade(layer: SimLayer, s: number, t: number, resolve: ResolveIma
     const tx = texel(resolve(ref.image), u, v);
     return interp.swapRB ? ([tx[2], tx[1], tx[0], tx[3]] as [number, number, number, number]) : tx;
   };
+  const dec = (c: number): number =>
+    interp.colourTexturesAs === "linear" ? c / 255 : interp.colourTexturesAs === "twiceSrgb" ? srgbToLinear(Math.round(srgbToLinear(c) * 255)) : srgbToLinear(c);
   let rgb: V3 = [1, 1, 1];
   let a = 1;
   if (m.factor && !skip.factor) {
@@ -110,7 +113,7 @@ export function shade(layer: SimLayer, s: number, t: number, resolve: ResolveIma
   }
   if (m.tex && !skip.tex) {
     const [r, g, b, al] = sampled(m.tex);
-    rgb = [rgb[0] * srgbToLinear(r), rgb[1] * srgbToLinear(g), rgb[2] * srgbToLinear(b)];
+    rgb = [rgb[0] * dec(r), rgb[1] * dec(g), rgb[2] * dec(b)];
     if (!skip.texAlpha) a *= al / 255;
   }
   if (m.vcol && !skip.vcol) {
@@ -121,7 +124,7 @@ export function shade(layer: SimLayer, s: number, t: number, resolve: ResolveIma
     let e: V3 = skip.emissiveFactor ? [1, 1, 1] : [...m.emissive];
     if (m.emissiveTex && !skip.emissiveTex) {
       const [r, g, b] = sampled(m.emissiveTex);
-      e = [e[0] * srgbToLinear(r), e[1] * srgbToLinear(g), e[2] * srgbToLinear(b)];
+      e = [e[0] * dec(r), e[1] * dec(g), e[2] * dec(b)];
     }
     // emissive-only materials have a black baseColor: `rgb` here is the lit base, supplied by the caller via factor/tex
     rgb = [rgb[0] + e[0], rgb[1] + e[1], rgb[2] + e[2]];

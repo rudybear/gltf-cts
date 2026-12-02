@@ -1,5 +1,5 @@
 import { concat } from "../builder/bytes";
-import type { RGBAImage } from "./image";
+import { RGBAImage } from "./image";
 
 const SIG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 
@@ -97,4 +97,47 @@ export function encodePng(img: RGBAImage): Uint8Array {
   }
   parts.push(chunk("IDAT", zlibStored(raw)), chunk("IEND", new Uint8Array(0)));
   return concat(parts);
+}
+
+/**
+ * Decoder for the PNGs `encodePng` writes (8-bit palette or RGBA, filter none, stored deflate blocks): lets a mutant
+ * rewrite re-encode an embedded image with changed texels. Not a general PNG decoder.
+ */
+export function decodePng(png: Uint8Array): RGBAImage {
+  const dv = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  let o = 8;
+  let w = 0, h = 0, type = 6;
+  let palette: Uint8Array = new Uint8Array(0);
+  const idat: Uint8Array[] = [];
+  while (o < png.length) {
+    const len = dv.getUint32(o);
+    const name = String.fromCharCode(...png.subarray(o + 4, o + 8));
+    const data = png.subarray(o + 8, o + 8 + len);
+    if (name === "IHDR") {
+      w = new DataView(data.buffer, data.byteOffset).getUint32(0);
+      h = new DataView(data.buffer, data.byteOffset).getUint32(4);
+      type = data[9];
+    } else if (name === "PLTE") palette = data;
+    else if (name === "IDAT") idat.push(data);
+    o += 12 + len;
+  }
+  const z = concat(idat);
+  const parts: Uint8Array[] = [];
+  for (let i = 2; ; ) { // stored deflate blocks after the 2-byte zlib header
+    const final = z[i] & 1;
+    const n = z[i + 1] | (z[i + 2] << 8);
+    parts.push(z.subarray(i + 5, i + 5 + n));
+    i += 5 + n;
+    if (final) break;
+  }
+  const raw = concat(parts);
+  const bpp = type === 3 ? 1 : 4;
+  const img = new RGBAImage(w, h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * (w * bpp + 1) + 1 + x * bpp;
+      if (type === 3) img.set(x, y, [palette[raw[i] * 3], palette[raw[i] * 3 + 1], palette[raw[i] * 3 + 2], 255]);
+      else img.set(x, y, [raw[i], raw[i + 1], raw[i + 2], raw[i + 3]]);
+    }
+  return img;
 }

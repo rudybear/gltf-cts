@@ -27,6 +27,8 @@ export interface Mutant {
   mutate(p: Params): Params;
   /** Geometric oracles: rewrite the generated glTF JSON the way this broken viewer reads it (in place, on a clone). */
   rewrite?(json: any, p: Params): void; // eslint-disable-line @typescript-eslint/no-explicit-any
+  /** Container oracles (module.container === "glb"): the GLB bytes as this broken viewer reads them. */
+  rewriteGlb?(glb: Uint8Array, p: Params): Uint8Array;
   /** Geometric oracles: evaluator behaviour of this broken viewer (e.g. ignoring the determinant rule). */
   evalOptions?: EvalOptions;
   /** False when the mutant is a no-op for these params (it is then left out of the manifest). Default: true. */
@@ -70,6 +72,17 @@ export interface FeatureModule {
    * the oracle assumes. Recorded in the manifest as `assetCamera` / `viewport`; the render harness uses both.
    */
   camera?(p: Params): { assetCamera: number; viewport: { width: number; height: number } };
+  /**
+   * Staging hint for the render harness: "lit" renders with a fixed directional light plus a dim ambient (see
+   * harness/page/*) instead of the default flat ambient. A function decides per permutation; a sheet is lit only when
+   * every cell is. Needed by oracles that compare shading (normals, tangents, metalness, back faces).
+   */
+  lighting?: "lit" | ((p: Params) => "lit" | undefined);
+  /**
+   * "glb": the render harness loads the glTF-Binary rendition instead of the embedded .gltf, because the oracle is about the
+   * container (chunk layout, padding). Mutants of such a module use `rewriteGlb`.
+   */
+  container?: "glb";
   /** Place the test object and its markers into the cell. */
   build(p: Params, cell: CellBuilder): void;
   /** Formats that cannot carry this permutation (e.g. a second buffer is a data URI, which GLB flags with a warning). */

@@ -24,6 +24,35 @@
       "where": "zfar=absent",
       "expect": "not-green",
       "reason": "GLTFLoader.loadCamera creates `new PerspectiveCamera(fov, aspect, znear, zfar || 2e6)`: an absent zfar (infinite projection, adoc 3013) becomes a FINITE far plane at 2e6, so the check tile at depth 5e6 is clipped (only the 5e6 marker fails; tiles at 1e3 and 1e5 are fine)."
+    },
+    {
+      "featureId": "mesh.morphAttributes",
+      "where": "attribute=TEXCOORD_0",
+      "expect": "red",
+      "reason": "GLTFLoader.addMorphTargets only builds morph attributes for POSITION, NORMAL and COLOR_0 targets; TEXCOORD_n morph targets are silently ignored (same gap as mesh.morphStatic), so the base UVs stay on an X tile and the X shows, for float and snorm deltas alike."
+    },
+    {
+      "featureId": "mesh.morphAttributes",
+      "where": "attribute=COLOR_0_VEC3,COLOR_0_VEC4",
+      "expect": "load-error",
+      "reason": "A morph target that has COLOR_0 but no POSITION or NORMAL delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading count)': its per-target loop reads morphTarget.count from the position morph array although only morphAttributes.color exists. Checked: adding a zero POSITION delta to the same target renders the colour morph correctly (all 100% green). The asset is valid (a target may modify any subset of attributes, Specification.adoc l.1841)."
+    },
+    {
+      "featureId": "mesh.morphLit",
+      "where": "attribute=NORMAL",
+      "expect": "load-error",
+      "reason": "A morph target with a NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading count)': it reads morphTarget.count from the position morph array unconditionally (src/renderers/webgl/WebGLMorphtargets.js, the fill loop) although only morphAttributes.normal exists. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1841)."
+    },
+    {
+      "featureId": "mesh.morphLit",
+      "where": "attribute=TANGENT",
+      "expect": "red",
+      "reason": "GLTFLoader.addMorphTargets handles POSITION, NORMAL and COLOR_0 targets only: TANGENT morph targets are ignored, so the test swatch keeps its base tangent (+X) and shades differently from the reference. The spec says clients SHOULD support TANGENT morphing (l.1939)."
+    },
+    {
+      "featureId": "ext.required",
+      "expect": "renders",
+      "reason": "GLTFLoader does not refuse assets whose extensionsRequired lists an unknown extension: it only logs 'THREE.GLTFLoader: Unknown extension' and renders the asset, so the red X (the asset's only content) is shown. Spec: extensions required to load or render an asset must be listed in extensionsRequired (Specification.adoc l.3682)."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -42,6 +71,11 @@
       "featureId": "camera.perspective",
       "mutant": "aspect-inverted",
       "reason": "Same: Babylon.js ignores camera.aspectRatio (adoc 3053 allows it when the ratio differs from the viewport)."
+    },
+    {
+      "featureId": "material.occlusion",
+      "expect": "red",
+      "reason": "Babylon's PBR material applies occlusionTexture only to indirect (environment / irradiance) light. The staging has no environment texture and its uniform ambient is a HemisphericLight, which Babylon treats as a direct light, so the occlusion texture has no visible effect while the reference swatch (baseColorFactor pre-multiplied by the occlusion) is dimmed. Not an asset bug: the Sample Renderer (uniform IBL) and three.js (AmbientLight) show the occlusion."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [

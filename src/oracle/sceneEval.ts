@@ -189,13 +189,16 @@ export function evaluate(json: any, opts: EvalOptions = {}): EvalResult {
       if (attrs.POSITION === undefined) continue;
       let pos = readAccessor(json, bufs, attrs.POSITION).map((v) => [...v]);
       let uv = attrs.TEXCOORD_0 !== undefined ? readAccessor(json, bufs, attrs.TEXCOORD_0).map((v) => [...v]) : undefined;
-      const color = attrs.COLOR_0 !== undefined ? readAccessor(json, bufs, attrs.COLOR_0) : undefined;
+      const color = attrs.COLOR_0 !== undefined ? readAccessor(json, bufs, attrs.COLOR_0).map((v) => [...v]) : undefined;
       (prim.targets ?? []).forEach((t: any, ti: number) => {
         const w = weights[ti] ?? 0;
         if (!w) return;
         if (t.POSITION !== undefined) readAccessor(json, bufs, t.POSITION).forEach((d, v) => d.forEach((x, c) => (pos[v][c] += w * x)));
         if (t.TEXCOORD_0 !== undefined && uv) readAccessor(json, bufs, t.TEXCOORD_0).forEach((d, v) => d.forEach((x, c) => (uv![v][c] += w * x)));
+        // COLOR_0 deltas (VEC3 deltas do not touch alpha); the final vertex colour is clamped to [0, 1]
+        if (t.COLOR_0 !== undefined && color) readAccessor(json, bufs, t.COLOR_0).forEach((d, v) => d.forEach((x, c) => (color![v][c] += w * x)));
       });
+      if (color && (prim.targets ?? []).some((t: any) => t.COLOR_0 !== undefined)) for (const c of color) for (let k = 0; k < c.length; k++) c[k] = Math.min(1, Math.max(0, c[k]));
       let wpos: Vec3[];
       let primDet = winding;
       if (node.skin !== undefined && attrs.JOINTS_0 !== undefined && attrs.WEIGHTS_0 !== undefined) {

@@ -15,6 +15,8 @@ export interface FixedView {
   halfH: number;
   /** Camera tests: render through `gltf.cameras[assetCamera]` (the front camera fields are ignored). */
   assetCamera?: number;
+  /** Harness "lit" staging: dim ambient plus a fixed directional light (see harness/page/lighting.ts). */
+  lit?: { direction: [number, number, number]; ambient: number; sun: number };
 }
 
 /** Animated assets: every clip plays on one mixer; `setTime` jumps to an absolute time (clamping at the clips' ends) and redraws. */
@@ -45,7 +47,8 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
   renderer.setClearColor(0x808080);
   const scene = new Scene();
   // Ambient = pi gives albedo-exact diffuse for the matte (roughness 1, metal 0) cells.
-  scene.add(new AmbientLight(0xffffff, Math.PI));
+  const ambient = new AmbientLight(0xffffff, Math.PI);
+  scene.add(ambient);
   const sun = new DirectionalLight(0xffffff, 0);
   scene.add(sun);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
@@ -99,6 +102,13 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     mixer?.stopAllAction();
     mixer = undefined;
     scene.add(root);
+    ambient.intensity = Math.PI * (fixed?.lit?.ambient ?? 1);
+    sun.intensity = Math.PI * (fixed?.lit?.sun ?? 0);
+    if (fixed?.lit) {
+      // the light travels along `direction`: it sits at the opposite side of the origin and shines at it
+      const d = fixed.lit.direction;
+      sun.position.set(-d[0], -d[1], -d[2]).normalize().multiplyScalar(10);
+    }
     if (clips.length) {
       mixer = new AnimationMixer(root);
       for (const clip of clips) {

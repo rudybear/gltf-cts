@@ -15,7 +15,7 @@ import { encodePng } from "../src/raster/png";
 import { fitCamera, imageSize } from "./camera";
 import { launch, openRenderer, type RendererPage } from "./browser";
 import { loadExpected, findExpected } from "./expected";
-import { applyMutant, injectCamera } from "./mutate";
+import { applyMutant, applyMutantGlb, injectCamera, injectCameraGlb } from "./mutate";
 import { isFailure, reportHtml, reportJson, reportMd, slim, summarise, type Result, type Status } from "./report";
 import { writeGoldens } from "./goldens";
 import { startPageServer } from "./server";
@@ -61,7 +61,7 @@ export async function main(argv: string[]): Promise<number> {
   const goldens = flags.get("goldens") ? path.resolve(flags.get("goldens")!) : undefined;
   const features = flags.get("feature");
   const where = flags.get("where");
-  const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded"] : k === "where" && where ? [where] : []));
+  const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded", "glb"] : k === "where" && where ? [where] : []));
   const suite = generateSuite(q);
   const shard = parseShard(flags.get("shard"));
   if (shard === null) {
@@ -83,26 +83,33 @@ export async function main(argv: string[]): Promise<number> {
       const t0 = Date.now();
       const page = await openRenderer(browser, server.url, rid);
       for (const t of suite.tests) {
-        const file = t.files["glTF-Embedded"];
+        const glbTest = t.container === "glb";
+        const file = glbTest ? t.files["glTF-Binary"] : t.files["glTF-Embedded"];
         if (!file) {
-          results.push({ renderer: rid, test: t.name, feature: t.featureId, layout: t.layout, status: "skipped", note: "no glTF-Embedded variant" });
+          results.push({ renderer: rid, test: t.name, feature: t.featureId, layout: t.layout, status: "skipped", note: `no ${glbTest ? "glTF-Binary" : "glTF-Embedded"} variant` });
           continue;
         }
-        const json = JSON.parse(new TextDecoder().decode(suite.files.get(file)!));
+        const bytes = suite.files.get(file)!;
+        const json = glbTest ? undefined : JSON.parse(new TextDecoder().decode(bytes));
         const feature = getFeature(t.featureId)!;
-        const jobs: { mutant?: string; json: object | undefined; note?: string }[] = [{ json }];
+        const jobs: { mutant?: string; json: object | undefined; glb?: Uint8Array; note?: string }[] = [glbTest ? { json: undefined, glb: bytes } : { json }];
         for (const m of t.mutants) {
           const def = feature.mutants?.find((x) => x.id === m.id);
+          if (glbTest) {
+            const mutated = def ? applyMutantGlb(bytes, def, t.params) : undefined;
+            jobs.push({ mutant: m.id, json: undefined, glb: mutated, note: mutated ? undefined : "no GLB rewrite (evaluator-only mutant)" });
+            continue;
+          }
           const mutated = def ? applyMutant(json, def, t.params) : undefined;
           jobs.push({ mutant: m.id, json: mutated, note: mutated ? undefined : "no JSON rewrite (evaluator-only mutant)" });
         }
         for (const job of jobs) {
           const base: Result = { renderer: rid, test: t.name, feature: t.featureId, layout: t.layout, mutant: job.mutant, status: "info" };
-          if (!job.json) {
+          if (!job.json && !job.glb) {
             results.push({ ...base, status: "skipped", note: job.note });
             continue;
           }
-          const res = await renderTimes(page, rid, t, job.json, base, infos);
+          const res = await renderTimes(page, rid, t, job.json ?? job.glb!, base, infos);
           const exp = findExpected(expected, rid, t, job.mutant);
           if (exp) {
             if (isFailure(res.result.status)) res.result = { ...res.result, status: "xfail", note: exp.reason };
@@ -157,7 +164,7 @@ export async function main(argv: string[]): Promise<number> {
 interface Shot { result: Result; png?: Uint8Array; rgba?: Uint8Array; size?: { width: number; height: number }; stats?: MarkerStats[] }
 
 async function renderOne(
-  page: RendererPage, rid: RendererId, t: ManifestEntry, json: Record<string, any>, base: Result, infos: Record<string, string>, time?: number
+  page: RendererPage, rid: RendererId, t: ManifestEntry, input: Record<string, any> | Uint8Array, base: Result, infos: Record<string, string>, time?: number
 ): Promise<Shot> {
   const cam = fitCamera(t.bounds);
   // Camera tests render THROUGH the asset's own camera at the viewport the oracle assumes; every other test through the fixed front camera.
@@ -166,10 +173,17 @@ async function renderOne(
   // animated markers carry one frame (box + sample points) per sample time
   const markers = time === undefined ? t.markers : t.markers.map((m) => markerAt(m, time));
   const zTop = Math.max(0, t.bounds.max[2], ...t.markers.flatMap((m) => [m.box.max[2], ...(m.timed ?? []).map((f) => f.box.max[2])]));
-  const doc = structuredClone(json);
-  if (rid === "sample" && !viaAsset) injectCamera(doc, cam, zTop);
+  const isGlb = input instanceof Uint8Array;
+  const lighting = t.lighting ? { lighting: t.lighting } : {};
+  let payload: { gltf: string; glb?: string };
+  if (isGlb) payload = { gltf: "", glb: Buffer.from(rid === "sample" && !viaAsset ? injectCameraGlb(input, cam, zTop) : input).toString("base64") };
+  else {
+    const doc = structuredClone(input);
+    if (rid === "sample" && !viaAsset) injectCamera(doc, cam, zTop);
+    payload = { gltf: JSON.stringify(doc) };
+  }
   try {
-    const out = await page.render({ gltf: JSON.stringify(doc), width: size.width, height: size.height, camera: cam, ...(viaAsset ? { assetCamera: t.assetCamera } : {}), ...(time !== undefined ? { time } : {}) });
+    const out = await page.render({ ...payload, width: size.width, height: size.height, camera: cam, ...lighting, ...(viaAsset ? { assetCamera: t.assetCamera } : {}), ...(time !== undefined ? { time } : {}) });
     infos[rid] = out.info;
     base.retries = out.retries || undefined;
     const px: Pixels = { width: size.width, height: size.height, data: out.rgba };
@@ -189,6 +203,8 @@ async function renderOne(
     page.drainLog();
     base.retries = (e as { retries?: number }).retries || undefined;
     const note = String((e as Error).message ?? e).split("\n")[0].replace(/^page\.evaluate: /, "").slice(0, 300);
+    // mustRefuse: a valid asset that requires something unknown; failing to load IS the correct behaviour.
+    if (!base.mutant && t.markers.some((m) => m.oracle === "mustRefuse")) return { result: { ...base, status: "pass", note: `refused to load: ${note}` } };
     // A corrupted (mutated) asset that the renderer cannot load or that crashes it is not an oracle failure; a real asset that does not render is.
     return base.mutant
       ? { result: { ...base, status: "skipped", note: `mutant asset not renderable: ${note}` } }
@@ -213,7 +229,7 @@ function stripOf(frames: { rgba: Uint8Array; size: { width: number; height: numb
  * (the failing frame for a caught mutant); animated real assets also get a strip of frames.
  */
 async function renderTimes(
-  page: RendererPage, rid: RendererId, t: ManifestEntry, json: Record<string, any>, base: Result, infos: Record<string, string>
+  page: RendererPage, rid: RendererId, t: ManifestEntry, json: Record<string, any> | Uint8Array, base: Result, infos: Record<string, string>
 ): Promise<{ result: Result; png?: Uint8Array; strip?: Uint8Array }> {
   if (!t.times?.length) {
     const r = await renderOne(page, rid, t, json, base, infos);

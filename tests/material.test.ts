@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCellAsset, getFeature, planTests, validPermutations, type Colour, type FeatureModule, type Params } from "../src";
+import { buildCellAsset, getFeature, manifestFor, planTests, validPermutations, type Colour, type FeatureModule, type Params } from "../src";
 
 const cellOf = (f: FeatureModule, p: Params) =>
   buildCellAsset(planTests({ features: [f.id], where: Object.fromEntries(Object.entries(p).map(([k, v]) => [k, [String(v)]])) })[0]);
@@ -75,7 +75,20 @@ describe("Material_Emissive", () => {
 describe("Material_PBR (comparePair)", () => {
   it("pairs match under the spec reading; each mutant makes some pair differ", () => {
     const { bites, valid } = mutationReport("material.pbr");
-    expect(valid).toHaveLength(8);
+    expect(valid).toHaveLength(6);
+    for (const [id, b] of bites) expect(b.red, id).toBeGreaterThan(0);
+  });
+  it("is rendered lit; the occlusion pairs are rendered under flat ambient light", () => {
+    const e = manifestFor({ features: ["material.pbr", "material.occlusion"], layouts: ["cells"] });
+    expect(e.filter((x) => x.featureId === "material.pbr").every((x) => x.lighting === "lit")).toBe(true);
+    expect(e.filter((x) => x.featureId === "material.occlusion").every((x) => x.lighting === undefined)).toBe(true);
+  });
+});
+
+describe("Material_Occlusion (comparePair, flat ambient)", () => {
+  it("pairs match under the spec reading; each mutant makes some pair differ", () => {
+    const { bites, valid } = mutationReport("material.occlusion");
+    expect(valid).toHaveLength(2);
     for (const [id, b] of bites) expect(b.red, id).toBeGreaterThan(0);
   });
 });
