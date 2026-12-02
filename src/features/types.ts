@@ -76,6 +76,8 @@ export interface FeatureModule {
   unsupportedFormats?(p: Params): Format[];
   /** `false`: the permutations cannot share one asset (e.g. they differ in scene setup); no sheet is emitted. */
   sheet?: false;
+  /** Animated modules: the animation times (seconds, within the animation's duration) at which the asset is judged. */
+  times?(p: Params): number[];
   /** Runs on the finished single-cell document (scenes are set up); lets a module restructure scenes. */
   finalize?(p: Params, doc: Doc): void;
   mutants?: Mutant[];

@@ -1,0 +1,399 @@
+/**
+ * Shared machinery of the animation modules: the "lockstep" oracle.
+ *
+ * Animation must be judgeable in any viewer at any moment (looping or not, any speed, any start time), so no test
+ * relies on "at t = 1 s the check covers the X". Instead a test is a pair of plates animated along the same world
+ * space path in the SAME animation:
+ *   - the red X plate ("x.anim") is driven by a trivially correct REFERENCE: dense LINEAR float keys (30 per second,
+ *     plus the key times of the test channels, plus near-coincident key pairs t - 1e-4 / t at every STEP edge),
+ *     resampled from the intended motion with the CPU evaluator (src/oracle/animation.ts);
+ *   - the green check plate ("check.anim") is driven by the TEST channels (the feature under test) and is larger
+ *     than the X by MARGIN on every side, which hides the small resampling error of the reference.
+ * A correct viewer keeps the check over the X at every instant. A wrong interpolation / decoding / clamping makes the
+ * plates diverge and the red X shows. A viewer that does not animate at all shows red too: the check node's REST
+ * transform is displaced from where the X rests (the X rests at its t = 0 pose).
+ *
+ * Error bound of the reference: LINEAR resampling at step h of a motion with second derivative bounded by M deviates
+ * at most M h^2 / 8 (h = 1/30 s: 1.4e-4 per unit of M); at key times of the test channels the reference is exact, so a
+ * kink costs nothing. For the motions below (|M| <= ~6 plate units/s^2, rotation 4 rad/s^2 on a 0.2 lever arm) the
+ * deviation stays under 1.2e-3, a tenth of MARGIN (0.02, scaled by the node scale >= 0.8: 0.016). tests/animation.test.ts
+ * measures the real deviation on a 1/240 s grid and fails above MARGIN / 4.
+ */
+import { dataUri, f32 } from "../../builder/bytes";
+import { CT, type Doc } from "../../builder/doc";
+import type { CellBuilder } from "../../cell/cell";
+import { animatedState, animationChannels, nodeWorldAt, sampleChannel, type AnimPath, type ChannelData, type Interp, type NodeAnim } from "../../oracle/animation";
+import { loadBuffers, readAccessor } from "../../oracle/sceneEval";
+import { transformPoint, type Mat4 } from "../../oracle/mat4";
+import type { SamplePoint, TimedFrame } from "../../oracle/types";
+import { atlasMaterial, ATLAS_TL, CHECK_LAYER, CHECK_TL, SAMPLES_128, X_LAYER, X_TL } from "../geom/common";
+import { LAYER_DZ } from "../../cell/cell";
+
+export type { AnimPath, Interp };
+export type V3 = [number, number, number];
+export type V4 = [number, number, number, number];
+
+/** Output accessor encodings (spec: rotation and weights outputs may be float or snorm/unorm 8/16 bit). */
+export type OutType = "float32" | "snorm8" | "unorm8" | "snorm16" | "unorm16";
+export const OUT_TYPES: OutType[] = ["float32", "snorm8", "unorm8", "snorm16", "unorm16"];
+
+export const PLATE_X: [number, number] = [0.36, 0.2];
+export const MARGIN = 0.015;
+export const PLATE_C: [number, number] = [PLATE_X[0] + 2 * MARGIN, PLATE_X[1] + 2 * MARGIN];
+/** Reference sampling rate and the offset of the near-coincident key pair at a STEP edge. */
+export const REF_HZ = 30;
+export const STEP_EPS = 1e-4;
+/**
+ * Plates sit well in front of the backplate (z 0): a rotation with an X tilt moves a plate's edges by up to
+ * +-0.07 in z around its pivot, which must not dip behind the backplate. The check stays one layer above the X.
+ */
+export const ANIM_Z = 0.15;
+export const X_Z = ANIM_Z + X_LAYER * LAYER_DZ;
+export const CHECK_ANIM_Z = ANIM_Z + CHECK_LAYER * LAYER_DZ;
+
+export const DIMS: Record<AnimPath, number> = { translation: 3, rotation: 4, scale: 3, weights: 1 };
+const ACC_TYPE: Record<AnimPath, string> = { translation: "VEC3", rotation: "VEC4", scale: "VEC3", weights: "SCALAR" };
+
+const qz = (deg: number): V4 => [0, 0, Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360)];
+export const R90 = qz(90);
+
+/** Keys of one channel. `values[k]` is the flat value vector (n * dims numbers, n = morph target count for weights). */
+export interface Track {
+  path: AnimPath;
+  interp: Interp;
+  times: number[];
+  values: number[][];
+  /** CUBICSPLINE only: incoming / outgoing tangents per key (same shape as values; first in / last out are written as zeros). */
+  tanIn?: number[][];
+  tanOut?: number[][];
+  out?: OutType;
+  /** Leave `interpolation` out (spec default LINEAR). */
+  omitInterp?: boolean;
+  /** Reuse this input accessor instead of creating one (samplers sharing an input). */
+  input?: number;
+}
+
+export interface Rest {
+  translation?: number[];
+  rotation?: number[];
+  scale?: number[];
+}
+
+export const fr = (t: number): number => Math.fround(t);
+
+export function encodeOut(out: OutType, v: number[]): { bytes: Uint8Array; componentType: number; normalized: boolean } {
+  const q = (lo: number, hi: number, k: number) => v.map((x) => Math.max(lo, Math.min(hi, Math.round(x * k))));
+  switch (out) {
+    case "snorm8": return { bytes: Uint8Array.from(q(-127, 127, 127).map((x) => x & 255)), componentType: CT.i8, normalized: true };
+    case "unorm8": return { bytes: Uint8Array.from(q(0, 255, 255)), componentType: CT.u8, normalized: true };
+    case "snorm16": return { bytes: new Uint8Array(Int16Array.from(q(-32767, 32767, 32767)).buffer), componentType: CT.i16, normalized: true };
+    case "unorm16": return { bytes: new Uint8Array(Uint16Array.from(q(0, 65535, 65535)).buffer), componentType: CT.u16, normalized: true };
+    default: return { bytes: f32(v), componentType: CT.f32, normalized: false };
+  }
+}
+
+const inputCache = new WeakMap<Doc, Map<string, number>>();
+/** Float32 SCALAR input accessor with min / max (cached per document so tracks can share it by passing equal times). */
+export function addInput(doc: Doc, times: number[]): number {
+  const key = times.join(",");
+  const cache = inputCache.get(doc) ?? new Map<string, number>();
+  inputCache.set(doc, cache);
+  const hit = cache.get(key);
+  if (hit !== undefined) return hit;
+  const bv = doc.addView(f32(times));
+  const acc = doc.addAccessor({ bufferView: bv, componentType: CT.f32, count: times.length, type: "SCALAR", min: [Math.min(...times)], max: [Math.max(...times)] });
+  cache.set(key, acc);
+  return acc;
+}
+
+/** The animation object at `index` (created on first use). One animation per asset unless a module asks for more. */
+export function getAnimation(doc: Doc, index = 0): { channels: any[]; samplers: any[]; name?: string } { // eslint-disable-line @typescript-eslint/no-explicit-any
+  while ((doc.json.animations?.length ?? 0) <= index) doc.push("animations", { name: `animation${doc.json.animations?.length ?? 0}`, samplers: [], channels: [] });
+  return doc.json.animations[index];
+}
+
+/** Sampler (input + output accessors) for a track; returns the sampler index within the animation. */
+export function addSampler(doc: Doc, anim: ReturnType<typeof getAnimation>, t: Track): number {
+  const cubic = t.interp === "CUBICSPLINE";
+  const flat: number[] = [];
+  t.times.forEach((_, k) => {
+    const z = t.values[k].map(() => 0);
+    if (cubic) flat.push(...(k === 0 ? z : t.tanIn![k]), ...t.values[k], ...(k === t.times.length - 1 ? z : t.tanOut![k]));
+    else flat.push(...t.values[k]);
+  });
+  const enc = encodeOut(t.out ?? "float32", flat);
+  const bv = doc.addView(enc.bytes);
+  const output = doc.addAccessor({
+    bufferView: bv, componentType: enc.componentType, ...(enc.normalized ? { normalized: true } : {}), count: flat.length / DIMS[t.path], type: ACC_TYPE[t.path]
+  });
+  const sampler: Record<string, unknown> = { input: t.input ?? addInput(doc, t.times), output };
+  if (!t.omitInterp) sampler.interpolation = t.interp;
+  anim.samplers.push(sampler);
+  return anim.samplers.length - 1;
+}
+export function addChannel(anim: ReturnType<typeof getAnimation>, sampler: number, node: number, path: AnimPath): void {
+  anim.channels.push({ sampler, target: { node, path } });
+}
+export function addTrack(doc: Doc, anim: ReturnType<typeof getAnimation>, node: number, t: Track): number {
+  const s = addSampler(doc, anim, t);
+  addChannel(anim, s, node, t.path);
+  return s;
+}
+
+/** A glTF JSON clone with the buffer inlined, plus an accessor reader: what the CPU evaluator needs, usable mid-build. */
+export interface Snapshot {
+  json: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  read: (accessor: number) => number[][];
+}
+export function snapshot(doc: Doc): Snapshot {
+  const json = structuredClone(doc.json);
+  const bin = doc.bin();
+  json.buffers = [{ byteLength: bin.length, uri: dataUri(bin) }];
+  const bufs = loadBuffers(json);
+  return { json, read: (i) => readAccessor(json, bufs, i) };
+}
+
+/** Plate mesh: ✓ (PLATE_C, check tile) or ✗ (PLATE_X, X tile). */
+export function plateMesh(cell: CellBuilder, kind: "check" | "x"): number {
+  const mat = atlasMaterial(cell, ATLAS_TL);
+  return kind === "check"
+    ? cell.scene.quadMesh("check.plate", PLATE_C[0], PLATE_C[1], mat, CHECK_TL)
+    : cell.scene.quadMesh("x.plate", PLATE_X[0], PLATE_X[1], mat, X_TL);
+}
+
+export interface ChainNode {
+  name: string;
+  /** Static transform (properties a track animates are displaced / overwritten by the pair builder). */
+  rest?: Rest;
+  /** TEST channels of this node (✓ side). */
+  tracks: Track[];
+  /** Extra node fields (e.g. `mesh` of the leaf). */
+  extra?: Record<string, unknown>;
+}
+
+export interface PairSpec {
+  /** ✓ side chain, root-most first; the last node is the plate leaf unless `leafMesh` is false. */
+  chain: ChainNode[];
+  /** Animation length in seconds (default: the last key of the test tracks); the reference runs to it. */
+  duration?: number;
+  /** Index of the animation holding the pair (default 0). */
+  anim?: number;
+  /** Mesh of the ✓ leaf (default: the plate mesh); the leaf is chain[last] unless `check` is given. */
+  checkMesh?: number;
+  /** Do the ✓ test channels animate the plate's pose? Otherwise (weights, skin) refAt must say what the X does. */
+  refAt?(at: (t: number) => Map<number, NodeAnim>, nodes: number[], t: number): NodeAnim[];
+  /** ✗ side chain (root-most first) when it differs from the ✓ chain; default mirrors the ✓ chain's animated paths. */
+  xPaths?: AnimPath[][];
+  /** Displace the ✓ rest pose of animated properties (default true). */
+  displace?: boolean;
+  /** Sample times the markers are judged at. */
+  times: number[];
+  /** Static ✗ rest of chain nodes (default: those of the ✓ chain). */
+  xRest?: Rest[];
+}
+
+const displaced = (path: AnimPath, v: number[]): number[] => {
+  if (path === "translation") return [v[0] + 0.14, v[1], v[2]];
+  if (path === "scale") return [v[0] * 0.5, v[1] * 0.5, v[2]];
+  if (path === "rotation") {
+    // R90 * q
+    const [x, y, z, w] = v;
+    const [a, b, c, d] = R90;
+    return [d * x + a * w + b * z - c * y, d * y + b * w + c * x - a * z, d * z + c * w + a * y - b * x, d * w - a * x - b * y - c * z];
+  }
+  return v;
+};
+
+/** Reference sample times: 30 Hz grid, the test keys, and a near-coincident key pair before every STEP key. */
+export function refTimes(duration: number, tracks: Track[]): number[] {
+  const set = new Set<number>();
+  const stepEdges: number[] = [];
+  for (let k = 0; k <= Math.floor(duration * REF_HZ + 1e-9); k++) set.add(fr(k / REF_HZ));
+  set.add(fr(duration));
+  for (const tr of tracks) {
+    tr.times.forEach((t, k) => {
+      set.add(fr(t));
+      if (tr.interp === "STEP" && k > 0) stepEdges.push(fr(t));
+    });
+  }
+  for (const e of stepEdges) {
+    for (const g of [...set]) if (g !== e && Math.abs(g - e) < 2 * STEP_EPS) set.delete(g);
+    set.add(fr(e - STEP_EPS));
+  }
+  return [...set].filter((t) => t <= fr(duration)).sort((a, b) => a - b);
+}
+
+/** Effective channels of the ✓ side at time t (the spec's sampling, via the CPU evaluator). */
+export function stateFn(snap: Snapshot, anim: number): (t: number) => Map<number, NodeAnim> {
+  const chans = animationChannels(snap.json, snap.read, anim);
+  return (t) => {
+    const state = new Map<number, NodeAnim>();
+    for (const { node, data } of chans) {
+      const v = sampleChannel(data, t);
+      if (!v) continue;
+      const s = state.get(node) ?? {};
+      s[data.path] = v;
+      state.set(node, s);
+    }
+    return state;
+  };
+}
+
+/** Pose matrix (cell-local, relative to the cell node) of a node at t in a snapshot. */
+export const poseAt = (snap: Snapshot, node: number, t: number): Mat4 => nodeWorldAt(snap.json, snap.read, node, t);
+
+/** Add ✓ nodes, then the lockstep reference ✗ nodes with channels, then the marker with one frame per sample time. */
+export function buildPair(cell: CellBuilder, spec: PairSpec): { check: number[]; x: number[] } {
+  const doc = cell.scene.doc;
+  const anim = getAnimation(doc, spec.anim ?? 0);
+  const leafIdx = spec.chain.length - 1;
+
+  // ✓ side
+  const holder = doc.push("nodes", { name: "check.holder", translation: [0, 0, CHECK_ANIM_Z], children: [] as number[] });
+  const cn: number[] = [];
+  spec.chain.forEach((c, i) => {
+    const node: Record<string, unknown> = { name: i === leafIdx ? "check.anim" : `check.${c.name}`, ...restOf(c.rest), ...c.extra };
+    if (i === leafIdx && spec.checkMesh === undefined) node.mesh = plateMesh(cell, "check");
+    if (i === leafIdx && spec.checkMesh !== undefined) node.mesh = spec.checkMesh;
+    cn.push(doc.push("nodes", node));
+  });
+  [holder, ...cn].forEach((n, i, all) => i + 1 < all.length && (doc.json.nodes[n].children = [all[i + 1]]));
+  spec.chain.forEach((c, i) => c.tracks.forEach((t) => addTrack(doc, anim, cn[i], t)));
+  cell.addChild(holder);
+
+  const tracks = spec.chain.flatMap((c) => c.tracks);
+  const lastKey = Math.max(...tracks.map((t) => t.times[t.times.length - 1]));
+  const duration = fr(spec.duration ?? lastKey);
+
+  // reference: ✓ state (default) or a module-specific function
+  const snap = snapshot(doc);
+  const at = stateFn(snap, spec.anim ?? 0);
+  const refAt = (t: number): NodeAnim[] => (spec.refAt ? spec.refAt(at, cn, t) : cn.map((n) => at(t).get(n) ?? {}));
+  const ref0 = refAt(0);
+
+  // ✗ side
+  const xHolder = doc.push("nodes", { name: "x.holder", translation: [0, 0, X_Z], children: [] as number[] });
+  const xn: number[] = [];
+  const paths: AnimPath[][] = spec.xPaths ?? ref0.map((r) => (Object.keys(r) as AnimPath[]).filter((p) => p !== "weights"));
+  const nx = paths.length;
+  for (let i = 0; i < nx; i++) {
+    const base = spec.xRest?.[i] ?? spec.chain[i]?.rest;
+    const rest: Rest = { ...base };
+    for (const p of paths[i]) (rest as Record<string, number[]>)[p] = ref0[i][p]!;
+    const node: Record<string, unknown> = { name: i === nx - 1 ? "x.anim" : `x.${spec.chain[i]?.name ?? i}`, ...restOf(rest) };
+    if (i === nx - 1) node.mesh = plateMesh(cell, "x");
+    xn.push(doc.push("nodes", node));
+  }
+  [xHolder, ...xn].forEach((n, i, all) => i + 1 < all.length && (doc.json.nodes[n].children = [all[i + 1]]));
+  cell.addChild(xHolder);
+  const times = refTimes(duration, tracks);
+  const refStates = times.map((t) => refAt(t));
+  for (let i = 0; i < nx; i++)
+    for (const p of paths[i]) {
+      const keys = times.map((_, k) => (p === "rotation" ? norm(refStates[k][i][p]!) : refStates[k][i][p]!));
+      // a path that never changes needs no channel but a constant one is harmless and keeps the X honest
+      addTrack(doc, anim, xn[i], { path: p, interp: "LINEAR", times, values: keys });
+    }
+
+  // ✓ rest pose displaced from the X's rest pose (a viewer that does not animate shows the X)
+  if (spec.displace !== false)
+    spec.chain.forEach((c, i) => {
+      for (const t of c.tracks) {
+        if (t.path === "weights") continue;
+        (doc.json.nodes[cn[i]] as Record<string, number[]>)[t.path] = displaced(t.path, at(0).get(cn[i])![t.path]!);
+      }
+    });
+
+  // marker: the check plate's pose at t is the X's pose at t (X nodes are final, so snapshot again)
+  const snap2 = snapshot(doc);
+  const xLeaf = xn[nx - 1];
+  const timed: TimedFrame[] = spec.times.map((t) => frame(cell, poseAt(snap2, xLeaf, t), t));
+  const first = timed.find((f) => f.time === 0) ?? frame(cell, poseAt(snap2, xLeaf, 0), 0);
+  cell.addMarker({ id: "check", oracle: "occlude", box: first.box, expected: "green", samplePoints: first.samplePoints, timed });
+  return { check: cn, x: xn };
+}
+
+const norm = (q: number[]): number[] => {
+  const l = Math.hypot(...q) || 1;
+  return q.map((x) => x / l);
+};
+const restOf = (r: Rest = {}): Record<string, number[]> => {
+  const o: Record<string, number[]> = {};
+  if (r.translation) o.translation = r.translation;
+  if (r.rotation) o.rotation = r.rotation;
+  if (r.scale) o.scale = r.scale;
+  return o;
+};
+
+/**
+ * Sample points on the check plate's rim, RIM_INSET inside its edge (plate-local coordinates): the four corners, five
+ * points along each long edge, three along each short edge. The X plate lies MARGIN inside the check's edge, so any
+ * misplacement that lets the X show at the plate's edge puts a rim point of the expected pose off the plate.
+ */
+export const RIM_INSET = 0.01;
+function rimPoints(): [number, number][] {
+  const [hx, hy] = [PLATE_C[0] / 2 - RIM_INSET, PLATE_C[1] / 2 - RIM_INSET];
+  const pts: [number, number][] = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]];
+  for (let i = 1; i <= 5; i++) pts.push([-hx + (2 * hx * i) / 6, -hy], [-hx + (2 * hx * i) / 6, hy]);
+  for (let i = 1; i <= 3; i++) pts.push([-hx, -hy + (2 * hy * i) / 4], [hx, -hy + (2 * hy * i) / 4]);
+  return pts;
+}
+
+/** World AABB + sample points of the ✓ plate whose cell-local pose is M. */
+export function frame(cell: CellBuilder, M: Mat4, time: number): TimedFrame {
+  const [hw, hh] = [PLATE_C[0] / 2, PLATE_C[1] / 2];
+  const world = (x: number, y: number): [number, number] => {
+    const p = transformPoint(M, [x, y, 0]);
+    return [p[0] + cell.origin[0], p[1] + cell.origin[1]];
+  };
+  const corners = [world(-hw, -hh), world(hw, -hh), world(hw, hh), world(-hw, hh)];
+  const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
+  const minX = Math.min(...corners.map((c) => c[0])), maxX = Math.max(...corners.map((c) => c[0]));
+  const minY = Math.min(...corners.map((c) => c[1])), maxY = Math.max(...corners.map((c) => c[1]));
+  const toFrac = ([x, y]: [number, number]): SamplePoint => ({ s: r6((x - minX) / (maxX - minX)), t: r6((maxY - y) / (maxY - minY)) });
+  const samples: SamplePoint[] = [
+    ...SAMPLES_128.map((s) => toFrac(world((s.s - 0.5) * PLATE_C[0], (0.5 - s.t) * PLATE_C[1]))),
+    ...rimPoints().map(([x, y]) => toFrac(world(x, y)))
+  ];
+  return {
+    time,
+    box: { min: [r6(minX), r6(minY), CHECK_ANIM_Z], max: [r6(maxX), r6(maxY), CHECK_ANIM_Z] },
+    samplePoints: samples
+  };
+}
+
+/** Sample times for a track layout: 0, a few interior points of every segment, and the end. */
+export function segmentTimes(keys: number[], duration: number, fracs = [0.3, 0.75]): number[] {
+  const set = new Set<number>([0, fr(duration)]);
+  const k = [...new Set([0, ...keys, duration])].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < k.length; i++) for (const f of fracs) set.add(fr(Math.round((k[i] + (k[i + 1] - k[i]) * f) * 1000) / 1000));
+  return [...set].sort((a, b) => a - b);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Key data
+
+/** Quaternion Rz(a) * Rx(b), angles in degrees; every component is >= 0 for a, b in [0, 180] (representable as unorm). */
+export function quatZX(aDeg: number, bDeg: number): V4 {
+  const [a, b] = [(aDeg * Math.PI) / 360, (bDeg * Math.PI) / 360];
+  const [s1, c1, s2, c2] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b)];
+  return [c1 * s2, s1 * s2, s1 * c2, c1 * c2];
+}
+
+/** Catmull-Rom style tangents (derivative per second) of keys: central difference, one-sided at the ends. */
+export function tangentsOf(times: number[], values: number[][], scale = 0.5): { tanIn: number[][]; tanOut: number[][] } {
+  const n = times.length;
+  const m = values.map((v, k) => {
+    const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
+    return v.map((_, i) => ((values[b][i] - values[a][i]) / (times[b] - times[a])) * scale);
+  });
+  return { tanIn: m, tanOut: m };
+}
+
+export const cleanNum = (x: number, d = 6): number => Math.round(x * 10 ** d) / 10 ** d;
+
+/** Decoded view of one accessor for tests. */
+export function channelsOf(snap: Snapshot, anim = 0): ChannelData[] {
+  return animationChannels(snap.json, snap.read, anim).map((c) => c.data);
+}
+void animatedState;

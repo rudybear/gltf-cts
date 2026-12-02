@@ -30,6 +30,19 @@ export interface ScreenBox {
   y1: number;
 }
 
+/** Where an animated marker is at one sample time: its world AABB and its sample points (fractions of that AABB). */
+export interface TimedFrame {
+  time: number;
+  box: Box;
+  samplePoints?: SamplePoint[];
+}
+
+/** The marker as it appears at `time` (animated markers carry one frame per sample time; others never change). */
+export function markerAt<M extends { box: Box; samplePoints?: SamplePoint[]; timed?: TimedFrame[] }>(m: M, time: number): M {
+  const f = m.timed?.find((x) => x.time === time);
+  return f ? { ...m, box: f.box, samplePoints: f.samplePoints ?? m.samplePoints } : m;
+}
+
 export interface MarkerMeta {
   id: string;
   /** Cell name (params text) the marker belongs to; set in sheets. */
@@ -53,6 +66,8 @@ export interface MarkerMeta {
   /** comparePair: id of the reference marker (same cell) whose mean colour this marker must match. */
   pairWith?: string;
   samplePoints?: SamplePoint[];
+  /** Animated markers: box / sample points at each of the test's sample times (`ManifestEntry.times`). */
+  timed?: TimedFrame[];
   uvSelect?: UvSelectInfo;
   /**
    * Feature-specific JSON description of what the marker shows (layer stack, swatch pair, ...),

@@ -9,6 +9,7 @@ import { classifyColour } from "../raster/markers";
 import { det3, identity, invert, mul, rotation, scaling, transformPoint, translation, type Mat4, type Vec3 } from "./mat4";
 import { sampleNearest, type WrapName } from "./uvselect";
 import type { Colour } from "./types";
+import { animatedState, localWith, type AnimOptions } from "./animation";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export interface EvalOptions {
@@ -26,6 +27,10 @@ export interface EvalOptions {
   skeletonRelative?: boolean;
   /** Camera tests (cameraEval.ts): viewer keeps the camera node's scale in the view matrix (the spec derives it from rotation and translation only). */
   viewKeepsScale?: boolean;
+  /** Animation time in seconds: node TRS / morph weights are those of every animation at this time (default: rest pose). */
+  time?: number;
+  /** Behaviour of a broken animation player (see AnimOptions). */
+  anim?: AnimOptions;
 }
 
 export interface Tri {
@@ -126,12 +131,13 @@ export function readAccessor(json: any, bufs: Uint8Array[], index: number): numb
   return out;
 }
 
-function localMatrix(node: any, order: "TRS" | "SRT"): Mat4 {
+function localMatrix(node: any, order: "TRS" | "SRT", anim?: { translation?: number[]; rotation?: number[]; scale?: number[] }): Mat4 {
+  if (order === "TRS") return localWith(node, anim);
   if (node.matrix) return [...node.matrix];
-  const t = translation(node.translation ?? [0, 0, 0]);
-  const r = rotation(node.rotation ?? [0, 0, 0, 1]);
-  const s = scaling(node.scale ?? [1, 1, 1]);
-  return order === "SRT" ? mul(s, mul(r, t)) : mul(t, mul(r, s));
+  const t = translation(anim?.translation ?? node.translation ?? [0, 0, 0]);
+  const r = rotation(anim?.rotation ?? node.rotation ?? [0, 0, 0, 1]);
+  const s = scaling(anim?.scale ?? node.scale ?? [1, 1, 1]);
+  return mul(s, mul(r, t));
 }
 
 function modeTriangles(mode: number, n: number): [number, number, number][] {
@@ -144,6 +150,8 @@ function modeTriangles(mode: number, n: number): [number, number, number][] {
 
 export function evaluate(json: any, opts: EvalOptions = {}): EvalResult {
   const bufs = loadBuffers(json);
+  const readAcc = (i: number) => readAccessor(json, bufs, i);
+  const animated = opts.time !== undefined && json.animations?.length ? animatedState(json, readAcc, opts.time, opts.anim) : undefined;
   const order = opts.trsOrder ?? "TRS";
   const nodes: any[] = json.nodes ?? [];
   const parent = new Map<number, number>();
@@ -152,7 +160,7 @@ export function evaluate(json: any, opts: EvalOptions = {}): EvalResult {
   const world = (i: number): Mat4 => {
     const hit = worldCache.get(i);
     if (hit) return hit;
-    const l = localMatrix(nodes[i], order);
+    const l = localMatrix(nodes[i], order, animated?.get(i));
     const p = parent.get(i);
     const w = p === undefined ? l : mul(world(p), l);
     worldCache.set(i, w);
@@ -175,7 +183,7 @@ export function evaluate(json: any, opts: EvalOptions = {}): EvalResult {
     const mesh = json.meshes[node.mesh];
     const nodeWorld = world(ni);
     const winding = det3(nodeWorld);
-    const weights: number[] = node.weights ?? mesh.weights ?? [];
+    const weights: number[] = animated?.get(ni)?.weights ?? node.weights ?? mesh.weights ?? [];
     for (const prim of mesh.primitives) {
       const attrs = prim.attributes;
       if (attrs.POSITION === undefined) continue;

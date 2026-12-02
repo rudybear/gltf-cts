@@ -25,6 +25,8 @@ export interface ManifestEntry {
   cells?: string[];
   oracle: OracleKind;
   bounds: Box;
+  /** Animated tests: the animation times (seconds) at which the render check judges the asset; every one must be green. */
+  times?: number[];
   markers: MarkerMeta[];
   mutants: ManifestMutant[];
   /** Camera tests: the glTF camera (index into `cameras`) the viewer must render through (viewers do not choose it for you). */
