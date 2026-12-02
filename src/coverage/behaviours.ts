@@ -36,6 +36,13 @@ export const BEHAVIOURS: SpecItem[] = [
   b("skinning-joint-matrices", "Skins", "Joint matrix = inverse(mesh node world) * joint world * inverseBindMatrix; vertices blend by weights", "Skins"),
   b("animation-interpolation-math", "Animations", "STEP, LINEAR (slerp for rotation) and CUBICSPLINE (tangent layout) interpolation", "Animations"),
   b("animation-time-clamping", "Animations", "Time outside the keyframe range clamps to the first / last keyframe", "Animations"),
+  b("animation-rotation-slerp", "Animations", "LINEAR rotation is spherical interpolation along the shortest path (negate v_k+1 when the dot product is negative)", "Animations"),
+  b("animation-cubic-tangents", "Animations", "CUBICSPLINE: per key in-tangent / value / out-tangent elements, Hermite basis, tangents scaled by the key interval t_d, rotation renormalised", "Animations"),
+  b("animation-normalized-outputs", "Animations", "Rotation and weights outputs may be normalized 8/16-bit integers and decode to floats", "Animations"),
+  b("animation-multiple-channels", "Animations", "Every channel of a playing animation applies, and channels may share samplers and input accessors", "Animations"),
+  b("animation-hierarchy", "Animations", "Animated parent and child transforms compose (child world = animated parent world * animated local)", "Animations"),
+  b("animation-morph-weights", "Animations", "A weights channel animates the morph target weights of the node's mesh (n values per key, layout k*n+j)", "Animations"),
+  b("animation-skin-joints", "Animations", "Animating joint nodes (or their ancestors) deforms the skinned mesh", "Animations"),
   b("camera-projection", "Cameras", "Perspective (incl. infinite zfar) and orthographic projections; node transform is the camera pose", "Cameras"),
   b("camera-view-matrix", "Cameras", "The camera looks down its node's local -Z; the view matrix uses the global rotation and translation only (scale is dropped)", "Cameras"),
   b("camera-infinite-projection", "Cameras", "A perspective camera without zfar uses an infinite projection (no far clipping)", "Projection Matrices"),
@@ -43,6 +50,6 @@ export const BEHAVIOURS: SpecItem[] = [
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
-/** Areas whose items are in the plan's follow-ups (time-based oracles), not done yet. Cameras left this list with the camera ("peephole") modules. */
-export const PLANNED_AREAS: SpecItem["area"][] = ["Animations"];
-export const PLANNED_NOTE = "planned: needs a time-based oracle (animation), see the plan's follow-ups";
+/** Areas whose items are in the plan's follow-ups, not done yet. Cameras and Animations have left this list. */
+export const PLANNED_AREAS: SpecItem["area"][] = [];
+export const PLANNED_NOTE = "planned: see the plan's follow-ups";

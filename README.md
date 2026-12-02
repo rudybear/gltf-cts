@@ -31,7 +31,7 @@ Phase 1 covers the static features of core glTF 2.0, in 16 feature groups with 1
 - image formats and containers;
 - sampler wrap and filter modes.
 
-Cameras are covered by five more groups (68 tests, see [Camera tests](#camera-tests)). Animation, extensions, glTF 2.1 and negative (invalid) cases are planned follow-ups.
+Cameras are covered by five more groups (68 tests, see [Camera tests](#camera-tests)); animations by four lockstep groups (96 tests, see [Animation groups](#animation-groups-lockstep-oracle)). Extensions, glTF 2.1 and negative (invalid) cases are planned follow-ups.
 
 Every asset passes the Khronos glTF-Validator with 0 errors and 0 warnings, and generation is
 byte-deterministic.
@@ -46,15 +46,15 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 <!-- coverage-summary -->
 | status | items | meaning |
 | --- | ---: | --- |
-| covered | 110 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive) and a mutant shows a red X for it |
+| covered | 136 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive) and a mutant shows a red X for it |
 | weak | 39 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it) |
-| partial | 3 | some enum values are missing (e.g. `accessor.componentType` 5120 / 5122, morph targets NORMAL / TANGENT / COLOR_0) |
-| planned | 16 | animations (time-based oracles, a follow-up) |
-| not covered | 20 | no module exercises it (e.g. default material, GLB container, `extensionsUsed`) |
+| partial | 2 | some enum values are missing (e.g. morph targets NORMAL / TANGENT / COLOR_0) |
+| planned | 0 | nothing is waiting on a follow-up oracle |
+| not covered | 18 | no module exercises it (e.g. default material, GLB container, `extensionsUsed`) |
 | n/a | 6 | not visually testable (metadata, hints) |
 <!-- /coverage-summary -->
 
-That is 58.5% of the 188 testable items covered, 80.9% at least touched (Cameras: 18 of 18 covered, was 15 planned). The page also joins the CI render report
+That is 69.7% of the 195 testable items covered, 90.8% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned). The page also joins the CI render report
 (`render/report.json`, any renderer) to show pass counts per item and renderer.
 
 Updating the declarations: a feature module lists what it really exercises in `covers` (spec ids and `behaviour.*` ids) and may narrow an id to the
@@ -283,6 +283,48 @@ covers it when the feature is read correctly. Headers of `src/features/geom/*.ts
 | Mesh_Morph (`mesh.morphStatic`) | weights on mesh/node/both, 1/2 targets, POSITION/TEXCOORD_0 | 12 |
 | Skin_Static (`skin.static`) | 1/2 joints, inverseBindMatrices present/absent, skeleton set/unset, JOINTS_0 u8/u16 | 16 |
 
+## Animation groups (lockstep oracle)
+
+Animation must be judgeable in any viewer at any moment: looping or not, any playback speed, any start time. So no test says
+"at t = 1 s the check covers the X". Each test is a **pair of plates animated along the same world-space path in the same
+animation** (animation 0, the one viewers play by default):
+
+- the red X plate is driven by a trivially correct **reference**: dense LINEAR float keys (30 per second, plus the test channel's key
+  times, plus a near-coincident key pair `t - 1e-4`, `t` at every STEP edge) resampled from the intended motion by the CPU evaluator
+  (`src/oracle/animation.ts`). It uses no feature under test, so it cannot share a bug with the check;
+- the green check plate is larger than the X by `MARGIN` (0.015) per side and is driven by the **test channel** (STEP, CUBICSPLINE with
+  tangents, slerp over large angles, normalized-integer outputs, scale, weights, skin joints, ...).
+
+A correct viewer keeps the check over the X at every instant. A wrong interpolation, decoding or clamping makes them diverge and the
+X shows. A viewer that does not animate at all shows the X too: the check node's *rest* transform is displaced from where the X
+rests (its t = 0 pose). Error bound of the reference: linear resampling at step h of a motion with second derivative bounded by M
+deviates at most `M h^2 / 8` (1.4e-4 per unit of M at 30 Hz) and is exact at the test channel's keys; the motions here stay under 1.2e-3,
+a tenth of the margin. `tests/animation.test.ts` measures the real deviation on a 1/240 s grid and fails above MARGIN / 4.
+
+| Group (`id`) | Axes | Valid |
+| --- | --- | --- |
+| Animation_Node (`animation.trs`) | path translation / rotation / scale, STEP / LINEAR / CUBICSPLINE, rotation output float32 / snorm8 / unorm8 / snorm16 / unorm16, one node / several channels on a node / animated parent + child | 37 |
+| Animation_Morph (`animation.weights`) | STEP / LINEAR / CUBICSPLINE, weights output float32 / snorm8 / unorm8 / snorm16 / unorm16, 1 or 2 targets (non-degenerate base plate; the target moves it) | 26 |
+| Animation_Skin (`animation.skin`) | animate the joint or its parent, translation / rotation, STEP / LINEAR / CUBICSPLINE (skinned check plate vs a plain X plate driven by the joint matrices) | 12 |
+| Animation_Sampler (`animation.sampler`) | key times not starting at 0, hold after the last key, single key, non-uniform key spacing, samplers sharing an input accessor, one sampler on two channels, a second animation in the asset, omitted `interpolation`; x STEP / LINEAR / CUBICSPLINE | 21 |
+
+Key details: rotation LINEAR uses > 170 degree spans with the third key stored as `-q` (the shortest-path flip), so slerp, nlerp and
+Euler lerp all differ; CUBICSPLINE keys at 0, 1, 3 s so a tangent not scaled by the key interval shows; unsigned outputs carry only
+non-negative components (and no cubic tangents). Plates float at z = 0.15 so an X tilt never dips behind the backplate. These groups
+have no sheet (one animation per asset).
+
+Manifest and render check: a test carries `times` (seconds, inside the animation: 0, interior points of every segment, shortly before the
+end; never an exact STEP key time) and every marker carries a `timed` frame (AABB + sample points) per time. The harness renders each
+time (`RenderRequest.time`: three.js `AnimationMixer.setTime` with every clip, Babylon `goToFrame(t * 60)` on every animation group, the
+Sample Renderer's `animationIndices` + `animationTimer.setTimeOverride`). The real asset must pass at **all** times; a mutant is caught when
+**any** time catches it. Animated markers add 20 rim points hugging the check plate's edge and use stricter bars (97% green, 2% red),
+so any misplacement that lets the X show is a failure. Goldens: the t = 0 screenshot plus `strip.png` (4 frames); failure-mode shots are the
+catching frame. Mutants (JSON rewrites): STEP read as LINEAR and the reverse, missing `interpolation` read as STEP, CUBICSPLINE read as
+LINEAR on the value elements / zero tangents / tangents not scaled by the key interval, rotation nlerp / Euler lerp / no shortest path
+(baked: the evaluator runs the bug, the asset is rewritten as dense LINEAR keys), signed normalized read as unsigned, normalized not decoded
+(weights), only the first channel per node / per sampler, weights channel ignored, parent channels ignored, joint animation ignored, no
+clamping outside the key range, first key rebased to time 0, single-key samplers dropped, animation not played.
+
 ## Material and texture modules (M1-mat)
 
 All are static, metallic 0 / roughness 1 unless stated, and covered by CPU simulator tests
@@ -322,6 +364,8 @@ sRGB output, uniform ambient light, no shadows, no interaction. What each needed
 | Khronos Sample Renderer | 1.2.0 | `userCamera` switched to orthographic and placed by hand (tight bounds: its own scene extents are inflated); IBL fed by a flat white `.hdr` + `useUniformEnvironment`; tone map NONE; wasm files copied to `viewers/khronos/libs/` by the site build (same setup as `harness/page/sample.ts`) |
 | model-viewer | 4.4.0 | three.js inside; no orthographic camera, so an 8 degree field of view with the camera pulled back; orbit `0deg 90deg`; its built-in neutral environment (a flat custom environment never applied in headless Chromium); tone-mapping none, no shadows, no prompt |
 
+Animated assets get a shared transport under the viewer bar (Play/Pause, time slider, loop, speed): one clock drives every viewer through `Viewer.animation()` (`setTime`; three.js `AnimationMixer.setTime`, Babylon `goToFrame`, Sample Renderer `animationTimer.setTimeOverride`, model-viewer `currentTime`, which plays only the first animation, the reason the lockstep pair lives in animation 0).
+
 Known staging differences: engines with an environment (Khronos, model-viewer) add dielectric specular and metal reflections,
 so greens are a little lighter and metallic cells (Material_PBR) are brighter than in three.js / Babylon.js, which have no
 environment. Selection is remembered in `localStorage` and in the URL: `generate.html?feature=...&<axis>=<value>&viewers=three,babylon`.
@@ -334,7 +378,7 @@ orthographic front camera fitted to the asset bounds. Renderers: three.js 0.180.
 Khronos glTF Sample Renderer 1.2.0 (white uniform HDR environment, no tone mapping, orthographic camera node injected into the
 asset) and Babylon.js 9.38.1 (hemispheric white ambient light, no tone mapping, no environment; left-handed, so the camera is
 mapped through the loader's `__root__` X mirror by `babylonCamera`; staging shared with the site viewer in
-`site/viewers/babylonStage.ts`). Marker AABBs are projected to pixel rectangles and classified with `classifyColour`:
+`site/viewers/babylonStage.ts`). Animated tests are rendered at each of their `times` (see Animation groups). Marker AABBs are projected to pixel rectangles and classified with `classifyColour`:
 
 | Check | Rule (`harness/thresholds.ts`) |
 | --- | --- |

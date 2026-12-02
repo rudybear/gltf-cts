@@ -64,6 +64,73 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
   grid.className = "vgrid";
   host.append(bar, grid);
 
+  // Animation transport: one clock for every viewer. Shown only when a loaded viewer reports animations.
+  const transport = document.createElement("div");
+  transport.className = "vanim";
+  transport.hidden = true;
+  const playBtn = document.createElement("button");
+  playBtn.type = "button";
+  playBtn.className = "vplay";
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.min = "0";
+  slider.step = "0.001";
+  slider.className = "vtime";
+  slider.setAttribute("aria-label", "animation time");
+  const timeText = document.createElement("span");
+  timeText.className = "vtimetext";
+  const loopLabel = document.createElement("label");
+  const loopBox = document.createElement("input");
+  loopBox.type = "checkbox";
+  loopBox.checked = true;
+  loopLabel.append(loopBox, " loop");
+  const speed = document.createElement("select");
+  speed.className = "vspeed";
+  for (const v of [0.25, 0.5, 1, 2]) speed.append(new Option(`${v}x`, String(v), false, v === 1));
+  transport.append(playBtn, slider, timeText, loopLabel, speed);
+  host.insertBefore(transport, grid);
+  const clock = { t: 0, duration: 0, playing: true, last: 0, raf: 0 };
+  const shownTime = () => { slider.value = String(clock.t); timeText.textContent = `${clock.t.toFixed(2)} / ${clock.duration.toFixed(2)} s`; playBtn.textContent = clock.playing ? "Pause" : "Play"; };
+  const scrub = (): void => {
+    for (const c of cells.values()) {
+      try { void Promise.resolve(c.viewer?.animation?.()?.setTime(clock.t)).catch(() => undefined); } catch { /* an engine that cannot scrub keeps its pose */ }
+    }
+    shownTime();
+  };
+  const tick = (now: number): void => {
+    clock.raf = 0;
+    if (!clock.playing || !clock.duration) return;
+    const dt = Math.min(0.1, (now - clock.last) / 1000) * Number(speed.value);
+    clock.last = now;
+    clock.t += dt;
+    if (clock.t >= clock.duration) {
+      if (loopBox.checked) clock.t %= clock.duration;
+      else { clock.t = clock.duration; clock.playing = false; }
+    }
+    scrub();
+    if (clock.playing) clock.raf = requestAnimationFrame(tick);
+  };
+  const run = (): void => {
+    if (clock.playing && !clock.raf && clock.duration) { clock.last = performance.now(); clock.raf = requestAnimationFrame(tick); }
+  };
+  playBtn.onclick = () => {
+    clock.playing = !clock.playing;
+    if (clock.playing && !loopBox.checked && clock.t >= clock.duration) clock.t = 0;
+    shownTime();
+    run();
+  };
+  slider.oninput = () => { clock.t = Number(slider.value); scrub(); };
+  /** After every load: find the animation length, rewind, show / hide the transport. */
+  const syncAnimation = (): void => {
+    cancelAnimationFrame(clock.raf);
+    clock.raf = 0;
+    clock.duration = Math.max(0, ...[...cells.values()].map((c) => c.viewer?.animation?.()?.duration ?? 0));
+    transport.hidden = clock.duration <= 0;
+    slider.max = String(clock.duration);
+    clock.t = 0;
+    if (clock.duration > 0) { scrub(); run(); }
+  };
+
   const boxes = new Map<ViewerId, HTMLInputElement>();
   const mk = (label: string, onchange: (c: boolean) => void, title?: string): { wrap: HTMLLabelElement; box: HTMLInputElement } => {
     const wrap = document.createElement("label");
@@ -251,10 +318,14 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
       syncCameraList(m);
       const my = ++seq;
       await Promise.all([...cells.values()].map((c) => loadInto(c, m, my)));
+      if (my === seq) syncAnimation();
     },
     clear() {
       model = undefined;
       seq++;
+      cancelAnimationFrame(clock.raf);
+      clock.raf = 0;
+      transport.hidden = true;
       for (const c of cells.values()) { try { c.viewer?.clear(); } catch { /* ignore */ } setState(c, "idle"); }
     }
   };

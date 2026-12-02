@@ -1,5 +1,5 @@
 /**
- * `pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--feature id[,id]] [--out DIR] [--goldens DIR]`
+ * `pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--feature id[,id]] [--where axis=v1,v2;axis2=v] [--out DIR] [--goldens DIR]`
  * Renders every manifest test (and every renderable mutant) in headless Chromium, checks the markers, writes
  * report.json / report.md (+ every render as a PNG) to --out (default reports/render), and optionally goldens.
  */
@@ -8,7 +8,10 @@ import path from "node:path";
 import { generateSuite, manifestFor, queryFromParams } from "../src/core";
 import { type ManifestEntry } from "../src/emit";
 import { getFeature } from "../src/features/registry";
-import { assetStats, judgeMutant, judgeReal, markerCatches, isAsserted, type Pixels } from "./classify";
+import { assetStats, judgeMutant, judgeReal, markerCatches, isAsserted, type MarkerStats, type Pixels } from "./classify";
+import { markerAt } from "../src/oracle/types";
+import { RGBAImage } from "../src/raster/image";
+import { encodePng } from "../src/raster/png";
 import { fitCamera, imageSize } from "./camera";
 import { launch, openRenderer, type RendererPage } from "./browser";
 import { loadExpected, findExpected } from "./expected";
@@ -57,7 +60,8 @@ export async function main(argv: string[]): Promise<number> {
   const outDir = path.resolve(flags.get("out") ?? "reports/render");
   const goldens = flags.get("goldens") ? path.resolve(flags.get("goldens")!) : undefined;
   const features = flags.get("feature");
-  const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded"] : []));
+  const where = flags.get("where");
+  const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded"] : k === "where" && where ? [where] : []));
   const suite = generateSuite(q);
   const shard = parseShard(flags.get("shard"));
   if (shard === null) {
@@ -98,7 +102,7 @@ export async function main(argv: string[]): Promise<number> {
             results.push({ ...base, status: "skipped", note: job.note });
             continue;
           }
-          const res = await renderOne(page, rid, t, job.json, base, infos);
+          const res = await renderTimes(page, rid, t, job.json, base, infos);
           const exp = findExpected(expected, rid, t, job.mutant);
           if (exp) {
             if (isFailure(res.result.status)) res.result = { ...res.result, status: "xfail", note: exp.reason };
@@ -110,9 +114,15 @@ export async function main(argv: string[]): Promise<number> {
             fs.mkdirSync(path.dirname(path.join(outDir, rel)), { recursive: true });
             fs.writeFileSync(path.join(outDir, rel), res.png);
             res.result.image = rel;
+            if (res.strip) {
+              const sp = `images/${rid}/${t.name}${job.mutant ? `.${job.mutant}` : ""}.strip.png`;
+              fs.writeFileSync(path.join(outDir, sp), res.strip);
+            }
             if (goldens && rid === "three") {
               const g = `${t.group}/${t.name}/screenshot/${job.mutant ? `fail-${job.mutant}` : "screenshot"}.png`;
               goldenFiles.set(g, res.png);
+              // animated tests: the t = 0 screenshot above plus a strip of up to 4 frames (reference viewers show the motion)
+              if (res.strip && !job.mutant) goldenFiles.set(`${t.group}/${t.name}/screenshot/strip.png`, res.strip);
               res.result.golden = g;
             }
           }
@@ -143,33 +153,38 @@ export async function main(argv: string[]): Promise<number> {
   return bad.length ? 1 : 0;
 }
 
+/** One time of a test (or the static pose when `time` is undefined). */
+interface Shot { result: Result; png?: Uint8Array; rgba?: Uint8Array; size?: { width: number; height: number }; stats?: MarkerStats[] }
+
 async function renderOne(
-  page: RendererPage, rid: RendererId, t: ManifestEntry, json: Record<string, any>, base: Result, infos: Record<string, string>
-): Promise<{ result: Result; png?: Uint8Array }> {
+  page: RendererPage, rid: RendererId, t: ManifestEntry, json: Record<string, any>, base: Result, infos: Record<string, string>, time?: number
+): Promise<Shot> {
   const cam = fitCamera(t.bounds);
   // Camera tests render THROUGH the asset's own camera at the viewport the oracle assumes; every other test through the fixed front camera.
   const viaAsset = t.assetCamera !== undefined && !!t.viewport;
   const size = viaAsset ? t.viewport! : imageSize(cam, t.layout === "sheet" ? SHEET_WIDTH : CELL_WIDTH);
-  const zTop = Math.max(0, t.bounds.max[2], ...t.markers.map((m) => m.box.max[2]));
+  // animated markers carry one frame (box + sample points) per sample time
+  const markers = time === undefined ? t.markers : t.markers.map((m) => markerAt(m, time));
+  const zTop = Math.max(0, t.bounds.max[2], ...t.markers.flatMap((m) => [m.box.max[2], ...(m.timed ?? []).map((f) => f.box.max[2])]));
   const doc = structuredClone(json);
   if (rid === "sample" && !viaAsset) injectCamera(doc, cam, zTop);
   try {
-    const out = await page.render({ gltf: JSON.stringify(doc), width: size.width, height: size.height, camera: cam, ...(viaAsset ? { assetCamera: t.assetCamera } : {}) });
+    const out = await page.render({ gltf: JSON.stringify(doc), width: size.width, height: size.height, camera: cam, ...(viaAsset ? { assetCamera: t.assetCamera } : {}), ...(time !== undefined ? { time } : {}) });
     infos[rid] = out.info;
     base.retries = out.retries || undefined;
     const px: Pixels = { width: size.width, height: size.height, data: out.rgba };
     if (out.rgba.length !== size.width * size.height * 4) throw new Error(`readback size ${out.rgba.length} != ${size.width}x${size.height}x4`);
-    const stats = assetStats(px, size, cam, t.markers);
+    const stats = assetStats(px, size, cam, markers);
     const log = page.drainLog();
     if (base.mutant) {
       const v = judgeMutant(stats);
       const strong = stats.some((s) => isAsserted(s) && markerCatches(s) && (s.oracle === "comparePair" || s.fRed >= (s.mode === "points" ? THRESHOLDS.pointsRedMin : THRESHOLDS.mutantRedMin)));
       const status: Status = v === "caught" ? "caught" : v === "missed" ? "missed" : "info";
       const keep = stats.filter((s) => isAsserted(s)).sort((a, b) => b.fRed - a.fRed);
-      return { png: out.png, result: { ...base, status, strength: v === "caught" ? (strong ? "strong" : "weak") : undefined, markers: (strong ? keep.slice(0, 1) : keep).map(slim) } };
+      return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status, strength: v === "caught" ? (strong ? "strong" : "weak") : undefined, markers: (strong ? keep.slice(0, 1) : keep).map(slim) } };
     }
     const v = judgeReal(stats);
-    return { png: out.png, result: { ...base, status: v, markers: stats.map(slim), note: log.length ? `console: ${log[0].slice(0, 200)}` : undefined } };
+    return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status: v, markers: stats.map(slim), note: log.length ? `console: ${log[0].slice(0, 200)}` : undefined } };
   } catch (e) {
     page.drainLog();
     base.retries = (e as { retries?: number }).retries || undefined;
@@ -179,6 +194,48 @@ async function renderOne(
       ? { result: { ...base, status: "skipped", note: `mutant asset not renderable: ${note}` } }
       : { result: { ...base, status: "error", note } };
   }
+}
+
+/** Frames side by side (at most 4, evenly picked) as one PNG. */
+function stripOf(frames: { rgba: Uint8Array; size: { width: number; height: number } }[]): Uint8Array {
+  const pick = frames.length <= 4 ? frames : [0, 1, 2, 3].map((i) => frames[Math.round((i * (frames.length - 1)) / 3)]);
+  const { width, height } = pick[0].size;
+  const img = new RGBAImage(width * pick.length, height);
+  pick.forEach((f, k) => {
+    for (let y = 0; y < height; y++) img.data.set(f.rgba.subarray(y * width * 4, (y + 1) * width * 4), (y * img.width + k * width) * 4);
+  });
+  return encodePng(img);
+}
+
+/**
+ * A test at every sample time of its manifest entry (animated tests: `times`; static tests: one render). The real
+ * asset must pass at ALL times; a mutant is caught when ANY time catches it. The reported image is the first time's
+ * (the failing frame for a caught mutant); animated real assets also get a strip of frames.
+ */
+async function renderTimes(
+  page: RendererPage, rid: RendererId, t: ManifestEntry, json: Record<string, any>, base: Result, infos: Record<string, string>
+): Promise<{ result: Result; png?: Uint8Array; strip?: Uint8Array }> {
+  if (!t.times?.length) {
+    const r = await renderOne(page, rid, t, json, base, infos);
+    return { result: r.result, png: r.png };
+  }
+  const shots: Shot[] = [];
+  for (const time of t.times) {
+    const r = await renderOne(page, rid, t, json, { ...base }, infos, time);
+    if (r.result.status === "error" || r.result.status === "skipped") return { result: { ...r.result, note: `t=${time}: ${r.result.note ?? ""}` } };
+    shots.push(r);
+  }
+  const strip = shots.every((s) => s.rgba) && !base.mutant ? stripOf(shots.map((s) => ({ rgba: s.rgba!, size: s.size! }))) : undefined;
+  const at = (i: number) => `t=${t.times![i]}`;
+  if (base.mutant) {
+    const caught = shots.map((s, i) => ({ s, i })).filter(({ s }) => s.result.status === "caught");
+    const pick = caught.sort((a, b) => (b.s.result.strength === "strong" ? 1 : 0) - (a.s.result.strength === "strong" ? 1 : 0))[0];
+    if (pick) return { result: { ...pick.s.result, note: `caught at ${caught.map(({ i }) => at(i)).join(", ")}` }, png: pick.s.png };
+    return { result: { ...shots[0].result, status: shots.some((s) => s.result.status === "missed") ? "missed" : "info", markers: shots[0].result.markers }, png: shots[0].png };
+  }
+  const bad = shots.map((s, i) => ({ s, i })).filter(({ s }) => s.result.status === "fail");
+  if (bad.length) return { result: { ...bad[0].s.result, note: `fails at ${bad.map(({ i }) => at(i)).join(", ")}` }, png: bad[0].s.png, strip };
+  return { result: { ...shots[0].result, status: shots.every((s) => s.result.status === "pass") ? "pass" : shots[0].result.status, note: shots.find((s) => s.result.note)?.result.note }, png: shots[0].png, strip };
 }
 
 if (import.meta.url === new URL(`file://${process.argv[1]}`).href) {

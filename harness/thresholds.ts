@@ -21,6 +21,12 @@ export const THRESHOLDS = {
   pointsGreenMin: 0.8,
   /** Sample-point markers: a mutant is also caught when at least this fraction of the points is red (real assets: none; one of five points = 0.2). */
   pointsRedMin: 0.1,
+  /**
+   * Animated (timed) markers have rim sample points hugging the check plate's edge: ANY failing point is a failure, so
+   * the bar is "all but rounding": pass at least this fraction green and at most `timedRedMax` red; caught otherwise.
+   */
+  timedGreenMin: 0.97,
+  timedRedMax: 0.02,
   /** comparePair: max per-channel difference (0..255) of the two swatches' mean colours still counted as equal. */
   pairTolerance: 24,
   /** Sample-point markers: patch radius in pixels is marker size / this, clamped to [1, 3]. */

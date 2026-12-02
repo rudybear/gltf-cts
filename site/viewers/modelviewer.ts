@@ -9,7 +9,7 @@
  *    design. tone-mapping="none", exposure 1, shadow-intensity 0, no skybox (the stage's CSS #808080 shows through), no interaction prompt, no auto-rotate.
  *  - The framing margin is matched from getDimensions(), so it is approximate (perspective, not orthographic).
  */
-import type { Viewer, ViewerId } from "./types";
+import type { Viewer, ViewerAnimation, ViewerId } from "./types";
 import { BACKGROUND, blobUrl, MARGIN, stageSize } from "./staging";
 
 interface MV extends HTMLElement {
@@ -18,6 +18,10 @@ interface MV extends HTMLElement {
   getDimensions(): { x: number; y: number; z: number };
   getBoundingBoxCenter(): { x: number; y: number; z: number };
   jumpCameraToGoal(): void;
+  availableAnimations?: string[];
+  currentTime: number;
+  duration: number;
+  pause(): void;
 }
 
 const FOV_DEG = 8;
@@ -87,6 +91,13 @@ export class ModelViewerViewer implements Viewer {
     await el.updateComplete;
     el.jumpCameraToGoal();
     for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+  }
+
+  /** model-viewer plays ONE animation (the first by default): the lockstep oracle is designed for exactly that. */
+  animation(): ViewerAnimation | undefined {
+    const el = this.el;
+    if (!el?.availableAnimations?.length) return undefined;
+    return { duration: el.duration, setTime: (t) => { el.pause(); el.currentTime = t; } };
   }
 
   clear(): void {

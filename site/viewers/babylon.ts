@@ -13,7 +13,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
-import type { Viewer, ViewerId } from "./types";
+import type { Viewer, ViewerAnimation, ViewerId } from "./types";
 import { orthoHalfExtents, stageSize } from "./staging";
 import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "./babylonStage";
 
@@ -48,7 +48,18 @@ export class BabylonViewer implements Viewer {
     Object.assign(this.camera, { orthoLeft: -hw, orthoRight: hw, orthoTop: hh, orthoBottom: -hh, minZ: 0.01, maxZ: 100 });
     this.camera.position.set(c.x, c.y, max.z + 10);
     this.camera.setTarget(new Vector3(c.x, c.y, c.z));
+    // every animation group stays paused at its first frame; `animation().setTime` scrubs them (the glTF loader maps seconds to frames at 60 fps)
+    for (const g of this.current.animationGroups) { g.start(false, 1, g.from, g.to); g.pause(); g.goToFrame(g.from); }
     this.draw();
+  }
+
+  animation(): ViewerAnimation | undefined {
+    const groups = this.current?.animationGroups ?? [];
+    if (!groups.length) return undefined;
+    return {
+      duration: Math.max(...groups.map((g) => g.to)) / 60,
+      setTime: (t) => { for (const g of groups) g.goToFrame(t * 60); this.scene.render(); }
+    };
   }
 
   /** Render through the selected glTF camera (the loader's camera for `cameras[index]`; Babylon takes the aspect from the canvas), else the free front camera. */

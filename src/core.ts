@@ -132,6 +132,7 @@ function renderAsset(
     files,
     entry: {
       name, group: f.group, featureId: f.id, layout, params, oracle: f.oracle, bounds: asset.bounds, markers: asset.markers,
+      ...(layout === "cell" && f.times ? { times: f.times(params) } : {}),
       mutants: layout === "cell" ? mutantsFor(f, params) : [], files: entryFiles, metadata: metaRel, ...extra
     }
   };

@@ -43,5 +43,27 @@
       "mutant": "aspect-inverted",
       "reason": "Same: Babylon.js ignores camera.aspectRatio (adoc 3053 allows it when the ratio differs from the viewport)."
     }
+  ],
+  "Babylon.js 9.38.1 glTF loader": [
+    {
+      "featureId": "animation.sampler",
+      "where": "case=offset;interpolation=CUBICSPLINE",
+      "expect": "red",
+      "reason": "The glTF loader pads an animation channel whose first key is after t = 0 with an extra key at frame 0 that copies the first key INCLUDING its out-tangent (probe: keys [0, 60, ...] for input times [1, 2, 4]). Between the padding key and the real first key the Hermite spline then follows the copied tangent instead of holding the first value, so before the first keyframe the property moves (spec: hold the first keyframe's value for all earlier times). STEP and LINEAR channels with the same offset hold correctly. The Sample Renderer and three.js hold."
+    },
+    {
+      "featureId": "animation.sampler",
+      "where": "case=tail;interpolation=CUBICSPLINE",
+      "expect": "red",
+      "reason": "After the last CUBICSPLINE keyframe the node drifts slightly from the last key's value (red edge visible at t = 2.95 / 3.625 / 3.95 s) instead of holding it; same class as the offset case: the loader pads the channel to the animation group's range with a tangent-carrying key, so the Hermite segment extrapolates. three.js and the Sample Renderer hold the last value."
+    }
+  ],
+  "Khronos glTF Sample Renderer 1.2.0": [
+    {
+      "featureId": "animation.sampler",
+      "where": "case=tail;interpolation=STEP",
+      "expect": "red",
+      "reason": "After the last STEP keyframe (t > 2.5 s, keys at 0 / 1.5 / 2.5) the Sample Renderer shows the second-to-last key's value (0.18, 0.12) instead of holding the last one (0.02, -0.15); the spec clamps to the last keyframe. Same off-by-one STEP lookup as at exact key times (noticed in its source). three.js and Babylon.js hold the last value."
+    }
   ]
 }

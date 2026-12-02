@@ -5,7 +5,7 @@
  *  - NoToneMapping, outputColorSpace sRGB, clear colour #808080, no shadow maps.
  */
 import { createPreview, type Preview } from "../preview";
-import type { Viewer, ViewerId } from "./types";
+import type { Viewer, ViewerAnimation, ViewerId } from "./types";
 
 export class ThreeViewer implements Viewer {
   readonly id: ViewerId = "three";
@@ -25,6 +25,8 @@ export class ThreeViewer implements Viewer {
   load(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void> {
     return this.preview.loadBytes(bytes, kind);
   }
+
+  animation(): ViewerAnimation | undefined { return this.preview.animation(); }
 
   clear(): void { this.preview.clear(); }
 

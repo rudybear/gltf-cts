@@ -55,13 +55,12 @@ describe("coverage matrix", () => {
     expect(byId("sampler.wrapS=33648").status).toBe("covered");
     expect(byId("sampler.wrapS=33648").covers[0].tests.length).toBeGreaterThan(0);
   });
-  it("partial = some values missing; planned = animation; n/a = bookkeeping; not covered = gaps", () => {
-    expect(byId("accessor.componentType").status).toBe("partial"); // 5120 / 5122 not exercised
+  it("partial = some values missing; n/a = bookkeeping; not covered = gaps", () => {
+    expect(byId("accessor.componentType=5120").status).toBe("covered"); // snorm8 animation outputs
     expect(byId("mesh.primitive.targets").status).toBe("partial");
-    expect(byId("animation.sampler.interpolation=CUBICSPLINE").status).toBe("planned");
+    expect(byId("animation.sampler.interpolation=CUBICSPLINE").status).toBe("covered");
     expect(byId("camera.perspective.yfov").status).toBe("covered"); // camera tests: render through the asset's camera
     expect(byId("asset.generator").status).toBe("na");
-    expect(byId("accessor.componentType=5120").status).toBe("none");
     expect(byId("behaviour.default-material").status).toBe("none");
   });
   it("counts render-verifiable vs evaluator-only mutants", () => {
