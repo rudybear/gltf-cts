@@ -13,6 +13,12 @@ const abs = (rel: string) => new URL(rel, location.href).href;
 const link = (text: string, href: string) => el("a", { textContent: text, href });
 const dot = () => document.createTextNode(" · ");
 
+type Fmt = "glTF-Binary" | "glTF-Embedded" | "glTF";
+/** Path of a format if this test has it (e.g. Buffer_Layout cells with a data-URI second buffer have no GLB). */
+const fileOf = (t: ManifestEntry, f: Fmt): string | undefined => (t.files[f] ? assetPath(t.files[f]!) : undefined);
+/** Best single-file variant for previews and external viewers: GLB, else embedded .gltf. */
+const primaryFile = (t: ManifestEntry): string | undefined => fileOf(t, "glTF-Binary") ?? fileOf(t, "glTF-Embedded");
+
 let preview: Preview | undefined;
 async function openPreview(t: ManifestEntry): Promise<void> {
   const wrap = document.getElementById("preview-wrap")!;
@@ -22,7 +28,9 @@ async function openPreview(t: ManifestEntry): Promise<void> {
   const status = document.getElementById("preview-status")!;
   status.textContent = "loading...";
   try {
-    await preview.loadUrl(assetPath(t.files["glTF-Binary"]!));
+    const url = primaryFile(t);
+    if (!url) throw new Error("no single-file variant");
+    await preview.loadUrl(url);
     status.textContent = t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", ");
   } catch (e) {
     status.textContent = `failed: ${(e as Error).message}`;
@@ -30,16 +38,25 @@ async function openPreview(t: ManifestEntry): Promise<void> {
 }
 
 function row(t: ManifestEntry): HTMLTableRowElement {
-  const p = (f: "glTF-Binary" | "glTF-Embedded" | "glTF") => assetPath(t.files[f]!);
   const tr = document.createElement("tr");
   const params = t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", ");
   const btn = el("button", { textContent: "Preview", onclick: () => openPreview(t) });
   btn.dataset.test = t.name;
-  const dl = el("td", {}, link("GLB", p("glTF-Binary")), dot(), link("glTF (embedded)", p("glTF-Embedded")), dot(), link("glTF", p("glTF")), dot(), link("metadata", assetPath(t.metadata)));
-  const view = el("a", { textContent: "View in Khronos Sample Viewer", href: `${VIEWER}?model=${encodeURIComponent(abs(p("glTF-Binary")))}` });
-  view.target = "_blank";
-  view.rel = "noopener";
-  tr.append(el("td", {}, t.name), el("td", { className: "params" }, params), el("td", {}, btn), dl, el("td", {}, view));
+  const links: (Node | string)[] = [];
+  for (const [label, f] of [["GLB", "glTF-Binary"], ["glTF (embedded)", "glTF-Embedded"], ["glTF", "glTF"]] as const) {
+    const href = fileOf(t, f);
+    if (href) links.push(...(links.length ? [dot()] : []), link(label, href));
+  }
+  if (t.metadata) links.push(...(links.length ? [dot()] : []), link("metadata", assetPath(t.metadata)));
+  const primary = primaryFile(t);
+  const viewCell = el("td", {});
+  if (primary) {
+    const view = el("a", { textContent: "View in Khronos Sample Viewer", href: `${VIEWER}?model=${encodeURIComponent(abs(primary))}` });
+    view.target = "_blank";
+    view.rel = "noopener";
+    viewCell.append(view);
+  } else btn.disabled = true;
+  tr.append(el("td", {}, t.name), el("td", { className: "params" }, params), el("td", {}, btn), el("td", {}, ...links), viewCell);
   return tr;
 }
 
@@ -51,6 +68,10 @@ async function main(): Promise<void> {
   ]);
   root.replaceChildren();
   const groups = [...new Set(manifest.tests.map((t) => t.group))];
+  // Jump list, and an initial preview so the page shows a model right away: the first group's sheet.
+  root.append(el("p", { className: "toc" }, ...groups.flatMap((g, i) => [...(i ? [dot()] : []), link(g, `#${g}`)])));
+  const first = manifest.tests.find((t) => t.layout === "sheet") ?? manifest.tests[0];
+  if (first) void openPreview(first);
   for (const g of groups) {
     const f = feats.features.find((x) => x.group === g);
     const tests = manifest.tests.filter((t) => t.group === g);

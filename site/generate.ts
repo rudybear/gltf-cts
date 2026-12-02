@@ -54,12 +54,20 @@ async function run(): Promise<void> {
   urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
   const params = Object.fromEntries(feature.axes.map((a, i) => [a.name, axisSelects[i].value]));
   try {
-    const glb = generateOne(feature.id, params, "glTF-Binary");
+    // Embedded always exists; GLB is skipped for permutations whose layout a GLB cannot express
+    // (e.g. Buffer_Layout with a data-URI second buffer), so fall back to the embedded .gltf.
     const embedded = generateOne(feature.id, params, "glTF-Embedded");
+    let glb: ReturnType<typeof generateOne> | undefined;
+    try { glb = generateOne(feature.id, params, "glTF-Binary"); } catch (e) { if (!(e instanceof QueryError)) throw e; }
     errorBox.hidden = true;
-    result.replaceChildren(`${glb.name} (${glb.bytes.length} bytes GLB) — download: `, download("GLB", `${glb.name}.glb`, glb.bytes, "model/gltf-binary"), " · ", download("glTF (embedded)", `${glb.name}.gltf`, embedded.bytes, "model/gltf+json"));
-    result.dataset.name = glb.name;
-    await preview.loadBytes(glb.bytes, "glb");
+    const parts: (Node | string)[] = [`${embedded.name} — download: `];
+    if (glb) parts.push(download("GLB", `${glb.name}.glb`, glb.bytes, "model/gltf-binary"), " · ");
+    parts.push(download("glTF (embedded)", `${embedded.name}.gltf`, embedded.bytes, "model/gltf+json"));
+    if (!glb) parts.push(" (no GLB variant for this combination)");
+    result.replaceChildren(...parts);
+    result.dataset.name = embedded.name;
+    if (glb) await preview.loadBytes(glb.bytes, "glb");
+    else await preview.loadBytes(embedded.bytes, "gltf");
   } catch (e) {
     result.replaceChildren();
     delete result.dataset.name;
