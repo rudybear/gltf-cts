@@ -178,3 +178,26 @@ baseline encoder (`src/raster/jpeg.ts`). Known weak oracles: omitting baseColorF
 emissive term leaves a non-green "other" colour (teal / yellow / white), not red, because a product of terms can only
 remove light; PBR pairs are compared by effective parameters on the CPU and by eye / golden in a real viewer; a missing
 back-face normal flip, ignoring occlusion entirely, and non-mipmapped / unset sampler filters are golden-only.
+
+## Render harness
+
+`pnpm render [--renderer three|sample|all] [--feature id] [--out DIR] [--goldens DIR]` (Node only, `harness/`) renders every
+manifest test, and every mutant that has a JSON `rewrite`, in headless Playwright Chromium (SwiftShader WebGL) with a fixed
+orthographic front camera fitted to the asset bounds. Renderers: three.js 0.180.0 (ambient PI, no tone mapping, sRGB) and the
+Khronos glTF Sample Renderer 1.2.0 (white uniform HDR environment, no tone mapping, orthographic camera node injected into the
+asset). Marker AABBs are projected to pixel rectangles and classified with `classifyColour`:
+
+| Check | Rule (`harness/thresholds.ts`) |
+| --- | --- |
+| area marker, real asset | rectangle shrunk 15% per side: at least 50% green and at most 2% red |
+| sample-point marker, real | patches around the marker's sample points: at least 80% green, at most 2% red |
+| mutant caught | some marker at least 25% red (10% for sample points), or less green than the real bar (weak); comparePair: swatch means differ by more than 24/255 |
+| comparePair, real | the two swatches' mean colours within 24/255 (max channel) |
+| goldenOnly | screenshot only, reported as `info` |
+
+Output: `reports/render/{report.json,report.md,index.html,images/}`; exit code 1 on any unexpected failure. Known gaps live in
+`expected-failures.json` (matched per renderer, feature, `where`, test glob and optional `mutant`); they report as `xfail`.
+Mutants without a `rewrite` (evaluator-only) and mutated assets a renderer cannot load are reported as `skipped`, never as passes.
+With `--goldens DIR` (an output tree's `Positive/` or the site's `assets/`) the three.js renders are written to
+`<Group>/<Name>/screenshot/screenshot.png` and `fail-<mutant>.png`, and group READMEs gain thumbnail and failure-mode columns
+(`generate`/`check` pick up screenshots already in `--out`; without them output is unchanged). Screenshots are never committed.

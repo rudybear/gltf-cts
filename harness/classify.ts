@@ -127,7 +127,7 @@ export function markerPasses(s: MarkerStats, t: Thresholds = THRESHOLDS): boolea
 export function markerCatches(s: MarkerStats, t: Thresholds = THRESHOLDS): boolean {
   if (s.n === 0) return false;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff > t.pairTolerance;
-  return s.fRed >= t.mutantRedMin || s.fGreen < (s.mode === "points" ? t.pointsGreenMin : t.mutantGreenMax);
+  return s.fRed >= (s.mode === "points" ? t.pointsRedMin : t.mutantRedMin) || s.fGreen < (s.mode === "points" ? t.pointsGreenMin : t.mutantGreenMax);
 }
 
 export type Verdict = "pass" | "fail" | "info";

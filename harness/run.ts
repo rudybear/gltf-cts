@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { generateSuite, queryFromParams } from "../src/core";
+import { generateSuite, manifestFor, queryFromParams } from "../src/core";
 import { groupReadme, type ManifestEntry } from "../src/emit";
 import { getFeature } from "../src/features/registry";
 import { assetStats, judgeMutant, judgeReal, markerCatches, isAsserted, type Pixels } from "./classify";
@@ -113,7 +113,8 @@ export async function main(argv: string[]): Promise<number> {
   fs.writeFileSync(path.join(outDir, "report.json"), reportJson(results, summaries));
   fs.writeFileSync(path.join(outDir, "report.md"), reportMd(results, summaries));
   fs.writeFileSync(path.join(outDir, "index.html"), reportHtml(results, summaries));
-  if (goldens) writeGoldens(goldens, goldenFiles, suite.tests);
+  // README rows carry every format's links, so use the unrestricted manifest (the render suite only built Embedded).
+  if (goldens) writeGoldens(goldens, goldenFiles, manifestFor({ features: features ? features.split(",") : undefined }));
 
   for (const [r, s] of Object.entries(summaries)) console.log(`${r} (${s.info}): real ${JSON.stringify(s.real)}; mutants ${JSON.stringify(s.mutants)}; weak ${s.weak}`);
   const bad = results.filter((r) => isFailure(r.status));
@@ -140,7 +141,7 @@ async function renderOne(
     const log = page.drainLog();
     if (base.mutant) {
       const v = judgeMutant(stats);
-      const strong = stats.some((s) => isAsserted(s) && markerCatches(s) && (s.oracle === "comparePair" || s.fRed >= THRESHOLDS.mutantRedMin));
+      const strong = stats.some((s) => isAsserted(s) && markerCatches(s) && (s.oracle === "comparePair" || s.fRed >= (s.mode === "points" ? THRESHOLDS.pointsRedMin : THRESHOLDS.mutantRedMin)));
       const status: Status = v === "caught" ? "caught" : v === "missed" ? "missed" : "info";
       const keep = stats.filter((s) => isAsserted(s)).sort((a, b) => b.fRed - a.fRed);
       return { png: out.png, result: { ...base, status, strength: v === "caught" ? (strong ? "strong" : "weak") : undefined, markers: (strong ? keep.slice(0, 1) : keep).map(slim) } };

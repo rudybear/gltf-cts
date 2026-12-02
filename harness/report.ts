@@ -57,7 +57,7 @@ const cnt = (o: Record<string, number>, k: string) => o[k] ?? 0;
 
 export function reportMd(results: Result[], summaries: Record<string, RendererSummary>): string {
   const L: string[] = ["# Render report", ""];
-  L.push("Real asset: every marker majority green and at most " + THRESHOLDS.realRedMax * 100 + "% red. Mutant: some marker at least " + THRESHOLDS.mutantRedMin * 100 + "% red (strong), or less than " + THRESHOLDS.mutantGreenMax * 100 + "% green (weak; " + THRESHOLDS.pointsGreenMin * 100 + "% for sample-point markers). comparePair: mean colours within " + THRESHOLDS.pairTolerance + "/255. goldenOnly: screenshot only (info).", "");
+  L.push("Real asset: every marker majority green and at most " + THRESHOLDS.realRedMax * 100 + "% red. Mutant: some marker at least " + THRESHOLDS.mutantRedMin * 100 + "% red (strong), or less than " + THRESHOLDS.mutantGreenMax * 100 + "% green (weak). Sample-point markers: pass at least " + THRESHOLDS.pointsGreenMin * 100 + "% green, caught at " + THRESHOLDS.pointsRedMin * 100 + "% red or below that green. comparePair: mean colours within " + THRESHOLDS.pairTolerance + "/255. goldenOnly: screenshot only (info).", "");
   L.push("| Renderer | Real pass | fail | xfail | error | info | Mutants caught | (weak) | missed | xfail | skipped | info |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   for (const [name, s] of Object.entries(summaries))
     L.push(`| ${name}: ${s.info} | ${cnt(s.real, "pass")} | ${cnt(s.real, "fail")} | ${cnt(s.real, "xfail")} | ${cnt(s.real, "error")} | ${cnt(s.real, "info")} | ${cnt(s.mutants, "caught")} | ${s.weak} | ${cnt(s.mutants, "missed")} | ${cnt(s.mutants, "xfail")} | ${cnt(s.mutants, "skipped")} | ${cnt(s.mutants, "info")} |`);
