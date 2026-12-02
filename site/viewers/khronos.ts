@@ -10,7 +10,7 @@
  *  - The renderer's wasm/worker files are served from ./viewers/khronos/libs/ (copied by the site build).
  */
 import { GltfState, GltfView } from "@khronosgroup/gltf-viewer";
-import type { Viewer, ViewerId } from "./types";
+import type { Viewer, ViewerAnimation, ViewerId } from "./types";
 import { BACKGROUND_RGB, blobUrl, flatPngUrl, neutralHdr, orthoHalfExtents, stageSize } from "./staging";
 
 /* The package ships no type declarations. */
@@ -89,8 +89,9 @@ export class KhronosViewer implements Viewer {
       this.state.gltf = gltf;
       this.state.sceneIndex = gltf.scene ?? 0;
       if (this.state.sceneIndex >= gltf.scenes.length) this.state.sceneIndex = 0;
-      this.state.animationIndices = [];
-      this.state.animationTimer.pause();
+      // every animation enabled, the clock pinned to t = 0 (the panel scrubs it through animation().setTime)
+      this.state.animationIndices = (gltf.animations ?? []).map((_: unknown, i: number) => i);
+      this.state.animationTimer.setTimeOverride(0);
       const size = stageSize(this.stage);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       this.canvas.width = Math.round(size.w * dpr);
@@ -112,6 +113,19 @@ export class KhronosViewer implements Viewer {
     } finally {
       URL.revokeObjectURL(url);
     }
+  }
+
+  animation(): ViewerAnimation | undefined {
+    const anims: Any[] = this.state.gltf?.animations ?? [];
+    if (!anims.length) return undefined;
+    const duration = Math.max(0, ...anims.flatMap((a) => (a.channels ?? []).map((c: Any) => this.state.gltf.accessors[a.samplers[c.sampler].input].max?.[0] ?? 0)));
+    return {
+      duration,
+      setTime: (t) => {
+        this.state.animationTimer.setTimeOverride(t);
+        this.view.renderFrame(this.state, this.canvas.width, this.canvas.height);
+      }
+    };
   }
 
   /** The Sample Renderer renders through a camera NODE: the node that instantiates cameras[selected]; undefined = its free user camera. */

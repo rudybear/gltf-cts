@@ -33,6 +33,24 @@ describe.skipIf(!haveChromium)("render harness smoke", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }, 180_000);
 
+  // Animated asset: rendered at every sample time; the real asset passes at all of them, every mutant is caught at some time.
+  it.each(["three", "babylon"])("renders an animated lockstep test with %s at every sample time", async (renderer) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gltf-cts-render-anim-"));
+    const goldens = path.join(dir, "goldens");
+    const code = await main(["--renderer", renderer, "--feature", "animation.sampler", "--where", "case=single;interpolation=LINEAR", "--out", path.join(dir, "out"), "--goldens", goldens]);
+    const report = JSON.parse(fs.readFileSync(path.join(dir, "out/report.json"), "utf8"));
+    expect(code, JSON.stringify(report.results.filter((r: any) => r.status === "fail" || r.status === "missed" || r.status === "error"))).toBe(0);
+    const real = report.results.filter((r: any) => !r.mutant);
+    expect(real).toHaveLength(1);
+    expect(real[0].status).toBe("pass");
+    const mutants = report.results.filter((r: any) => r.mutant);
+    expect(mutants.length).toBeGreaterThanOrEqual(3);
+    expect(mutants.every((r: any) => r.status === "caught")).toBe(true);
+    expect(fs.existsSync(path.join(dir, `out/images/${renderer}/Animation_Sampler_${String(real[0].test).slice(-2)}.strip.png`))).toBe(true);
+    if (renderer === "three") expect(fs.existsSync(path.join(goldens, `Animation_Sampler/${real[0].test}/screenshot/strip.png`))).toBe(true);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }, 180_000);
+
   it("rejects an unknown --renderer", async () => {
     expect(await main(["--renderer", "bogus"])).toBe(2);
   });

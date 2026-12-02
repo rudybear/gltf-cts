@@ -2,6 +2,14 @@
  * Viewer abstraction: every engine shows the same glTF with the same staging, so differences between the
  * panels come from the engine's glTF implementation, not from how we set the scene up.
  */
+/** Animations of the loaded model, all of them playing on one shared clock: the panel calls `setTime` and the viewer redraws. */
+export interface ViewerAnimation {
+  /** Longest animation, seconds. */
+  duration: number;
+  /** Jump to an absolute time (held at each channel's first / last key outside its range) and draw. */
+  setTime(t: number): void | Promise<void>;
+}
+
 export interface Viewer {
   readonly id: ViewerId;
   /** Human-readable engine name, e.g. "three.js". */
@@ -14,6 +22,8 @@ export interface Viewer {
   mount(container: HTMLElement): Promise<void>;
   /** Load a GLB or a self-contained .gltf (embedded buffers/images) and render one frame. Rejects if the engine cannot load it. */
   load(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void>;
+  /** The loaded model's animations (undefined when it has none or the engine cannot scrub them). */
+  animation?(): ViewerAnimation | undefined;
   /** Remove the current model and show only the background. */
   clear(): void;
   /**

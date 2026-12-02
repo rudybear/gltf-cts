@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildCellAsset, getFeature, planTests, validPermutations, type FeatureModule, type MarkerMeta, type Params } from "../src";
+import { markerPasses, markerCatches } from "../harness/classify";
+import { markerAt } from "../src/oracle/types";
+import { buildCellAsset, getFeature, manifestFor, planTests, validPermutations, type FeatureModule, type MarkerMeta, type Params } from "../src";
 import { animationDuration, sampleChannel, slerp, type AnimOptions } from "../src/oracle/animation";
 import { colourAt, evaluate, loadBuffers, meshKind, readAccessor, visibleAt, type EvalOptions, type Tri } from "../src/oracle/sceneEval";
 import { geomImage } from "../src/features/geom/common";
@@ -201,3 +203,32 @@ for (const id of ANIM_IDS) {
 }
 void PLATE_C; void PLATE_X;
 export type { AnimOptions, Tri };
+
+describe("timed markers and the render check", () => {
+  const stats = (over: object) => ({ id: "check", oracle: "occlude" as const, mode: "points" as const, n: 250, green: 0, red: 0, other: 0, mean: [0, 0, 0] as [number, number, number], fGreen: 1, fRed: 0, ...over });
+  it("an animated marker fails on a single failing rim point; a static sample-point marker tolerates it", () => {
+    const one = { fGreen: 0.96, fRed: 0 };
+    expect(markerPasses(stats({ timed: true, ...one }))).toBe(false);
+    expect(markerCatches(stats({ timed: true, ...one }))).toBe(true);
+    expect(markerPasses(stats(one))).toBe(true);
+    expect(markerPasses(stats({ timed: true, fGreen: 1, fRed: 0 }))).toBe(true);
+    expect(markerCatches(stats({ timed: true, fGreen: 1, fRed: 0 }))).toBe(false);
+  });
+  it("markerAt picks the frame of a sample time and falls back to the static marker", () => {
+    const m = { id: "c", oracle: "occlude" as const, expected: "green" as const, box: { min: [0, 0, 0], max: [1, 1, 0] } as any, samplePoints: [{ s: 0, t: 0 }], timed: [{ time: 1, box: { min: [2, 2, 0], max: [3, 3, 0] } as any, samplePoints: [{ s: 1, t: 1 }] }] };
+    expect(markerAt(m, 1).box.min[0]).toBe(2);
+    expect(markerAt(m, 1).samplePoints![0].s).toBe(1);
+    expect(markerAt(m, 2).box.min[0]).toBe(0);
+  });
+  it("every animated test ships sample times and a manifest `times` entry equal to its marker frames", () => {
+    for (const id of ANIM_IDS) {
+      const f = getFeature(id)!;
+      const e = manifestFor({ features: [id], layouts: ["cells"] });
+      expect(e.length).toBeGreaterThan(0);
+      for (const t of e) {
+        expect(t.times, t.name).toEqual(f.times!(t.params));
+        expect(t.markers[0].timed!.map((x) => x.time), t.name).toEqual(t.times);
+      }
+    }
+  });
+});

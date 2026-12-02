@@ -1,5 +1,5 @@
 /**
- * `pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--feature id[,id]] [--out DIR] [--goldens DIR]`
+ * `pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--feature id[,id]] [--where axis=v1,v2;axis2=v] [--out DIR] [--goldens DIR]`
  * Renders every manifest test (and every renderable mutant) in headless Chromium, checks the markers, writes
  * report.json / report.md (+ every render as a PNG) to --out (default reports/render), and optionally goldens.
  */
@@ -60,7 +60,8 @@ export async function main(argv: string[]): Promise<number> {
   const outDir = path.resolve(flags.get("out") ?? "reports/render");
   const goldens = flags.get("goldens") ? path.resolve(flags.get("goldens")!) : undefined;
   const features = flags.get("feature");
-  const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded"] : []));
+  const where = flags.get("where");
+  const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded"] : k === "where" && where ? [where] : []));
   const suite = generateSuite(q);
   const shard = parseShard(flags.get("shard"));
   if (shard === null) {

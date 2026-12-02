@@ -50,6 +50,6 @@ export const BEHAVIOURS: SpecItem[] = [
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
-/** Areas whose items are in the plan's follow-ups (time-based oracles), not done yet. Cameras left this list with the camera ("peephole") modules. */
-export const PLANNED_AREAS: SpecItem["area"][] = ["Animations"];
-export const PLANNED_NOTE = "planned: needs a time-based oracle (animation), see the plan's follow-ups";
+/** Areas whose items are in the plan's follow-ups, not done yet. Cameras and Animations have left this list. */
+export const PLANNED_AREAS: SpecItem["area"][] = [];
+export const PLANNED_NOTE = "planned: see the plan's follow-ups";
