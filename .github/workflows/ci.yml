@@ -29,8 +29,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        renderer: [three, sample, babylon]
-        shard: [1, 2, 3]
+        # The Khronos Sample Renderer is ~85% of render time (about 75 min of runner time), so it gets more shards.
+        include:
+          - { renderer: three, shard: 1, of: 2 }
+          - { renderer: three, shard: 2, of: 2 }
+          - { renderer: babylon, shard: 1, of: 2 }
+          - { renderer: babylon, shard: 2, of: 2 }
+          - { renderer: sample, shard: 1, of: 10 }
+          - { renderer: sample, shard: 2, of: 10 }
+          - { renderer: sample, shard: 3, of: 10 }
+          - { renderer: sample, shard: 4, of: 10 }
+          - { renderer: sample, shard: 5, of: 10 }
+          - { renderer: sample, shard: 6, of: 10 }
+          - { renderer: sample, shard: 7, of: 10 }
+          - { renderer: sample, shard: 8, of: 10 }
+          - { renderer: sample, shard: 9, of: 10 }
+          - { renderer: sample, shard: 10, of: 10 }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -41,7 +55,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       # Exit code 1 (unexpected failures) is decided by the merge job, which sees every shard.
-      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/3 --out reports/render || [ $? -eq 1 ]
+      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/${{ matrix.of }} --out reports/render || [ $? -eq 1 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with:

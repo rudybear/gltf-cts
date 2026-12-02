@@ -21,8 +21,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        renderer: [three, sample, babylon]
-        shard: [1, 2, 3]
+        # The Khronos Sample Renderer is ~85% of render time (about 75 min of runner time), so it gets more shards.
+        include:
+          - { renderer: three, shard: 1, of: 2 }
+          - { renderer: three, shard: 2, of: 2 }
+          - { renderer: babylon, shard: 1, of: 2 }
+          - { renderer: babylon, shard: 2, of: 2 }
+          - { renderer: sample, shard: 1, of: 10 }
+          - { renderer: sample, shard: 2, of: 10 }
+          - { renderer: sample, shard: 3, of: 10 }
+          - { renderer: sample, shard: 4, of: 10 }
+          - { renderer: sample, shard: 5, of: 10 }
+          - { renderer: sample, shard: 6, of: 10 }
+          - { renderer: sample, shard: 7, of: 10 }
+          - { renderer: sample, shard: 8, of: 10 }
+          - { renderer: sample, shard: 9, of: 10 }
+          - { renderer: sample, shard: 10, of: 10 }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -34,7 +48,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       # A renderer gap must not block publishing the gallery (the ci.yml render jobs are the gate), hence `|| true`.
       # Goldens are written inside the partial report so one artifact carries both; the deploy job merges them.
-      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/3 --goldens reports/render/goldens --out reports/render || true
+      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/${{ matrix.of }} --goldens reports/render/goldens --out reports/render || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
