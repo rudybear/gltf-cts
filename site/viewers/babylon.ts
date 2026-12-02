@@ -51,7 +51,9 @@ export class BabylonViewer implements Viewer {
 
   async load(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void> {
     this.unload();
-    const container = await LoadAssetContainerAsync(bytes, this.scene, {
+    // The text-based .gltf path needs a File (an ArrayBufferView is only accepted for binary containers).
+    const source = kind === "glb" ? bytes : new File([bytes.slice().buffer], "model.gltf", { type: "model/gltf+json" });
+    const container = await LoadAssetContainerAsync(source, this.scene, {
       pluginExtension: kind === "glb" ? ".glb" : ".gltf",
       pluginOptions: { gltf: { animationStartMode: 0 } }
     });

@@ -179,6 +179,25 @@ emissive term leaves a non-green "other" colour (teal / yellow / white), not red
 remove light; PBR pairs are compared by effective parameters on the CPU and by eye / golden in a real viewer; a missing
 back-face normal flip, ignoring occlusion entirely, and non-mipmapped / unset sampler filters are golden-only.
 
+## Site viewers (comparing engines)
+
+The site renders every asset in several viewers side by side (`site/viewers/`): the point of the suite is that one viewer
+can show a green check where another shows a red X. Every viewer implements `Viewer` (`mount / load / clear / dispose`),
+is lazy-loaded (dynamic import, so only selected engines are downloaded) and uses the same presentation: orthographic
+front camera looking down -Z fitted to the scene bounds (margin 1.05), flat `#808080` background, no tone mapping,
+sRGB output, uniform ambient light, no shadows, no interaction. What each needed:
+
+| Viewer | Version | Configuration |
+|---|---|---|
+| three.js | 0.180.0 | `site/preview.ts`: OrthographicCamera, AmbientLight at PI (albedo-exact matte), NoToneMapping |
+| Babylon.js | 9.38.1 | left-handed + the loader's `__root__` handedness node (glTF X is negated in world space), so the orthographic camera sits at +Z; HemisphericLight with equal sky/ground colour, no environment, no tone mapping, animations not started |
+| Khronos Sample Renderer | 1.2.0 | `userCamera` switched to orthographic and placed by hand (tight bounds: its own scene extents are inflated); IBL fed by a flat white `.hdr` + `useUniformEnvironment`; tone map NONE; wasm files copied to `viewers/khronos/libs/` by the site build (same setup as `harness/page/sample.ts`) |
+| model-viewer | 4.4.0 | three.js inside; no orthographic camera, so an 8 degree field of view with the camera pulled back; orbit `0deg 90deg`; its built-in neutral environment (a flat custom environment never applied in headless Chromium); tone-mapping none, no shadows, no prompt |
+
+Known staging differences: engines with an environment (Khronos, model-viewer) add dielectric specular and metal reflections,
+so greens are a little lighter and metallic cells (Material_PBR) are brighter than in three.js / Babylon.js, which have no
+environment. Selection is remembered in `localStorage` and in the URL: `generate.html?feature=...&<axis>=<value>&viewers=three,babylon`.
+
 ## Render harness
 
 `pnpm render [--renderer three|sample|all] [--feature id] [--out DIR] [--goldens DIR]` (Node only, `harness/`) renders every

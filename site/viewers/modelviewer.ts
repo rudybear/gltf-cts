@@ -3,8 +3,10 @@
  * product wrapper, not an independent glTF implementation). Configuration needed to match the shared staging:
  *  - Orthographic is not available: a narrow field of view (8 deg) with the camera pulled back to frame the
  *    scene bounds approximates it. Orbit fixed at 0deg 90deg (front-on), camera-controls off.
- *  - environment-image = a flat white .hdr (emitted by the site build) (furnace lighting), tone-mapping="none", exposure 1,
- *    shadow-intensity 0, no skybox (the stage's CSS #808080 shows through), no interaction prompt, no auto-rotate.
+ *  - Lighting is model-viewer's built-in "neutral" environment (a studio-like room, brighter and less uniform than the
+ *    flat ambient the other viewers use). A custom flat-white environment image was tried, but model-viewer never
+ *    applied it in headless Chromium (models stayed black), so colours here differ from the other engines by
+ *    design. tone-mapping="none", exposure 1, shadow-intensity 0, no skybox (the stage's CSS #808080 shows through), no interaction prompt, no auto-rotate.
  *  - The framing margin is matched from getDimensions(), so it is approximate (perspective, not orthographic).
  */
 import type { Viewer, ViewerId } from "./types";
@@ -33,15 +35,13 @@ export class ModelViewerViewer implements Viewer {
     this.stage = container;
     await import("@google/model-viewer");
     container.style.background = BACKGROUND;
-    // model-viewer picks its HDR loader by file extension, which a blob: URL lacks: a real file is emitted by the site build.
-    this.urls.push(new URL("viewers/neutral.hdr", location.href).href);
   }
 
   private create(): MV {
     const el = document.createElement("model-viewer") as MV;
     el.className = "vcanvas";
     const a: Record<string, string> = {
-      "environment-image": this.urls[0], "tone-mapping": "none", exposure: "1", "shadow-intensity": "0",
+      "tone-mapping": "none", exposure: "1", "shadow-intensity": "0",
       "interaction-prompt": "none", "camera-orbit": "0deg 90deg 5m", "field-of-view": `${FOV_DEG}deg`,
       "min-field-of-view": `${FOV_DEG}deg`, "max-field-of-view": `${FOV_DEG}deg`, "disable-zoom": "", "disable-pan": "", "disable-tap": "",
       "interpolation-decay": "0", "reveal": "auto", "loading": "eager"
@@ -66,7 +66,7 @@ export class ModelViewerViewer implements Viewer {
     });
     const envReady = new Promise<void>((ok) => {
       el.addEventListener("environment-change", () => ok(), { once: true });
-      setTimeout(ok, 8000); // never block on the environment: report whatever is rendered
+      setTimeout(ok, 3000); // never block on the environment: report whatever is rendered
     });
     // src and environment-image must both be present when the element first updates, else the environment never loads.
     el.src = url;
@@ -92,7 +92,7 @@ export class ModelViewerViewer implements Viewer {
   clear(): void {
     this.el?.remove();
     this.el = undefined;
-    this.urls.splice(1).forEach((u) => URL.revokeObjectURL(u)); // keep [0], the environment URL
+    this.urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
   }
 
   dispose(): void {

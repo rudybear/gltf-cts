@@ -123,7 +123,11 @@ export class KhronosViewer implements Viewer {
 
   clear(): void {
     this.state.gltf = undefined;
-    this.view.renderFrame(this.state, this.canvas.width, this.canvas.height);
+    // Rendering without a glTF would give a black frame: paint the shared background instead.
+    const gl = this.canvas.getContext("webgl2")!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.clearColor(...BACKGROUND_RGB, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
   dispose(): void {
