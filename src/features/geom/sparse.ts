@@ -11,8 +11,8 @@
  * indexType         the sparse index componentType (ubyte/ushort/uint).
  * offsets           sparse.indices.byteOffset and / or sparse.values.byteOffset (Specification.adoc l.1464, 1495): none | indices | values |
  *                   both. With an offset the bufferView starts with decoy bytes: 4 decoy bytes [1,0,1,0] before the indices (a viewer that
- *                   ignores the offset reads indices 1, 1 or 1, 0, ... and substitutes at the wrong vertices, collapsing the plate) and 16 bytes of 9.0f before the
- *                   values (it reads 9.0 positions / UVs, far from the plate). The offsets are multiples of the index size / of 4.
+ *                   ignores the offset reads indices 1, 1 or 1, 0, ... and substitutes at the wrong vertices, collapsing the plate) and 16 zero bytes before the
+ *                   values (it reads zero positions / UVs: a collapsed plate, or UV (0,0) on a red X tile; a 9.0 decoy let a huge triangle sweep across the plate with check UVs). The offsets are multiples of the index size / of 4.
  */
 import { concat, f32, u16, u32, u8 } from "../../builder/bytes";
 import { CT } from "../../builder/doc";
@@ -78,7 +78,7 @@ export const sparse: FeatureModule = registerFeature({
       const offIdx = p.offsets === "indices" || p.offsets === "both" ? 4 : 0;
       const offVal = p.offsets === "values" || p.offsets === "both" ? 16 : 0;
       const iv = doc.addView(concat([Uint8Array.from([1, 0, 1, 0].slice(0, offIdx)), idxBytes(ids)]));
-      const vv = doc.addView(concat([f32(new Array(offVal / 4).fill(9)), f32(values.flat())]));
+      const vv = doc.addView(concat([f32(new Array(offVal / 4).fill(0)), f32(values.flat())]));
       return doc.addAccessor({
         ...(baseView !== undefined ? { bufferView: baseView } : {}),
         componentType: CT.f32,
