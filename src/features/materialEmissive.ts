@@ -27,7 +27,7 @@ export const GHOST_POINT = { s: 0.375, t: 0.375 }; // on the X stroke (32..96 di
 
 /** Black base with a dark-red X outline. */
 export function ghostBase(): RGBAImage {
-  return glyphTile("cross", TILE, [0, 0, 0, 255], [GHOST, 0, 0, 255]);
+  return glyphTile("cross", TILE, [0, 0, 0, 255], [GHOST, 0, 0, 255], 8);
 }
 export const EMISSIVE_BG = { green: [0, 215, 80] as [number, number, number], orange: [255, 215, 80] as [number, number, number] };
 /** Emissive texture: a check tile; "both" uses orange texels (the factor must remove the red). */

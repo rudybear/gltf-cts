@@ -11,10 +11,10 @@ export const NEAREST_CLAMP: SamplerSpec = { magFilter: 9728, minFilter: 9728, wr
 export const FULL_UV = { u: [0, 1] as [number, number], v: [0, 1] as [number, number] };
 
 /** Tile with a coloured background and a glyph (check or cross) drawn in `fg`; alpha of both is kept exactly. */
-export function glyphTile(kind: "check" | "cross", size: number, bg: RGBA, fg: RGBA): RGBAImage {
+export function glyphTile(kind: "check" | "cross", size: number, bg: RGBA, fg: RGBA, strokeWidth = 12): RGBAImage {
   const img = new RGBAImage(size, size, bg);
   const k = size / 128;
-  const w = 12 * k;
+  const w = strokeWidth * k;
   const line = (x0: number, y0: number, x1: number, y1: number) => {
     // alpha-preserving thick line (RGBAImage.line blends and would alter alpha)
     const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2);
