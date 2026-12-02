@@ -29,6 +29,8 @@ export interface FeatureModule {
   /** Validity constraint on a full parameter set: true, or the reason it is filtered out. */
   valid?(p: Params): true | string;
   oracle: OracleKind;
+  /** The oracle alone cannot judge every aspect; golden screenshots complement it. */
+  golden?: boolean;
   minVersion?: "2.0" | "2.1";
   extensionsUsed?: string[];
   /** Place the test object and its markers into the cell. */
