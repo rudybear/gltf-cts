@@ -13,13 +13,5 @@
       "expect": "load-error",
       "reason": "Same limitation: the geometry has no morph targets, but the loader then assigns node.weights to mesh.morphTargetInfluences, which is undefined: TypeError 'Cannot set properties of undefined (setting 0)'. The whole asset fails to load, and so does the Mesh_Morph sheet (it contains these cells)."
     }
-  ],
-  "Khronos glTF Sample Renderer 1.2.0": [
-    {
-      "featureId": "mesh.morphStatic",
-      "where": "attribute=POSITION",
-      "expect": "load-error",
-      "reason": "The Sample Renderer fails to load every asset with POSITION morph targets here: page error 'RuntimeError: unreachable' from a wasm module during loadGltf (probably the mikktspace tangent generation). TEXCOORD_0 morph targets load and render fine. The Mesh_Morph sheet contains such cells and fails too."
-    }
   ]
 }

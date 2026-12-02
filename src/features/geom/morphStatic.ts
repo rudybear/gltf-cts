@@ -1,9 +1,13 @@
 /**
  * Mesh_Morph static (mesh.morphStatic): default morph weights, no animation.
  *
- * attribute=POSITION    the plate's base positions are all zero (degenerate, invisible); the targets' POSITION
- *                       deltas (one target: all four corners; two targets: the x extents then the y extents)
- *                       build the ✓ plate when the default weights (all 1) are applied.
+ * attribute=POSITION    the plate's base positions are a tiny (BASE_E) square in its bottom-left corner, so without
+ *                       morphing nearly all of the X stays visible; the targets' POSITION deltas (one target: all
+ *                       four corners; two targets: the x extents then the y extents) grow it into the ✓ plate
+ *                       when the default weights (all 1) are applied. The base is deliberately NOT degenerate:
+ *                       an all-zero base is legal but zero-area triangles break tangent generation in some
+ *                       renderers (the Khronos Sample Renderer traps in its wasm MikkTSpace), which would test
+ *                       that edge case instead of morph weights.
  * attribute=TEXCOORD_0  positions are the full plate; base UVs sit on an X tile, the targets' TEXCOORD_0 deltas
  *                       (one: both axes; two: u then v) move them onto the check tile.
  * weightsOn             mesh: mesh.weights = all 1. node: node.weights = all 1 (mesh has none, so a viewer that
@@ -16,6 +20,9 @@ import {
   addCheckMarker, addXPlate, atlasMaterial, ATLAS_BL, bounds, CHECK_BL, CHECK_SIZE, CHECK_Z, corners, cornerUvs, mutant, normalsZ, X_TR
 } from "./common";
 import { registerFeature } from "../registry";
+
+/** Side of the non-degenerate base plate for POSITION morphs (local units, bottom-left corner of the ✓ plate). */
+const BASE_E = 0.04;
 import type { FeatureModule } from "../types";
 
 export const morphStatic: FeatureModule = registerFeature({
@@ -47,13 +54,17 @@ export const morphStatic: FeatureModule = registerFeature({
     let nodeT: [number, number, number] | undefined;
     if (pos) {
       // local corners [0,W]^2, node centres it
+      const E = BASE_E;
+      const base = [[0, 0, 0], [E, 0, 0], [E, E, 0], [0, E, 0]];
       const local = [[0, 0, 0], [W, 0, 0], [W, W, 0], [0, W, 0]];
       const zero = [0, 0, 0];
-      attributes.POSITION = doc.addPositions(new Array(12).fill(0), [0, 0, 0], [0, 0, 0]);
-      if (nt === 1) targets.push({ POSITION: delta(local, "VEC3") });
+      const g = W - E;
+      const bb = bounds(base);
+      attributes.POSITION = doc.addPositions(base.flat(), bb.min, bb.max);
+      if (nt === 1) targets.push({ POSITION: delta(local.map((c, i) => c.map((v, k) => v - base[i][k])), "VEC3") });
       else {
-        targets.push({ POSITION: delta([zero, [W, 0, 0], [W, 0, 0], zero], "VEC3") });
-        targets.push({ POSITION: delta([zero, zero, [0, W, 0], [0, W, 0]], "VEC3") });
+        targets.push({ POSITION: delta([zero, [g, 0, 0], [g, 0, 0], zero], "VEC3") });
+        targets.push({ POSITION: delta([zero, zero, [0, g, 0], [0, g, 0]], "VEC3") });
       }
       attributes.TEXCOORD_0 = doc.addTexCoords(cornerUvs(CHECK_BL).flat());
       nodeT = [-W / 2, -W / 2, CHECK_Z];
