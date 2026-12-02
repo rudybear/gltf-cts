@@ -24,6 +24,8 @@ export interface Result {
   image?: string;
   /** Golden / failure-mode screenshot path relative to the goldens root (`<Group>/<Name>/screenshot/*.png`), when written. */
   golden?: string;
+  /** Renderer the (chosen) golden came from, set on the chosen renderer's results only. */
+  goldenSource?: string;
 }
 export type Slim = Pick<MarkerStats, "id" | "cell" | "oracle" | "mode" | "n" | "fGreen" | "fRed" | "pair"> & { mean: number[] };
 
@@ -51,19 +53,34 @@ export function summarise(results: Result[], renderer: string, info: string): Re
   return s;
 }
 
-export function reportJson(results: Result[], summaries: Record<string, RendererSummary>): string {
-  return JSON.stringify({ thresholds: THRESHOLDS, summary: summaries, results }, null, 1) + "\n";
+/** Which renderer each golden came from, and the tests without a reference screenshot. */
+export interface GoldenSummary {
+  counts: Record<string, number>;
+  missing: { test: string; reason: string }[];
+}
+export const goldenSummary = (sources: ReadonlyMap<string, string>, missing: GoldenSummary["missing"]): GoldenSummary => {
+  const counts: Record<string, number> = {};
+  for (const r of sources.values()) counts[r] = (counts[r] ?? 0) + 1;
+  return { counts, missing };
+};
+
+export function reportJson(results: Result[], summaries: Record<string, RendererSummary>, goldens?: GoldenSummary): string {
+  return JSON.stringify({ thresholds: THRESHOLDS, summary: summaries, ...(goldens ? { goldens } : {}), results }, null, 1) + "\n";
 }
 
 const cnt = (o: Record<string, number>, k: string) => o[k] ?? 0;
 
-export function reportMd(results: Result[], summaries: Record<string, RendererSummary>): string {
+export function reportMd(results: Result[], summaries: Record<string, RendererSummary>, goldens?: GoldenSummary): string {
   const L: string[] = ["# Render report", ""];
   L.push("Real asset: every marker majority green and at most " + THRESHOLDS.realRedMax * 100 + "% red. Mutant: some marker at least " + THRESHOLDS.mutantRedMin * 100 + "% red (strong), or less than " + THRESHOLDS.mutantGreenMax * 100 + "% green (weak). Sample-point markers: pass at least " + THRESHOLDS.pointsGreenMin * 100 + "% green, caught at " + THRESHOLDS.pointsRedMin * 100 + "% red or below that green. comparePair: mean colours within " + THRESHOLDS.pairTolerance + "/255. goldenOnly: screenshot only (info).", "");
   L.push("| Renderer | Real pass | fail | xfail | error | info | Mutants caught | (weak) | missed | xfail | skipped | info |", "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
   for (const [name, s] of Object.entries(summaries))
     L.push(`| ${name}: ${s.info} | ${cnt(s.real, "pass")} | ${cnt(s.real, "fail")} | ${cnt(s.real, "xfail")} | ${cnt(s.real, "error")} | ${cnt(s.real, "info")} | ${cnt(s.mutants, "caught")} | ${s.weak} | ${cnt(s.mutants, "missed")} | ${cnt(s.mutants, "xfail")} | ${cnt(s.mutants, "skipped")} | ${cnt(s.mutants, "info")} |`);
   L.push("");
+  if (goldens) {
+    L.push("## Reference screenshots", "", `Golden source renderer counts: ${Object.entries(goldens.counts).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}.`, "");
+    if (goldens.missing.length) L.push("No reference screenshot:", "", ...goldens.missing.map((m) => `- ${m.test}: ${m.reason}`), "");
+  }
   const notable = results.filter((r) => isFailure(r.status) || r.status === "xfail" || r.status === "xpass" || (r.status === "caught" && r.strength === "weak"));
   if (notable.length) {
     L.push("## Failures, known gaps and weak catches", "", "| Renderer | Test | Mutant | Status | Note |", "| --- | --- | --- | --- | --- |");

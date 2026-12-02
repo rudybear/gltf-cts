@@ -96,7 +96,7 @@ export interface ReadmeAxisCol {
   name: string;
 }
 /** Per-group README: one row per model, a column per axis, links to the variants. */
-export function groupReadme(group: string, summary: string, axes: string[], tests: ManifestEntry[], shots?: ReadonlySet<string>): Uint8Array {
+export function groupReadme(group: string, summary: string, axes: string[], tests: ManifestEntry[], shots?: ReadonlySet<string>, shotSources?: ReadonlyMap<string, string>): Uint8Array {
   const link = (t: ManifestEntry, f: Format, label: string) =>
     t.files[f] ? `[${label}](${t.files[f]!.replace(`Positive/${group}/`, "")})` : "";
   // Thumbnail + failure-mode columns only when rendered screenshots exist (generate without rendering stays unchanged).
@@ -110,6 +110,7 @@ export function groupReadme(group: string, summary: string, axes: string[], test
     "",
     "Open an asset in any glTF viewer: a **green check** means the feature is implemented correctly, a **red X** means it is not.",
     "",
+    ...(shotSources?.size ? ["Screenshots are reference renders from a renderer that passes the test (preference: Khronos Sample Renderer, then Babylon.js, then three.js); hover a thumbnail for the renderer used.", ""] : []),
     ...(tests.some((t) => t.assetCamera !== undefined)
       ? [
           "**Camera tests: look THROUGH the asset's camera.** Select the glTF camera named in `manifest.json` (`assetCamera`, 0 unless the group says otherwise) at the viewport size given there (`viewport`): Khronos Sample Viewer: Camera drop-down; three.js / Babylon.js: use the glTF camera; `<model-viewer>` cannot. The free camera shows unrelated quads.",
@@ -124,7 +125,7 @@ export function groupReadme(group: string, summary: string, axes: string[], test
     const thumb = shot(t, "screenshot.png");
     const fails = t.mutants.map((m) => ({ id: m.id, path: shot(t, `fail-${m.id}.png`) })).filter((m) => m.path).map((m) => `[${m.id}](${m.path})`).join(", ");
     lines.push(
-      `| ${t.name} | ${withShots ? `${thumb ? `<img src="${thumb}" width="120">` : ""} | ` : ""}${cols.join(" | ")} | ${link(t, "glTF", "glTF")} | ${link(t, "glTF-Binary", "GLB")} | ${link(t, "glTF-Embedded", "Embedded")} |${withShots ? ` ${fails} |` : ""}`
+      `| ${t.name} | ${withShots ? `${thumb ? `<img src="${thumb}" width="120"${shotSources?.has(t.name) ? ` title="reference render: ${shotSources.get(t.name)}" alt="reference render: ${shotSources.get(t.name)}"` : ""}>` : ""} | ` : ""}${cols.join(" | ")} | ${link(t, "glTF", "glTF")} | ${link(t, "glTF-Binary", "GLB")} | ${link(t, "glTF-Embedded", "Embedded")} |${withShots ? ` ${fails} |` : ""}`
     );
   }
   return new TextEncoder().encode(lines.join("\n") + "\n");

@@ -3,16 +3,16 @@
  *
  * Colour classes cannot encode blur, so this is a modest comparePair + golden module, and says so:
  *   MAG pair  (when magFilter is NEAREST or LINEAR)
- *     test swatch:      2x2 texture [GREEN | RED] magnified over the swatch with the sampler under test, CLAMP.
+ *     test swatch:      2x2 texture [GREEN | WHITE] magnified over the swatch with the sampler under test, CLAMP.
  *     reference swatch: a 32x2 texture sampled NEAREST: for LINEAR it holds the exact linear-space gradient
  *                       between the two texel centres (what bilinear magnification must produce), for NEAREST the
  *                       hard step. At u = 0.4 (between the texel centres 0.25 and 0.75) NEAREST gives pure green,
- *                       LINEAR a 70/30 green/red mix; the swatches match only for the right filter.
+ *                       LINEAR a 70/30 green/white mix; the swatches match only for the right filter.
  *   MIN pair  (when minFilter is a MIPMAP mode, so the viewer must generate mipmaps)
- *     test swatch:      64x64 one-texel green/red checker, REPEAT, UV 0..32 so the texture is heavily minified.
- *                       A mipmapped filter returns the 50/50 (linear-space) average of green and red.
+ *     test swatch:      64x64 one-texel green/white checker, REPEAT, UV 0..32 so the texture is heavily minified.
+ *                       A mipmapped filter returns the 50/50 (linear-space) average of green and white.
  *                       reference swatch: that average as a plain baseColorFactor.
- *                       A viewer that skips mipmap generation aliases (pure green/red or noise) and differs.
+ *                       A viewer that skips mipmap generation aliases (pure green/white or noise) and differs.
  * NOT self-verified (golden screenshots only, marker absent): magFilter unset, minFilter NEAREST / LINEAR (without
  * mipmaps: aliased, viewer-dependent) and unset. The texture sizes are powers of two, as required for mipmaps in WebGL1.
  */
@@ -21,7 +21,7 @@ import { linearToSrgb8, srgbToLinear } from "../oracle/material";
 import type { Colour, MarkerMeta, SamplePoint } from "../oracle/types";
 import type { SamplerSpec } from "../cell/scene";
 import { RGBAImage } from "../raster/image";
-import { GREEN, RED } from "../raster/markers";
+import { GREEN } from "../raster/markers";
 import { NEAREST_CLAMP } from "./materialCommon";
 import { registerFeature } from "./registry";
 import type { FeatureModule, Mutant, Params } from "./types";
@@ -40,14 +40,15 @@ const decode = (c: number[]): RGB => [srgbToLinear(c[0]), srgbToLinear(c[1]), sr
 const encode = (c: RGB): RGB => [linearToSrgb8(c[0]), linearToSrgb8(c[1]), linearToSrgb8(c[2])];
 const lerp = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const G8: RGB = [GREEN[0], GREEN[1], GREEN[2]];
-const R8: RGB = [RED[0], RED[1], RED[2]];
-const AVG_LINEAR: RGB = lerp(decode(G8), decode(R8), 0.5);
+// The second art colour is WHITE, not red: red means FAIL in this suite, and the goldens of a correct render must contain none.
+const W8: RGB = [255, 255, 255];
+const AVG_LINEAR: RGB = lerp(decode(G8), decode(W8), 0.5);
 
 export function magTexture(): RGBAImage {
   const img = new RGBAImage(2, 2, [0, 0, 0, 255]);
   for (let y = 0; y < 2; y++) {
     img.set(0, y, [...G8, 255]);
-    img.set(1, y, [...R8, 255]);
+    img.set(1, y, [...W8, 255]);
   }
   return img;
 }
@@ -57,14 +58,14 @@ export function magReference(mag: string): RGBAImage {
   for (let x = 0; x < 32; x++) {
     const u = (x + 0.5) / 32;
     const t = mag === "LINEAR" ? Math.min(1, Math.max(0, (u - 0.25) / 0.5)) : u < 0.5 ? 0 : 1;
-    const c = encode(lerp(decode(G8), decode(R8), t));
+    const c = encode(lerp(decode(G8), decode(W8), t));
     for (let y = 0; y < 2; y++) img.set(x, y, [...c, 255]);
   }
   return img;
 }
 export function minTexture(): RGBAImage {
   const img = new RGBAImage(64, 64, [0, 0, 0, 255]);
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) img.set(x, y, [...((x + y) % 2 === 0 ? G8 : R8), 255]);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) img.set(x, y, [...((x + y) % 2 === 0 ? G8 : W8), 255]);
   return img;
 }
 
@@ -79,7 +80,7 @@ const diff = (a: number[], b: number[]) => Math.max(Math.abs(a[0] - b[0]), Math.
 export function filterColours(sim: FilterSim, viewer: Params): { test: RGB; ref: RGB } {
   if (sim.kind === "mag") {
     const mag = String(viewer.magFilter);
-    const test: RGB = mag === "NEAREST" ? G8 : encode(lerp(decode(G8), decode(R8), Math.min(1, Math.max(0, (U_PROBE - 0.25) / 0.5))));
+    const test: RGB = mag === "NEAREST" ? G8 : encode(lerp(decode(G8), decode(W8), Math.min(1, Math.max(0, (U_PROBE - 0.25) / 0.5))));
     const refImg = magReference(sim.mag!);
     const ref = refImg.get(Math.min(31, Math.floor(U_PROBE * 32)), 0);
     return { test, ref: [ref[0], ref[1], ref[2]] };

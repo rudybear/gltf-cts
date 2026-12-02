@@ -43,10 +43,13 @@ async function openPreview(t: ManifestEntry): Promise<void> {
 /** Subset of harness/report.json the page uses (present only when the CI render step ran). */
 interface RenderReport {
   summary: Record<string, { info: string; real: Record<string, number>; mutants: Record<string, number>; weak: number }>;
-  results: { renderer: string; test: string; mutant?: string; status: string; golden?: string }[];
+  results: { renderer: string; test: string; mutant?: string; status: string; golden?: string; goldenSource?: string }[];
 }
 let render: RenderReport | undefined;
-const shotOf = (test: string): string | undefined => render?.results.find((r) => r.test === test && !r.mutant && r.golden)?.golden;
+const shotResult = (test: string) => render?.results.find((r) => r.test === test && !r.mutant && r.golden);
+const shotOf = (test: string): string | undefined => shotResult(test)?.golden;
+const RENDERER_LABEL: Record<string, string> = { sample: "Khronos Sample Renderer", babylon: "Babylon.js", three: "three.js" };
+const refLabel = (test: string): string => { const s = shotResult(test)?.goldenSource; return s ? `reference render: ${RENDERER_LABEL[s] ?? s}` : "reference render"; };
 const failShots = (test: string) => (render?.results ?? []).filter((r) => r.test === test && r.mutant && r.golden);
 const asset = (golden: string) => `assets/${golden}`;
 
@@ -86,7 +89,7 @@ function row(t: ManifestEntry): HTMLTableRowElement {
   tr.append(el("td", {}, t.name));
   if (render) {
     const g = shotOf(t.name);
-    tr.append(el("td", {}, g ? el("a", { href: asset(g) }, Object.assign(new Image(), { src: asset(g), className: "shot", alt: `${t.name} golden`, loading: "lazy" })) : ""));
+    tr.append(el("td", {}, g ? el("a", { href: asset(g), title: refLabel(t.name) }, Object.assign(new Image(), { src: asset(g), className: "shot", alt: `${t.name} golden`, title: refLabel(t.name), loading: "lazy" })) : ""));
   }
   tr.append(el("td", { className: "params" }, params), el("td", {}, btn), el("td", {}, ...links), viewCell);
   if (render) {

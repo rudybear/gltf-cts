@@ -21,12 +21,13 @@ describe.skipIf(!haveChromium)("render harness smoke", () => {
     const mutants = report.results.filter((r: any) => r.mutant);
     expect(mutants.length).toBeGreaterThan(20);
     expect(mutants.every((r: any) => r.status === "caught")).toBe(true);
-    // Goldens always come from three.js.
-    if (renderer === "three") {
+    // A non-sharded run chooses the reference renderer among those that ran (here only this one, which passes).
+    {
       expect(fs.existsSync(path.join(goldens, "Texture_Sampler/Texture_Sampler_01/screenshot/screenshot.png"))).toBe(true);
       expect(fs.existsSync(path.join(goldens, "Texture_Sampler/Texture_Sampler_Sheet/screenshot/screenshot.png"))).toBe(true);
       expect(fs.readdirSync(path.join(goldens, "Texture_Sampler/Texture_Sampler_01/screenshot")).some((f) => f.startsWith("fail-"))).toBe(true);
-    } else expect(fs.existsSync(goldens)).toBe(false);
+      expect(report.results.find((r: any) => !r.mutant && r.golden).goldenSource).toBe(renderer);
+    }
     expect(fs.existsSync(path.join(dir, "out/report.md"))).toBe(true);
     expect(Object.keys(report.summary)).toEqual([renderer]);
     expect(fs.existsSync(path.join(dir, `out/images/${renderer}/Texture_Sampler_01.png`))).toBe(true);

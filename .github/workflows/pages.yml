@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Sharded like ci.yml (renderer x shard); goldens come from the three.js shards only.
+  # Sharded like ci.yml (renderer x shard); every shard emits golden candidates (goldens/<renderer>/...), the deploy merge picks sample > babylon > three per test.
   render:
     runs-on: ubuntu-latest
     timeout-minutes: 30

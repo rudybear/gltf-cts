@@ -157,3 +157,11 @@ export function judgeMutant(stats: MarkerStats[], t: Thresholds = THRESHOLDS): M
   if (!asserted.length) return "info";
   return asserted.some((s) => markerCatches(s, t)) ? "caught" : "missed";
 }
+
+/** Fraction of the whole frame classified red (same classifier as the markers). */
+export function redFraction(img: Pixels): number {
+  let red = 0;
+  const n = img.width * img.height;
+  for (let i = 0; i < n; i++) if (classifyColour([img.data[i * 4], img.data[i * 4 + 1], img.data[i * 4 + 2]]) === "red") red++;
+  return n ? red / n : 0;
+}
