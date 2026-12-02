@@ -67,6 +67,7 @@ export interface Interp {
   alphaMode?: AlphaMode;
   cutoff?: number;
   doubleSided?: boolean; // override every layer's doubleSided
+  flipFacing?: boolean; // winding read the wrong way round: front and back faces swap
 }
 
 export type ResolveImage = (key: string) => RGBAImage;
@@ -129,7 +130,8 @@ export function evalStack(sim: StackSim, s: number, t: number, resolve: ResolveI
   let dst: [number, number, number] = [...PLATE_DISPLAY];
   for (const layer of sim.layers) {
     const ds = interp.doubleSided ?? layer.mat.doubleSided ?? false;
-    if (layer.away && !ds) continue; // back-face culled
+    const away = interp.flipFacing ? !layer.away : !!layer.away;
+    if (away && !ds) continue; // back-face culled
     const { rgb, a } = shade(layer, s, t, resolve, interp);
     const mode = interp.alphaMode ?? layer.mat.alphaMode ?? "OPAQUE";
     const cutoff = interp.cutoff ?? layer.mat.cutoff ?? 0.5;

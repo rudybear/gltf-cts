@@ -41,3 +41,33 @@ describe("Material_Alpha", () => {
     }
   });
 });
+
+describe("Material_Base", () => {
+  it("every term is needed: correct green, each omission non-green, texcoord mutants red", () => {
+    const { bites, valid } = mutationReport("material.baseColor");
+    expect(valid).toHaveLength(11);
+    for (const [id, b] of bites) expect(b.nonGreen, id).toBeGreaterThan(0);
+    expect(bites.get("ignores-texCoord")!.red).toBeGreaterThan(0);
+    expect(bites.get("always-TEXCOORD_1")!.red).toBeGreaterThan(0);
+  });
+});
+
+describe("Material_DoubleSided", () => {
+  it("culling matrix: correct green, every mutant red somewhere", () => {
+    const { bites, valid } = mutationReport("material.doubleSided");
+    expect(valid).toHaveLength(4);
+    for (const [id, b] of bites) {
+      expect(b.nonGreen, id).toBeGreaterThan(0);
+      expect(b.red, id).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("Material_Emissive", () => {
+  it("emission is green; ignoring it shows a dark red X", () => {
+    const { bites, valid } = mutationReport("material.emissive");
+    expect(valid).toHaveLength(3);
+    for (const [id, b] of bites) expect(b.nonGreen, id).toBeGreaterThan(0);
+    expect(bites.get("ignores-emissive")!.red).toBe(3); // the ghost X stroke reads red in every cell
+  });
+});
