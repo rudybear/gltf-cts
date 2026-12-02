@@ -23,9 +23,10 @@ const dur = (json: any) => {
 /** World corners (BL, BR, TR, TL) of the first drawn primitive of a mesh at time t. */
 function plateCorners(json: any, name: string, t: number, opts: EvalOptions): number[][] {
   const { prims } = evaluate(json, { ...opts, time: t });
-  const pr = prims.find((x) => x.mesh === name)!;
-  const v = pr.positions;
-  return [v[0], v[1], v[2], v[5]];
+  const ps = prims.filter((x) => (name === "check.plate" ? x.mesh.startsWith("check") : x.mesh === name)).map((x) => x.positions);
+  // the shared-sampler case builds the check plate from two half plates: left BL / TL, right BR / TR
+  const [a, b] = [ps[0], ps[ps.length - 1]];
+  return [a[0], b[1], b[2], a[5]];
 }
 const bil = (c: number[][], u: number, v: number) => [0, 1].map((k) => (1 - v) * ((1 - u) * c[0][k] + u * c[1][k]) + v * ((1 - u) * c[3][k] + u * c[2][k]));
 
@@ -81,7 +82,8 @@ function outsideBy(x: number[][], c: number[][]): number {
   return worst;
 }
 
-const grid = (d: number, step: number) => Array.from({ length: Math.floor(d / step) + 1 }, (_, k) => Math.round(k * step * 1000) / 1000);
+/** Times k * step + 0.0037: never within the 1e-4 s transition window of a STEP edge in the reference (edges sit at "round" times). */
+const grid = (d: number, step: number) => Array.from({ length: Math.floor(d / step) }, (_, k) => k * step + 0.0037);
 
 describe("animation sampler (CPU evaluator)", () => {
   const ch = (interp: any, path: any, times: number[], rows: number[][], n = 1) => ({ times, rows, interp, path, n });

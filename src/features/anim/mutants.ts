@@ -56,7 +56,15 @@ export class Bin {
 const forSamplers = (j: J, f: (s: J, anim: J) => void) => (j.animations ?? []).forEach((a: J) => (a.samplers ?? []).forEach((s: J) => f(s, a)));
 
 export const stepAsLinear = (j: J): void => forSamplers(j, (s) => s.interpolation === "STEP" && (s.interpolation = "LINEAR"));
-export const linearAsStep = (j: J): void => forSamplers(j, (s) => (s.interpolation ?? "LINEAR") === "LINEAR" && (s.interpolation = "STEP"));
+export const linearAsStep = (j: J): void => forSamplers(j, (s) => s.interpolation === "LINEAR" && (s.interpolation = "STEP"));
+/** Samplers without an `interpolation` property (spec default: LINEAR) read as STEP. */
+export const missingAsStep = (j: J): void => forSamplers(j, (s) => s.interpolation === undefined && (s.interpolation = "STEP"));
+/** Only the first channel that uses each sampler is applied. */
+export const firstChannelPerSampler = (j: J): void =>
+  (j.animations ?? []).forEach((a: J) => {
+    const seen = new Set<number>();
+    a.channels = a.channels.filter((c: J) => !seen.has(c.sampler) && !!seen.add(c.sampler));
+  });
 export const noAnimations = (j: J): void => void delete j.animations;
 /** Only the first channel that targets each node is applied (later channels of the same node are skipped). */
 export const firstChannelOnly = (j: J): void =>
@@ -127,6 +135,12 @@ export function bake(j: J, o: AnimOptions): void {
       const times = new Set<number>(data.times.map(Math.fround));
       for (let k = 0; k <= Math.floor(end * 60 + 1e-9); k++) times.add(Math.fround(k / 60));
       times.add(Math.fround(end));
+      // STEP edges stay edges: a coincident key just before each one (as the references have), no grid point in between
+      if (data.interp === "STEP")
+        for (const e of data.times.slice(1).map(Math.fround)) {
+          for (const g of [...times]) if (g !== e && Math.abs(g - e) < 2e-4) times.delete(g);
+          times.add(Math.fround(e - 1e-4));
+        }
       const ts = [...times].sort((x, y) => x - y).filter((t, i, arr) => i === 0 || t - arr[i - 1] > 2e-5);
       const dims = ({ translation: 3, rotation: 4, scale: 3, weights: 1 } as Record<string, number>)[data.path];
       const nd = j.nodes[node];
@@ -157,7 +171,7 @@ export const animMutant = (s: AnimMutantSpec): Mutant => mutant(s);
 export const STEP_AS_LINEAR = (effective: (p: Params) => boolean) =>
   animMutant({ id: "step-as-linear", description: "Viewer interpolates STEP samplers linearly", effective, rewrite: stepAsLinear });
 export const LINEAR_AS_STEP = (effective: (p: Params) => boolean) =>
-  animMutant({ id: "linear-as-step", description: "Viewer treats LINEAR samplers (and the default) as STEP", effective, rewrite: linearAsStep });
+  animMutant({ id: "linear-as-step", description: "Viewer treats samplers with interpolation LINEAR as STEP", effective, rewrite: linearAsStep });
 export const CUBIC_AS_LINEAR = (effective: (p: Params) => boolean) =>
   animMutant({ id: "cubic-as-linear", description: "Viewer reads CUBICSPLINE as LINEAR on the value elements, ignoring the tangents", effective, rewrite: (j) => patchCubic(j, "asLinear") });
 export const CUBIC_ZERO_TANGENTS = (effective: (p: Params) => boolean) =>
@@ -186,3 +200,7 @@ export const SINGLE_KEY_IGNORED = (effective: (p: Params) => boolean) =>
   animMutant({ id: "single-key-ignored", description: "Viewer drops samplers that have only one keyframe", effective, rewrite: dropSingleKey });
 export const SNORM_AS_UNSIGNED = (effective: (p: Params) => boolean) =>
   animMutant({ id: "snorm-read-as-unsigned", description: "Viewer reads signed normalized integer outputs as unsigned (the sign is lost)", effective, rewrite: snormAsUnsigned });
+export const MISSING_AS_STEP = (effective: (p: Params) => boolean) =>
+  animMutant({ id: "missing-interpolation-as-step", description: "Viewer treats a sampler without `interpolation` as STEP instead of LINEAR", effective, rewrite: missingAsStep });
+export const FIRST_CHANNEL_PER_SAMPLER = (effective: (p: Params) => boolean) =>
+  animMutant({ id: "first-channel-per-sampler-only", description: "Viewer applies only the first channel that refers to each sampler (a shared sampler drives one target)", effective, rewrite: firstChannelPerSampler });

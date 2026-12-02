@@ -172,24 +172,40 @@ export interface ChainNode {
 }
 
 export interface PairSpec {
-  /** ✓ side chain, root-most first; the last node is the plate leaf unless `leafMesh` is false. */
+  /** ✓ side chain, root-most first; the last node is the plate leaf. */
   chain: ChainNode[];
+  /** Mesh of the ✓ leaf (default: the plate mesh; weights: a morphing plate). */
+  checkMesh?: number;
+  /** Everything else is shared with `finishPair`. */
+  duration?: number;
+  anim?: number;
+  refAt?: FinishSpec["refAt"];
+  xPaths?: FinishSpec["xPaths"];
+  xRest?: FinishSpec["xRest"];
+  displace?: boolean;
+  times: number[];
+}
+
+export interface FinishSpec {
+  /** Nodes that carry test channels, with their tracks (already added to the animation by the caller). */
+  tested: { node: number; tracks: Track[] }[];
   /** Animation length in seconds (default: the last key of the test tracks); the reference runs to it. */
   duration?: number;
   /** Index of the animation holding the pair (default 0). */
   anim?: number;
-  /** Mesh of the ✓ leaf (default: the plate mesh); the leaf is chain[last] unless `check` is given. */
-  checkMesh?: number;
-  /** Do the ✓ test channels animate the plate's pose? Otherwise (weights, skin) refAt must say what the X does. */
-  refAt?(at: (t: number) => Map<number, NodeAnim>, nodes: number[], t: number): NodeAnim[];
-  /** ✗ side chain (root-most first) when it differs from the ✓ chain; default mirrors the ✓ chain's animated paths. */
+  /**
+   * Pose of the X side at time t, one entry per X chain node (root-most first): by default the ✓ nodes' own animated
+   * state (`at`), for weights / skin a function of the ✓ side's morph weights / joint matrices.
+   */
+  refAt?(at: (t: number) => Map<number, NodeAnim>, nodes: number[], t: number, snap: Snapshot): NodeAnim[];
+  /** Animated paths per X chain node (default: those of refAt(0)). */
   xPaths?: AnimPath[][];
-  /** Displace the ✓ rest pose of animated properties (default true). */
-  displace?: boolean;
-  /** Sample times the markers are judged at. */
-  times: number[];
-  /** Static ✗ rest of chain nodes (default: those of the ✓ chain). */
+  /** Static rest of the X chain nodes (properties not animated); default none. */
   xRest?: Rest[];
+  /** Displace the ✓ rest pose of animated TRS properties of `tested` nodes (default true). */
+  displace?: boolean;
+  /** Sample times the marker is judged at. */
+  times: number[];
 }
 
 const displaced = (path: AnimPath, v: number[]): number[] => {
@@ -242,45 +258,54 @@ export function stateFn(snap: Snapshot, anim: number): (t: number) => Map<number
 /** Pose matrix (cell-local, relative to the cell node) of a node at t in a snapshot. */
 export const poseAt = (snap: Snapshot, node: number, t: number): Mat4 => nodeWorldAt(snap.json, snap.read, node, t);
 
-/** Add ✓ nodes, then the lockstep reference ✗ nodes with channels, then the marker with one frame per sample time. */
+/** Add the ✓ chain (holder, nodes, test channels) and finish the pair (reference X side, displaced rest, marker). */
 export function buildPair(cell: CellBuilder, spec: PairSpec): { check: number[]; x: number[] } {
   const doc = cell.scene.doc;
   const anim = getAnimation(doc, spec.anim ?? 0);
   const leafIdx = spec.chain.length - 1;
-
-  // ✓ side
   const holder = doc.push("nodes", { name: "check.holder", translation: [0, 0, CHECK_ANIM_Z], children: [] as number[] });
   const cn: number[] = [];
   spec.chain.forEach((c, i) => {
     const node: Record<string, unknown> = { name: i === leafIdx ? "check.anim" : `check.${c.name}`, ...restOf(c.rest), ...c.extra };
-    if (i === leafIdx && spec.checkMesh === undefined) node.mesh = plateMesh(cell, "check");
-    if (i === leafIdx && spec.checkMesh !== undefined) node.mesh = spec.checkMesh;
+    if (i === leafIdx) node.mesh = spec.checkMesh ?? plateMesh(cell, "check");
     cn.push(doc.push("nodes", node));
   });
   [holder, ...cn].forEach((n, i, all) => i + 1 < all.length && (doc.json.nodes[n].children = [all[i + 1]]));
   spec.chain.forEach((c, i) => c.tracks.forEach((t) => addTrack(doc, anim, cn[i], t)));
   cell.addChild(holder);
+  const x = finishPair(cell, {
+    tested: spec.chain.map((c, i) => ({ node: cn[i], tracks: c.tracks })),
+    duration: spec.duration, anim: spec.anim, refAt: spec.refAt, xPaths: spec.xPaths,
+    xRest: spec.xRest ?? spec.chain.map((c) => c.rest ?? {}), displace: spec.displace, times: spec.times
+  });
+  return { check: cn, x };
+}
 
-  const tracks = spec.chain.flatMap((c) => c.tracks);
+/**
+ * The reference side and the marker. The ✓ nodes and their test channels already exist in the document: sample them
+ * (spec math, CPU evaluator), write the dense LINEAR reference channels on fresh X nodes, displace the ✓ rest pose and
+ * register the marker with its frame at every sample time (the X's pose at t IS where the check must be).
+ */
+export function finishPair(cell: CellBuilder, spec: FinishSpec): number[] {
+  const doc = cell.scene.doc;
+  const anim = getAnimation(doc, spec.anim ?? 0);
+  const cn = spec.tested.map((t) => t.node);
+  const tracks = spec.tested.flatMap((t) => t.tracks);
   const lastKey = Math.max(...tracks.map((t) => t.times[t.times.length - 1]));
   const duration = fr(spec.duration ?? lastKey);
-
-  // reference: ✓ state (default) or a module-specific function
   const snap = snapshot(doc);
   const at = stateFn(snap, spec.anim ?? 0);
-  const refAt = (t: number): NodeAnim[] => (spec.refAt ? spec.refAt(at, cn, t) : cn.map((n) => at(t).get(n) ?? {}));
+  const refAt = (t: number): NodeAnim[] => (spec.refAt ? spec.refAt(at, cn, t, snap) : cn.map((n) => at(t).get(n) ?? {}));
   const ref0 = refAt(0);
 
-  // ✗ side
   const xHolder = doc.push("nodes", { name: "x.holder", translation: [0, 0, X_Z], children: [] as number[] });
   const xn: number[] = [];
   const paths: AnimPath[][] = spec.xPaths ?? ref0.map((r) => (Object.keys(r) as AnimPath[]).filter((p) => p !== "weights"));
   const nx = paths.length;
   for (let i = 0; i < nx; i++) {
-    const base = spec.xRest?.[i] ?? spec.chain[i]?.rest;
-    const rest: Rest = { ...base };
+    const rest: Rest = { ...spec.xRest?.[i] };
     for (const p of paths[i]) (rest as Record<string, number[]>)[p] = ref0[i][p]!;
-    const node: Record<string, unknown> = { name: i === nx - 1 ? "x.anim" : `x.${spec.chain[i]?.name ?? i}`, ...restOf(rest) };
+    const node: Record<string, unknown> = { name: i === nx - 1 ? "x.anim" : `x.${i}`, ...restOf(rest) };
     if (i === nx - 1) node.mesh = plateMesh(cell, "x");
     xn.push(doc.push("nodes", node));
   }
@@ -289,18 +314,15 @@ export function buildPair(cell: CellBuilder, spec: PairSpec): { check: number[];
   const times = refTimes(duration, tracks);
   const refStates = times.map((t) => refAt(t));
   for (let i = 0; i < nx; i++)
-    for (const p of paths[i]) {
-      const keys = times.map((_, k) => (p === "rotation" ? norm(refStates[k][i][p]!) : refStates[k][i][p]!));
-      // a path that never changes needs no channel but a constant one is harmless and keeps the X honest
-      addTrack(doc, anim, xn[i], { path: p, interp: "LINEAR", times, values: keys });
-    }
+    for (const p of paths[i])
+      addTrack(doc, anim, xn[i], { path: p, interp: "LINEAR", times, values: times.map((_, k) => (p === "rotation" ? norm(refStates[k][i][p]!) : refStates[k][i][p]!)) });
 
   // ✓ rest pose displaced from the X's rest pose (a viewer that does not animate shows the X)
   if (spec.displace !== false)
-    spec.chain.forEach((c, i) => {
-      for (const t of c.tracks) {
+    spec.tested.forEach(({ node, tracks: ts }) => {
+      for (const t of ts) {
         if (t.path === "weights") continue;
-        (doc.json.nodes[cn[i]] as Record<string, number[]>)[t.path] = displaced(t.path, at(0).get(cn[i])![t.path]!);
+        (doc.json.nodes[node] as Record<string, number[]>)[t.path] = displaced(t.path, at(0).get(node)![t.path]!);
       }
     });
 
@@ -310,7 +332,7 @@ export function buildPair(cell: CellBuilder, spec: PairSpec): { check: number[];
   const timed: TimedFrame[] = spec.times.map((t) => frame(cell, poseAt(snap2, xLeaf, t), t));
   const first = timed.find((f) => f.time === 0) ?? frame(cell, poseAt(snap2, xLeaf, 0), 0);
   cell.addMarker({ id: "check", oracle: "occlude", box: first.box, expected: "green", samplePoints: first.samplePoints, timed });
-  return { check: cn, x: xn };
+  return xn;
 }
 
 const norm = (q: number[]): number[] => {
