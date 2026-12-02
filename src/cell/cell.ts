@@ -139,6 +139,11 @@ export class CellBuilder {
     this.extraRoots.push(node);
   }
 
+  /** Attach an already-built node (e.g. from materialQuad.ts) to this cell. */
+  addNode(node: number): void {
+    this.children.push(node);
+  }
+
   addMarker(m: Omit<MarkerMeta, "cell">): void {
     this.markers.push({ ...m, cell: this.name });
   }

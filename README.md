@@ -154,3 +154,27 @@ covers it when the feature is read correctly. Headers of `src/features/geom/*.ts
 | Scene (`scene.default`) | `scene` 0/1/omitted, 1/2 scenes (no sheet) | 4 |
 | Mesh_Morph (`mesh.morphStatic`) | weights on mesh/node/both, 1/2 targets, POSITION/TEXCOORD_0 | 12 |
 | Skin_Static (`skin.static`) | 1/2 joints, inverseBindMatrices present/absent, skeleton set/unset, JOINTS_0 u8/u16 | 16 |
+
+## Material and texture modules (M1-mat)
+
+All are static, metallic 0 / roughness 1 unless stated, and covered by CPU simulator tests
+(`tests/material.test.ts`, evaluator in `src/oracle/material.ts`: factor x texture x COLOR_0, sRGB
+encode, alphaMode/cutoff, culling): the correct reading is green at every marker sample point, and every
+declared mutant is not-green (mostly red) somewhere. Header comments in each module explain the art.
+
+| Feature id | Group | Axes | Oracle |
+| --- | --- | --- | --- |
+| `material.baseColor` | Material_Base | factor set/default, texture none/present, texCoord 0/1, COLOR_0 present/absent (11 valid) | subtractive: orange x red-stripping terms = green |
+| `material.alphaMode` | Material_Alpha | mode OPAQUE / MASK 0.25 / MASK default / MASK 0.75 / BLEND x alpha from factor / texture / COLOR_0 VEC4 (15) | reveal (keeper + discarder regions) |
+| `material.doubleSided` | Material_DoubleSided | doubleSided x plate facing toward/away (4) | reveal |
+| `material.emissive` | Material_Emissive | factorOnly / textureOnly / both on a black base (3) | subtractive; "no emission" shows a dark-red X |
+| `material.pbr` | Material_PBR | property (metallicRoughness, ...Factors, normalScale, occlusionStrength) x variant a/b (8) | comparePair, golden-backed |
+| `texture.image` | Texture_Image | PNG/JPEG x uri/bufferView/dataUri (6) | uvSelect-style (orange factor x cyan image) |
+| `sampler.filter` | Texture_SamplerFilter | magFilter x minFilter incl. mipmap modes and unset (21) | comparePair where deterministic, else golden |
+
+Notes. Image sources: `uri` (external file) exists only in the `glTF/` layout, and a data URI is not used inside a
+GLB; other containers use their default (bufferView / data URI), see `DocImage.source`. JPEGs come from the in-repo
+baseline encoder (`src/raster/jpeg.ts`). Known weak oracles: omitting baseColorFactor / COLOR_0 / baseColorTexture or an
+emissive term leaves a non-green "other" colour (teal / yellow / white), not red, because a product of terms can only
+remove light; PBR pairs are compared by effective parameters on the CPU and by eye / golden in a real viewer; a missing
+back-face normal flip, ignoring occlusion entirely, and non-mipmapped / unset sampler filters are golden-only.

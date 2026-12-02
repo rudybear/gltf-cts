@@ -46,6 +46,7 @@ const pairKey = (i: number, a: AxisValue, j: number, b: AxisValue) => `${i}=${St
 export function pairwise(m: Pick<FeatureModule, "axes" | "valid">): Params[] {
   const { valid } = validPermutations(m);
   const names = m.axes.map((a) => a.name);
+  if (names.length < 2) return valid; // no pairs to cover: every value is its own test
   const pairsOf = (p: Params): string[] => {
     const keys: string[] = [];
     for (let i = 0; i < names.length; i++)

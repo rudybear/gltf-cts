@@ -33,4 +33,9 @@ export interface MarkerMeta {
   expected: "green";
   samplePoints?: SamplePoint[];
   uvSelect?: UvSelectInfo;
+  /**
+   * Feature-specific JSON description of what the marker shows (layer stack, swatch pair, ...),
+   * so a CPU simulator can reproduce it. Keep it small: it is written into manifest.json.
+   */
+  sim?: unknown;
 }

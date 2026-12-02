@@ -38,6 +38,12 @@ export interface DocImage {
   name: string;
   bytes: Uint8Array;
   mimeType: "image/png" | "image/jpeg";
+  /**
+   * Force how the image is referenced: "uri" (separate file; only honoured in the `glTF` folder
+   * layout), "bufferView", or "dataUri" (not honoured inside a GLB). Where a forced source cannot be
+   * honoured, or when unset, the container default applies.
+   */
+  source?: "uri" | "bufferView" | "dataUri";
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -97,9 +103,9 @@ export class Doc {
     return arr.length - 1;
   }
   /** Register an image; its glTF `images[]` entry is produced at finish() per output format. */
-  addImage(name: string, bytes: Uint8Array, mimeType: DocImage["mimeType"] = "image/png"): number {
+  addImage(name: string, bytes: Uint8Array, mimeType: DocImage["mimeType"] = "image/png", source?: DocImage["source"]): number {
     if (this.images.some((i) => i.name === name)) throw new Error(`duplicate image name ${name}`);
-    this.images.push({ name, bytes, mimeType });
+    this.images.push(source ? { name, bytes, mimeType, source } : { name, bytes, mimeType });
     return this.images.length - 1;
   }
   bin(): Uint8Array {
@@ -126,12 +132,14 @@ export class Doc {
 
     if (this.images.length) {
       json.images = this.images.map((img) => {
-        if (format === "glTF-Binary") {
+        // "uri" needs the glTF folder layout; a data URI inside a GLB is discouraged (validator warning)
+        const src = (img.source === "uri" && format !== "glTF") || (img.source === "dataUri" && format === "glTF-Binary") ? undefined : img.source;
+        if (src === "bufferView" || (!src && format === "glTF-Binary")) {
           const byteOffset = w.add(img.bytes);
           (json.bufferViews ??= []).push({ buffer: 0, byteOffset, byteLength: img.bytes.length });
           return { name: img.name, bufferView: json.bufferViews.length - 1, mimeType: img.mimeType };
         }
-        if (format === "glTF-Embedded") return { name: img.name, uri: dataUri(img.bytes, img.mimeType) };
+        if (src === "dataUri" || (!src && format === "glTF-Embedded")) return { name: img.name, uri: dataUri(img.bytes, img.mimeType) };
         const file = `${img.name}.${img.mimeType === "image/png" ? "png" : "jpg"}`;
         sidecars.push([file, img.bytes]);
         return { name: img.name, uri: file };

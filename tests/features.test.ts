@@ -42,7 +42,7 @@ describe("feature registry & Texture_Sampler asset", () => {
   });
 
   it("names stay stable under --where filters", () => {
-    const sub = planTests({ where: { wrapS: ["MIRRORED_REPEAT"] } });
+    const sub = planTests({ features: ["sampler.wrap"], where: { wrapS: ["MIRRORED_REPEAT"] } });
     const full = planTests({ features: ["sampler.wrap"] });
     for (const p of sub) expect(full.find((x) => x.name === p.name)!.params).toEqual(p.params);
     expect(sub).toHaveLength(3);

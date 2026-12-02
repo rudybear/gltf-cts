@@ -9,8 +9,9 @@ describe("gltf-validator over the generated suite", () => {
     for (const r of results) {
       expect(r.errors, r.name).toEqual([]);
       expect(r.warnings, r.name).toEqual([]);
-      // UNUSED_MESH_WEIGHTS is inherent to the Mesh_Morph "node.weights override mesh.weights" cases
-      expect(r.infos.filter((i) => i.code !== "UNUSED_MESH_WEIGHTS"), r.name).toEqual([]);
+      // Allowed INFOs: UNUSED_MESH_WEIGHTS is inherent to the Mesh_Morph "node.weights override
+      // mesh.weights" cases; UNUSED_OBJECT comes from the intentional TEXCOORD decoys in Material_Base.
+      expect(r.infos.filter((i) => i.code !== "UNUSED_MESH_WEIGHTS" && i.code !== "UNUSED_OBJECT"), r.name).toEqual([]);
     }
   }, 120_000);
 });
