@@ -266,11 +266,13 @@ environment. Selection is remembered in `localStorage` and in the URL: `generate
 
 ## Render harness
 
-`pnpm render [--renderer three|sample|all] [--feature id] [--out DIR] [--goldens DIR]` (Node only, `harness/`) renders every
+`pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--feature id] [--out DIR] [--goldens DIR]` (Node only, `harness/`) renders every
 manifest test, and every mutant that has a JSON `rewrite`, in headless Playwright Chromium (SwiftShader WebGL) with a fixed
-orthographic front camera fitted to the asset bounds. Renderers: three.js 0.180.0 (ambient PI, no tone mapping, sRGB) and the
+orthographic front camera fitted to the asset bounds. Renderers: three.js 0.180.0 (ambient PI, no tone mapping, sRGB), the
 Khronos glTF Sample Renderer 1.2.0 (white uniform HDR environment, no tone mapping, orthographic camera node injected into the
-asset). Marker AABBs are projected to pixel rectangles and classified with `classifyColour`:
+asset) and Babylon.js 9.38.1 (hemispheric white ambient light, no tone mapping, no environment; left-handed, so the camera is
+mapped through the loader's `__root__` X mirror by `babylonCamera`; staging shared with the site viewer in
+`site/viewers/babylonStage.ts`). Marker AABBs are projected to pixel rectangles and classified with `classifyColour`:
 
 | Check | Rule (`harness/thresholds.ts`) |
 | --- | --- |
@@ -286,3 +288,9 @@ Mutants without a `rewrite` (evaluator-only) and mutated assets a renderer canno
 With `--goldens DIR` (an output tree's `Positive/` or the site's `assets/`) the three.js renders are written to
 `<Group>/<Name>/screenshot/screenshot.png` and `fail-<mutant>.png`, and group READMEs gain thumbnail and failure-mode columns
 (`generate`/`check` pick up screenshots already in `--out`; without them output is unchanged). Screenshots are never committed.
+
+Sharding and CI: `--shard i/n` renders a deterministic round-robin slice of the test list, and
+`pnpm render:merge <dir>... --out DIR [--goldens DIR]` merges partial report directories (report.json, images, and any
+`<dir>/goldens` trees) into one report with recomputed summaries; it exits 1 on unexpected failures. CI runs a renderer x shard
+matrix plus a merge job. A real asset whose renderer page hangs or crashes is retried on a fresh page (up to 2 times; `retries`
+in report.json); corrupt mutants that fail to load are never retried. The HTML report highlights tests where renderers differ.
