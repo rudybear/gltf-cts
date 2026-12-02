@@ -1,0 +1,145 @@
+/** Pure pixel classification of marker regions (no node:/DOM imports). */
+import type { MarkerMeta } from "../src/oracle/types";
+import { classifyColour } from "../src/raster/markers";
+import { projectBox, shrinkRect, type OrthoCamera, type PixelRect } from "./camera";
+import { THRESHOLDS, type Thresholds } from "./thresholds";
+
+/** RGBA8 pixels, row-major, top row first. */
+export interface Pixels {
+  width: number;
+  height: number;
+  data: Uint8Array | Uint8ClampedArray;
+}
+
+export interface RegionStats {
+  /** Pixels classified. */
+  n: number;
+  green: number;
+  red: number;
+  other: number;
+  /** Mean colour (RGB, 0..255) of the classified pixels. */
+  mean: [number, number, number];
+}
+
+export interface MarkerStats extends RegionStats {
+  id: string;
+  cell?: string;
+  oracle: MarkerMeta["oracle"];
+  /** How pixels were chosen: shrunken rectangle, sample-point patches, or nothing (off-screen). */
+  mode: "area" | "points";
+  /** Fractions of n. */
+  fGreen: number;
+  fRed: number;
+  /** comparePair only: reference marker id and max-channel difference of the mean colours. */
+  pair?: { with: string; diff: number };
+}
+
+const emptyStats = (): RegionStats => ({ n: 0, green: 0, red: 0, other: 0, mean: [0, 0, 0] });
+
+/** Classify the pixels whose centres lie inside the rectangle. */
+export function regionStats(img: Pixels, r: PixelRect): RegionStats {
+  const s = emptyStats();
+  const sum = [0, 0, 0];
+  const xa = Math.max(0, Math.ceil(r.x0 - 0.5));
+  const xb = Math.min(img.width - 1, Math.floor(r.x1 - 0.5));
+  const ya = Math.max(0, Math.ceil(r.y0 - 0.5));
+  const yb = Math.min(img.height - 1, Math.floor(r.y1 - 0.5));
+  for (let y = ya; y <= yb; y++)
+    for (let x = xa; x <= xb; x++) {
+      const i = (y * img.width + x) * 4;
+      const px = [img.data[i], img.data[i + 1], img.data[i + 2]];
+      const c = classifyColour(px);
+      s[c]++;
+      s.n++;
+      for (let k = 0; k < 3; k++) sum[k] += px[k];
+    }
+  if (s.n) s.mean = sum.map((v) => v / s.n) as [number, number, number];
+  return s;
+}
+
+/** Merge several regions' counts (pooled fractions and pixel-weighted mean). */
+export function mergeStats(list: RegionStats[]): RegionStats {
+  const s = emptyStats();
+  const sum = [0, 0, 0];
+  for (const r of list) {
+    s.n += r.n; s.green += r.green; s.red += r.red; s.other += r.other;
+    for (let k = 0; k < 3; k++) sum[k] += r.mean[k] * r.n;
+  }
+  if (s.n) s.mean = sum.map((v) => v / s.n) as [number, number, number];
+  return s;
+}
+
+/** Max per-channel absolute difference of two colours (0..255). */
+export const colourDistance = (a: number[], b: number[]): number => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+
+const frac = (n: number, total: number) => (total ? n / total : 0);
+
+/**
+ * Stats for one marker. With `samplePoints` (uvSelect-style markers whose art is white with a few
+ * coloured features) small patches are classified around each point; otherwise the marker rectangle,
+ * shrunk by `t.shrink`, is classified as a whole.
+ */
+export function markerStats(img: Pixels, size: { width: number; height: number }, cam: OrthoCamera, m: MarkerMeta, t: Thresholds = THRESHOLDS): MarkerStats {
+  const rect = projectBox(cam, size, m.box);
+  let region: RegionStats;
+  let mode: MarkerStats["mode"];
+  if (m.samplePoints?.length && m.oracle !== "comparePair" && m.oracle !== "goldenOnly") {
+    mode = "points";
+    const w = rect.x1 - rect.x0;
+    const h = rect.y1 - rect.y0;
+    const rad = Math.max(1, Math.min(3, Math.round(Math.min(w, h) / t.patchDivisor)));
+    region = mergeStats(
+      m.samplePoints.map((p) => {
+        const cx = rect.x0 + p.s * w;
+        const cy = rect.y0 + p.t * h;
+        return regionStats(img, { x0: cx - rad, y0: cy - rad, x1: cx + rad, y1: cy + rad });
+      })
+    );
+  } else {
+    mode = "area";
+    region = regionStats(img, shrinkRect(rect, t.shrink));
+  }
+  return { id: m.id, cell: m.cell, oracle: m.oracle, mode, ...region, fGreen: frac(region.green, region.n), fRed: frac(region.red, region.n) };
+}
+
+/** Stats for every marker of an asset; comparePair markers also get the colour distance to their reference. */
+export function assetStats(img: Pixels, size: { width: number; height: number }, cam: OrthoCamera, markers: MarkerMeta[], t: Thresholds = THRESHOLDS): MarkerStats[] {
+  const stats = markers.map((m) => markerStats(img, size, cam, m, t));
+  markers.forEach((m, i) => {
+    if (m.oracle !== "comparePair" || !m.pairWith) return;
+    const j = markers.findIndex((o, k) => k !== i && o.id === m.pairWith && o.cell === m.cell);
+    if (j >= 0) stats[i].pair = { with: m.pairWith, diff: colourDistance(stats[i].mean, stats[j].mean) };
+  });
+  return stats;
+}
+
+/** goldenOnly markers (and comparePair markers without a resolvable reference) carry no assertion. */
+export const isAsserted = (s: MarkerStats): boolean => (s.oracle === "comparePair" ? !!s.pair : s.oracle !== "goldenOnly");
+
+/** Real asset: does this marker show what a correct viewer shows? */
+export function markerPasses(s: MarkerStats, t: Thresholds = THRESHOLDS): boolean {
+  if (s.n === 0) return false;
+  if (s.oracle === "comparePair") return !!s.pair && s.pair.diff <= t.pairTolerance;
+  return s.fGreen >= t.realGreenMin && s.fRed <= t.realRedMax;
+}
+
+/** Mutant render: does this marker visibly show the failure? */
+export function markerCatches(s: MarkerStats, t: Thresholds = THRESHOLDS): boolean {
+  if (s.n === 0) return false;
+  if (s.oracle === "comparePair") return !!s.pair && s.pair.diff > t.pairTolerance;
+  return s.fRed >= t.mutantRedMin || s.fGreen < t.mutantGreenMax;
+}
+
+export type Verdict = "pass" | "fail" | "info";
+export type MutantVerdict = "caught" | "missed" | "info";
+
+export function judgeReal(stats: MarkerStats[], t: Thresholds = THRESHOLDS): Verdict {
+  const asserted = stats.filter(isAsserted);
+  if (!asserted.length) return "info";
+  return asserted.every((s) => markerPasses(s, t)) ? "pass" : "fail";
+}
+export function judgeMutant(stats: MarkerStats[], t: Thresholds = THRESHOLDS): MutantVerdict {
+  const asserted = stats.filter(isAsserted);
+  if (!asserted.length) return "info";
+  return asserted.some((s) => markerCatches(s, t)) ? "caught" : "missed";
+}

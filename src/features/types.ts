@@ -22,7 +22,12 @@ export interface Mutant {
   rewrite?(json: any, p: Params): void; // eslint-disable-line @typescript-eslint/no-explicit-any
   /** Geometric oracles: evaluator behaviour of this broken viewer (e.g. ignoring the determinant rule). */
   evalOptions?: EvalOptions;
+  /** False when the mutant is a no-op for these params (it is then left out of the manifest). Default: true. */
+  appliesTo?(p: Params): boolean;
 }
+
+/** Loosely typed glTF JSON, as seen by mutant rewrites. */
+export type GltfJson = Record<string, any>;
 
 export interface FeatureModule {
   /** Stable id, e.g. "sampler.wrap". */

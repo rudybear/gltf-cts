@@ -31,6 +31,8 @@ export interface MarkerMeta {
   box: Box;
   /** Colour a correct viewer shows at the sample points. */
   expected: "green";
+  /** comparePair: id of the reference marker (same cell) whose mean colour this marker must match. */
+  pairWith?: string;
   samplePoints?: SamplePoint[];
   uvSelect?: UvSelectInfo;
   /**

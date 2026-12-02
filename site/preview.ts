@@ -4,11 +4,21 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
+/** A fixed orthographic front camera (world units) and an exact pixel size: used by the render harness. */
+export interface FixedView {
+  width: number;
+  height: number;
+  cx: number;
+  cy: number;
+  halfW: number;
+  halfH: number;
+}
+
 export interface Preview {
   /** Load a .glb / .gltf by URL. */
   loadUrl(url: string): Promise<void>;
   /** Load a GLB (binary) or self-contained .gltf (embedded) from memory. */
-  loadBytes(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void>;
+  loadBytes(bytes: Uint8Array, kind: "glb" | "gltf", fixed?: FixedView): Promise<void>;
   /** Remove the current model (e.g. after an invalid parameter combination). */
   clear(): void;
 }
@@ -33,10 +43,22 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     renderer.setSize(w, canvas.clientHeight || w, false);
   }
 
-  function show(root: Object3D): void {
+  function show(root: Object3D, fixed?: FixedView): void {
     if (current) scene.remove(current);
     current = root;
     scene.add(root);
+    if (fixed) {
+      renderer.setPixelRatio(1);
+      renderer.setSize(fixed.width, fixed.height, false);
+      camera.left = fixed.cx - fixed.halfW; camera.right = fixed.cx + fixed.halfW;
+      camera.top = fixed.cy + fixed.halfH; camera.bottom = fixed.cy - fixed.halfH;
+      camera.position.set(fixed.cx, fixed.cy, new Box3().setFromObject(root).max.z + 10);
+      camera.lookAt(fixed.cx, fixed.cy, 0);
+      camera.updateProjectionMatrix();
+      renderer.render(scene, camera);
+      canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1);
+      return;
+    }
     resize();
     const box = new Box3().setFromObject(root);
     const c = box.getCenter(new Vector3());
@@ -64,8 +86,8 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
       current = undefined;
       renderer.render(scene, camera);
     },
-    async loadBytes(bytes, kind) {
-      show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)));
+    async loadBytes(bytes, kind, fixed) {
+      show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)), fixed);
     }
   };
 }

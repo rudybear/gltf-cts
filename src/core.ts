@@ -95,6 +95,7 @@ export function buildSheetAsset(f: FeatureModule, plans: TestPlan[]): AssetResul
 
 function mutantsFor(f: FeatureModule, params: Params): ManifestMutant[] {
   return (f.mutants ?? [])
+    .filter((m) => !m.appliesTo || m.appliesTo(params))
     .map((m) => ({ id: m.id, description: m.description, viewer: m.mutate(params) }))
     .filter((m) => !sameParams(m.viewer, params));
 }
