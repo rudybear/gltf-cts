@@ -31,7 +31,7 @@ Phase 1 covers the static features of core glTF 2.0, in 16 feature groups with 1
 - image formats and containers;
 - sampler wrap and filter modes.
 
-Animation, cameras, extensions, glTF 2.1 and negative (invalid) cases are planned follow-ups.
+Cameras are covered by five more groups (68 tests, see [Camera tests](#camera-tests)). Animation, extensions, glTF 2.1 and negative (invalid) cases are planned follow-ups.
 
 Every asset passes the Khronos glTF-Validator with 0 errors and 0 warnings, and generation is
 byte-deterministic.
@@ -46,15 +46,15 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 <!-- coverage-summary -->
 | status | items | meaning |
 | --- | ---: | --- |
-| covered | 92 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive) and a mutant shows a red X for it |
+| covered | 110 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive) and a mutant shows a red X for it |
 | weak | 39 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it) |
 | partial | 3 | some enum values are missing (e.g. `accessor.componentType` 5120 / 5122, morph targets NORMAL / TANGENT / COLOR_0) |
-| planned | 31 | animations and cameras (time-based oracles, a follow-up) |
+| planned | 16 | animations (time-based oracles, a follow-up) |
 | not covered | 20 | no module exercises it (e.g. default material, GLB container, `extensionsUsed`) |
 | n/a | 6 | not visually testable (metadata, hints) |
 <!-- /coverage-summary -->
 
-That is 49.7% of the 185 testable items covered, 72.4% at least touched. The page also joins the CI render report
+That is 58.5% of the 188 testable items covered, 80.9% at least touched (Cameras: 18 of 18 covered, was 15 planned). The page also joins the CI render report
 (`render/report.json`, any renderer) to show pass counts per item and renderer.
 
 Updating the declarations: a feature module lists what it really exercises in `covers` (spec ids and `behaviour.*` ids) and may narrow an id to the
@@ -121,6 +121,7 @@ Marker techniques follow the Khronos glTF-Sample-Assets test models:
 | `uvSelect` | UVs / wrap modes land on a check or an X region of an atlas |
 | `subtractive` | vertex colour multiplies the X away |
 | `comparePair`, `goldenOnly` | compare to a reference neighbour / golden screenshot only |
+| camera "peephole" (`occlude` / `reveal`) | seen THROUGH the asset's camera the green tiles fill the frame; wrong projection parameters show red or cut the tile frames (see below) |
 
 A **cell** is a 1x1 world-unit test fixture in the XY plane facing +Z: neutral backplate, the test
 object and markers at small +z offsets, and a label quad below with the parameter text. A **sheet**
@@ -131,6 +132,36 @@ Every marker is recorded in `manifest.json` (world-space AABB, expected colour, 
 every module declares **mutants**: what a broken viewer would do. A CPU oracle simulator proves in
 the unit tests that the correct reading is green at every marker point and each mutant is red at
 least once, so a marker that cannot catch its failure fails the build.
+
+## Camera tests
+
+A camera test only means something when the viewer renders **through the asset's own camera**. In most viewers that is a user choice
+(Khronos Sample Viewer: Camera drop-down; three.js and Babylon.js demos: select the glTF camera; `<model-viewer>` cannot). Through the free
+camera a camera asset is a pile of unrelated quads. The manifest says which camera (`assetCamera`, an index into `cameras`) and at which
+viewport size (`viewport`) the oracle holds; the site's viewers have a **Camera** selector (free camera plus every glTF camera) and open camera
+tests on `assetCamera` with the stage shaped like `viewport`; the render harness renders through `cameras[assetCamera]` at exactly that size.
+
+| Group | Tests | Axes | What is checked (spec: Cameras / Projection Matrices) |
+| --- | ---: | --- | --- |
+| `Camera_Perspective` | 36 | yfov (rad) x viewport (1:1, 5:3, 3:5) x aspectRatio (given / absent) x zfar (finite / absent) | yfov is the VERTICAL FOV in radians; effective aspect = `aspectRatio` or the viewport's; absent zfar renders |
+| `Camera_Orthographic` | 6 | xmag:ymag (1:1, 5:3, 3:5) x scale | xmag / ymag are HALF extents; depth does not change size |
+| `Camera_Clipping` | 6 | projection x znear (small / large) x zfar (finite / absent) | red X closer than znear and beyond zfar are clipped, tiles just inside stay, absent zfar = infinite projection (tiles out to depth 5e6) |
+| `Camera_Pose` | 10 | pose (identity, translated, rotated, two parents, non-uniformly scaled parent) x projection | camera looks down local -Z; view = rotation + translation of the global matrix, scale dropped |
+| `Camera_Multiple` | 10 | count x pick x node order | the camera index a viewer renders through; node order != camera order |
+
+Every piece is authored in view space and sized to an exact NDC rectangle of the correct view (tile at depth d: half height d * tan(yfov / 2),
+half width times the effective aspect; orthographic: xmag / ymag). Green check tiles at several depths meet edge to edge; a red backdrop behind,
+a red wall behind the camera and red X decoys that only a wrong near / far plane lets through stay hidden. Markers are *screen-space*: `screenBox`
+(viewport fractions) plus sample points on every tile's frame bands and check stroke; `forbidRed` regions must show no red (clipped geometry).
+Why a too-**narrow** projection cannot show red: every pixel is one ray, a narrower FOV only re-maps pixels to a subset of the correct view's rays,
+which are all green; such a view is caught because the frame bands move off their sample points ("not green"). Wide views reveal the red backdrop.
+The browser-safe CPU evaluator `src/oracle/cameraEval.ts` ray-casts every sample point through the camera per spec; the unit tests prove the correct
+reading is green everywhere and every mutant (yfov as degrees / horizontal / ignored, aspect fixed 1:1 / inverted, xmag/ymag as full extents / doubled / swapped,
+znear / zfar ignored or off, finite default for an absent zfar, ignored ancestors / own transform, camera looking down +Z, rotation as wxyz, wrong camera) is caught.
+
+Engines differ (see `expected-failures.json`): three.js and Babylon.js keep the camera's ancestor scale in the view matrix (spec: dropped), three.js turns an
+absent `zfar` into 2e6, Babylon.js ignores `aspectRatio` (always the render size's; allowed by the spec when it differs from the viewport), and the
+Khronos Sample Renderer letterboxes a mismatching aspect. The harness pages set the aspect as the spec says (given ratio, else the viewport's).
 
 ## CLI
 

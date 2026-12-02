@@ -32,8 +32,9 @@ async function openPreview(t: ManifestEntry): Promise<void> {
     if (!url) throw new Error("no single-file variant");
     const r = await fetch(url);
     if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-    await panel.show({ bytes: new Uint8Array(await r.arrayBuffer()), kind: url.endsWith(".glb") ? "glb" : "gltf" });
-    status.textContent = t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", ");
+    await panel.show({ bytes: new Uint8Array(await r.arrayBuffer()), kind: url.endsWith(".glb") ? "glb" : "gltf", assetCamera: t.assetCamera, viewport: t.viewport });
+    status.textContent = (t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", "))
+      + (t.assetCamera !== undefined ? ` | camera test: seen through glTF camera ${t.assetCamera} at ${t.viewport?.width}x${t.viewport?.height}` : "");
   } catch (e) {
     status.textContent = `failed: ${(e as Error).message}`;
   }
@@ -77,7 +78,7 @@ function row(t: ManifestEntry): HTMLTableRowElement {
   const primary = primaryFile(t);
   const viewCell = el("td", {});
   if (primary) {
-    const view = el("a", { textContent: "View in Khronos Sample Viewer", href: `${VIEWER}?model=${encodeURIComponent(abs(primary))}` });
+    const view = el("a", { textContent: t.assetCamera !== undefined ? `View in Khronos Sample Viewer (pick camera ${t.assetCamera})` : "View in Khronos Sample Viewer", href: `${VIEWER}?model=${encodeURIComponent(abs(primary))}` });
     view.target = "_blank";
     view.rel = "noopener";
     viewCell.append(view);

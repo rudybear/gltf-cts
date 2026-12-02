@@ -16,6 +16,12 @@ export interface Viewer {
   load(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void>;
   /** Remove the current model and show only the background. */
   clear(): void;
+  /**
+   * Render through glTF camera `index` (`cameras[index]` of the loaded asset; null = the viewer's own free camera) and redraw.
+   * The effective aspect ratio is the camera's `aspectRatio` or, when absent, the stage's. Absent when the engine cannot
+   * render through a glTF camera (model-viewer).
+   */
+  setCamera?(index: number | null): Promise<void> | void;
   dispose(): void;
 }
 

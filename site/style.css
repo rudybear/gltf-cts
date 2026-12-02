@@ -45,3 +45,5 @@ img.shot { width:96px; height:auto; display:block; border:1px solid var(--line);
 .upload { margin:8px 0; }
 #preview-wrap .vstage { max-width:240px; }
 #preview-wrap .vgrid { grid-template-columns:repeat(auto-fill, minmax(200px, 240px)); }
+.vbar select { font-size:13px; }
+.cam-note { color:var(--muted); font-size:13px; }

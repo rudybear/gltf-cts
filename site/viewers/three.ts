@@ -28,5 +28,7 @@ export class ThreeViewer implements Viewer {
 
   clear(): void { this.preview.clear(); }
 
+  setCamera(index: number | null): void { this.preview.setCamera(index); }
+
   dispose(): void { this.preview.clear(); this.canvas.remove(); }
 }

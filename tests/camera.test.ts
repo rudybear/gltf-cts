@@ -3,6 +3,9 @@ import { buildCellAsset, getFeature, manifestFor, planTests, validPermutations, 
 import { cameraVerdict, colourThrough, hitAt, projectionOf, showsRed, throughCamera, viewPose } from "../src/oracle/cameraEval";
 import { geomImage } from "../src/features/geom/common";
 import { identity } from "../src/oracle/mat4";
+import { assetStats, judgeMutant, judgeReal, type Pixels } from "../harness/classify";
+import { fitCamera } from "../harness/camera";
+import type { MarkerMeta } from "../src/oracle/types";
 
 const CAMERA_IDS = ["camera.perspective", "camera.orthographic", "camera.clipping", "camera.pose", "camera.multiple"];
 const dec = new TextDecoder();
@@ -144,5 +147,29 @@ describe("camera evaluator follows the spec", () => {
     expect(viewPose([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])).toBeUndefined(); // a zero column
     expect(viewPose([-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])).toBeUndefined(); // mirrored: det -1
     expect(viewPose(identity())).toEqual(identity());
+  });
+});
+
+describe("render check of camera markers (screenBox / forbidRed)", () => {
+  const W = 100, H = 50;
+  const img = (rgb: number[]): Pixels => {
+    const data = new Uint8Array(W * H * 4);
+    for (let i = 0; i < W * H; i++) data.set([...rgb, 255], i * 4);
+    return { width: W, height: H, data };
+  };
+  const box = { min: [0, 0, 0], max: [0, 0, 0] } as MarkerMeta["box"];
+  const cam = fitCamera({ min: [-1, -1, 0], max: [1, 1, 0] });
+  const green: MarkerMeta = { id: "g", oracle: "occlude", box, expected: "green", screenBox: { x0: 0, y0: 0, x1: 0.5, y1: 1 } };
+  const clipped: MarkerMeta = { id: "c", oracle: "reveal", box, expected: "green", screenBox: { x0: 0.5, y0: 0, x1: 1, y1: 1 }, forbidRed: true };
+  const paint = (p: Pixels, x0: number, x1: number, rgb: number[]) => { for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) p.data.set([...rgb, 255], (y * W + x) * 4); };
+  it("classifies the screen rectangle, not the projected world box; forbidRed needs no green", () => {
+    const p = img([128, 128, 128]);
+    paint(p, 0, 50, [0, 150, 60]);
+    expect(judgeReal(assetStats(p, { width: W, height: H }, cam, [green, clipped]))).toBe("pass");
+    paint(p, 50, 100, [205, 30, 30]); // a red X that should have been clipped
+    expect(judgeReal(assetStats(p, { width: W, height: H }, cam, [green, clipped]))).toBe("fail");
+    expect(judgeMutant(assetStats(p, { width: W, height: H }, cam, [green, clipped]))).toBe("caught");
+    const lost = img([128, 128, 128]); // the green tile is missing
+    expect(judgeMutant(assetStats(lost, { width: W, height: H }, cam, [green]))).toBe("caught");
   });
 });

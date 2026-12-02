@@ -83,7 +83,11 @@ async function run(): Promise<void> {
     if (!glb) parts.push(" (no GLB variant for this combination)");
     result.replaceChildren(...parts);
     result.dataset.name = embedded.name;
-    if (!uploaded) await panel.show(glb ? { bytes: glb.bytes, kind: "glb" } : { bytes: embedded.bytes, kind: "gltf" });
+    const cam = { assetCamera: embedded.entry.assetCamera, viewport: embedded.entry.viewport };
+    if (cam.assetCamera !== undefined)
+      parts.push(` — camera test: render through glTF camera ${cam.assetCamera} at ${cam.viewport!.width}x${cam.viewport!.height} (the viewers below start on it; model-viewer cannot)`);
+    result.replaceChildren(...parts);
+    if (!uploaded) await panel.show(glb ? { bytes: glb.bytes, kind: "glb", ...cam } : { bytes: embedded.bytes, kind: "gltf", ...cam });
   } catch (e) {
     result.replaceChildren();
     delete result.dataset.name;

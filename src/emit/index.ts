@@ -104,6 +104,12 @@ export function groupReadme(group: string, summary: string, axes: string[], test
     "",
     "Open an asset in any glTF viewer: a **green check** means the feature is implemented correctly, a **red X** means it is not.",
     "",
+    ...(tests.some((t) => t.assetCamera !== undefined)
+      ? [
+          "**Camera tests: look THROUGH the asset's camera.** Select the glTF camera named in `manifest.json` (`assetCamera`, 0 unless the group says otherwise) at the viewport size given there (`viewport`): Khronos Sample Viewer: Camera drop-down; three.js / Babylon.js: use the glTF camera; `<model-viewer>` cannot. The free camera shows unrelated quads.",
+          ""
+        ]
+      : []),
     `| ${header.join(" | ")} |`,
     `| ${header.map(() => "---").join(" | ")} |`
   ];

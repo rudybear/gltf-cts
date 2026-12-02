@@ -15,7 +15,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { Viewer, ViewerId } from "./types";
 import { orthoHalfExtents, stageSize } from "./staging";
-import { createBabylonStage, loadIntoScene, unloadContainer, worldBounds } from "./babylonStage";
+import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "./babylonStage";
 
 export class BabylonViewer implements Viewer {
   readonly id: ViewerId = "babylon";
@@ -27,6 +27,7 @@ export class BabylonViewer implements Viewer {
   private camera!: FreeCamera;
   private stage!: HTMLElement;
   private current?: AssetContainer;
+  private selected: number | null = null;
 
   async mount(container: HTMLElement): Promise<void> {
     this.stage = container;
@@ -47,11 +48,26 @@ export class BabylonViewer implements Viewer {
     Object.assign(this.camera, { orthoLeft: -hw, orthoRight: hw, orthoTop: hh, orthoBottom: -hh, minZ: 0.01, maxZ: 100 });
     this.camera.position.set(c.x, c.y, max.z + 10);
     this.camera.setTarget(new Vector3(c.x, c.y, c.z));
+    this.draw();
+  }
+
+  /** Render through the selected glTF camera (the loader's camera for `cameras[index]`; Babylon takes the aspect from the canvas), else the free front camera. */
+  private draw(): void {
+    const gc = this.current && this.selected !== null ? gltfCameraOf(this.current, this.selected) : undefined;
+    this.scene.activeCamera = gc ?? this.camera;
+    const size = stageSize(this.stage);
+    this.engine.setSize(Math.round(size.w * (window.devicePixelRatio || 1)), Math.round(size.h * (window.devicePixelRatio || 1)));
     this.scene.render();
     this.scene.render();
   }
 
+  setCamera(index: number | null): void {
+    this.selected = index;
+    if (this.current) this.draw();
+  }
+
   private unload(): void {
+    this.scene.activeCamera = this.camera;
     unloadContainer(this.current);
     this.current = undefined;
   }
