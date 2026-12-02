@@ -1,0 +1,110 @@
+import { pretty } from "../builder/bytes";
+import type { Format } from "../builder/doc";
+import type { Box, MarkerMeta, OracleKind } from "../oracle/types";
+import type { Params } from "../features/types";
+
+export const GENERATOR_ID = "gltf-cts 0.1.0";
+export const SPEC_VERSION = "2.0";
+
+export const FORMAT_DIRS: Format[] = ["glTF", "glTF-Binary", "glTF-Embedded"];
+
+export interface ManifestMutant {
+  id: string;
+  description: string;
+  /** Params of the (defective) viewer this mutant models; differs from the test's params. */
+  viewer: Params;
+}
+
+export interface ManifestEntry {
+  name: string;
+  group: string;
+  featureId: string;
+  layout: "cell" | "sheet";
+  params: Params;
+  /** Sheets only: the cells' names. */
+  cells?: string[];
+  oracle: OracleKind;
+  bounds: Box;
+  markers: MarkerMeta[];
+  mutants: ManifestMutant[];
+  /** Format -> main file (path relative to the output root). */
+  files: Partial<Record<Format, string>>;
+  metadata: string;
+}
+
+export const pad = (n: number, width: number): string => String(n).padStart(width, "0");
+export const testDir = (group: string, name: string): string => `Positive/${group}/${name}`;
+export const mainFile = (group: string, name: string, format: Format): string =>
+  `${testDir(group, name)}/${format}/${name}.${format === "glTF-Binary" ? "glb" : "gltf"}`;
+
+export function metadataJson(opts: { name: string; group: string; summary: string }): Uint8Array {
+  return pretty({
+    version: 2,
+    legal: [
+      {
+        license: "CC0-1.0",
+        licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/legalcode",
+        artist: "gltf-cts contributors",
+        year: "2026",
+        owner: "Public",
+        what: "Everything",
+        text: "Creative Commons Zero v1.0 Universal",
+        spdx: "CC0-1.0",
+        icon: "https://licensebuttons.net/p/zero/1.0/88x31.png"
+      }
+    ],
+    tags: ["testing", "core"],
+    // Placeholder: golden screenshots are rendered by a later milestone.
+    screenshot: "screenshot/screenshot.png",
+    name: opts.name,
+    path: `./${testDir(opts.group, opts.name)}`,
+    summary: opts.summary,
+    createReadme: false
+  });
+}
+
+export function manifestJson(tests: ManifestEntry[]): Uint8Array {
+  return pretty({ generator: GENERATOR_ID, specVersion: SPEC_VERSION, tests });
+}
+
+/** Same shape as the Khronos interactivity corpus test-index.json. */
+export function testIndexJson(tests: ManifestEntry[]): Uint8Array {
+  return pretty(
+    tests.map((t) => ({
+      label: t.layout === "sheet" ? `${t.group} (sheet)` : `${t.group} ${paramText(t.params)}`,
+      name: t.name,
+      tags: ["testing", "core"],
+      variants: { ...t.files }
+    }))
+  );
+}
+
+export const paramText = (p: Params): string =>
+  Object.entries(p).map(([k, v]) => `${k}=${v}`).join(", ");
+
+export interface ReadmeAxisCol {
+  name: string;
+}
+/** Per-group README: one row per model, a column per axis, links to the variants. */
+export function groupReadme(group: string, summary: string, axes: string[], tests: ManifestEntry[]): Uint8Array {
+  const link = (t: ManifestEntry, f: Format, label: string) =>
+    t.files[f] ? `[${label}](${t.files[f]!.replace(`Positive/${group}/`, "")})` : "";
+  const header = ["Model", ...axes, "glTF", "GLB", "Embedded"];
+  const lines = [
+    `# ${group}`,
+    "",
+    summary,
+    "",
+    "Open an asset in any glTF viewer: a **green check** means the feature is implemented correctly, a **red X** means it is not.",
+    "",
+    `| ${header.join(" | ")} |`,
+    `| ${header.map(() => "---").join(" | ")} |`
+  ];
+  for (const t of tests) {
+    const cols = t.layout === "sheet" ? axes.map(() => "all") : axes.map((a) => String(t.params[a]));
+    lines.push(
+      `| ${t.name} | ${cols.join(" | ")} | ${link(t, "glTF", "glTF")} | ${link(t, "glTF-Binary", "GLB")} | ${link(t, "glTF-Embedded", "Embedded")} |`
+    );
+  }
+  return new TextEncoder().encode(lines.join("\n") + "\n");
+}

@@ -1,0 +1,26 @@
+{
+  "name": "gltf-cts",
+  "version": "0.1.0",
+  "description": "Extensible glTF conformance test suite generator: self-verifying assets (green check = pass, red X = fail)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "private": true,
+  "packageManager": "pnpm@11.18.0",
+  "engines": { "node": ">=22" },
+  "bin": { "gltf-cts": "./bin/gltf-cts.mjs" },
+  "scripts": {
+    "gltf-cts": "tsx src/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "tsx": "^4.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "fflate": "^0.8.2",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

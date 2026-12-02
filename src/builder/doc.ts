@@ -1,0 +1,145 @@
+import { compact, concat, dataUri, f32, padTo, pretty, u16 } from "./bytes";
+import { glb2, T_BIN, T_JSON } from "./glb";
+
+export const GENERATOR = "gltf-cts 0.1.0";
+/** glTF componentType constants. */
+export const CT = { i8: 5120, u8: 5121, i16: 5122, u16: 5123, u32: 5125, f32: 5126 } as const;
+
+export type Format = "glTF" | "glTF-Binary" | "glTF-Embedded";
+export const FORMATS: Format[] = ["glTF", "glTF-Binary", "glTF-Embedded"];
+
+/** Append-only binary buffer; every view starts 4-byte aligned. */
+class BinWriter {
+  parts: Uint8Array[] = [];
+  len = 0;
+  add(bytes: Uint8Array): number {
+    const pad = (4 - (this.len % 4)) % 4;
+    if (pad) {
+      this.parts.push(new Uint8Array(pad));
+      this.len += pad;
+    }
+    const off = this.len;
+    this.parts.push(bytes);
+    this.len += bytes.length;
+    return off;
+  }
+  bytes(): Uint8Array {
+    return padTo(concat(this.parts), 4);
+  }
+  clone(): BinWriter {
+    const c = new BinWriter();
+    c.parts = [...this.parts];
+    c.len = this.len;
+    return c;
+  }
+}
+
+export interface DocImage {
+  name: string;
+  bytes: Uint8Array;
+  mimeType: "image/png" | "image/jpeg";
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * glTF document builder: one buffer, helpers for views/accessors, images that
+ * are materialised as uri / bufferView / data URI depending on the output format.
+ */
+export class Doc {
+  json: Record<string, any>;
+  private w = new BinWriter();
+  images: DocImage[] = [];
+
+  constructor(opts: { version?: string; minVersion?: string } = {}) {
+    this.json = { asset: { version: opts.version ?? "2.0", generator: GENERATOR } };
+    if (opts.minVersion) this.json.asset.minVersion = opts.minVersion;
+  }
+
+  addView(bytes: Uint8Array, extra: Record<string, unknown> = {}): number {
+    const byteOffset = this.w.add(bytes);
+    return this.push("bufferViews", { buffer: 0, byteOffset, byteLength: bytes.length, ...extra });
+  }
+  addAccessor(acc: Record<string, unknown>): number {
+    return this.push("accessors", acc);
+  }
+  /** float32 POSITION accessor (min/max are required for POSITION). */
+  addPositions(values: number[], min: number[], max: number[]): number {
+    const bv = this.addView(f32(values), { target: 34962 });
+    return this.addAccessor({ bufferView: bv, componentType: CT.f32, count: values.length / 3, type: "VEC3", min, max });
+  }
+  /** float32 vertex attribute accessor (NORMAL, TEXCOORD_n...). */
+  addFloats(values: number[], type: "VEC2" | "VEC3" | "VEC4"): number {
+    const n = { VEC2: 2, VEC3: 3, VEC4: 4 }[type];
+    const bv = this.addView(f32(values), { target: 34962 });
+    return this.addAccessor({ bufferView: bv, componentType: CT.f32, count: values.length / n, type });
+  }
+  /** float32 TEXCOORD_0 helper (flat [u,v,u,v,...]). */
+  addTexCoords(values: number[]): number {
+    return this.addFloats(values, "VEC2");
+  }
+  addIndices16(values: number[]): number {
+    const bv = this.addView(u16(values), { target: 34963 });
+    return this.addAccessor({ bufferView: bv, componentType: CT.u16, count: values.length, type: "SCALAR" });
+  }
+  push(key: string, obj: unknown): number {
+    const arr = (this.json[key] ??= []) as unknown[];
+    arr.push(obj);
+    return arr.length - 1;
+  }
+  /** Register an image; its glTF `images[]` entry is produced at finish() per output format. */
+  addImage(name: string, bytes: Uint8Array, mimeType: DocImage["mimeType"] = "image/png"): number {
+    if (this.images.some((i) => i.name === name)) throw new Error(`duplicate image name ${name}`);
+    this.images.push({ name, bytes, mimeType });
+    return this.images.length - 1;
+  }
+  bin(): Uint8Array {
+    return this.w.bytes();
+  }
+
+  /** Legacy-style single document with an embedded/external buffer uri (images must be absent). */
+  finishGltf(bufferUri: string | null = null): Uint8Array {
+    const bin = this.bin();
+    const json = structuredClone(this.json);
+    if (bin.length) json.buffers = [{ byteLength: bin.length, uri: bufferUri ?? dataUri(bin) }];
+    return pretty(json);
+  }
+
+  /**
+   * Render the document for one output format. Returns files keyed by their name
+   * inside the format directory (e.g. `Foo.gltf`, `Foo.bin`, `atlas.png`).
+   */
+  finish(format: Format, base: string): Map<string, Uint8Array> {
+    const json = structuredClone(this.json);
+    const w = this.w.clone();
+    const out = new Map<string, Uint8Array>();
+    const sidecars: [string, Uint8Array][] = [];
+
+    if (this.images.length) {
+      json.images = this.images.map((img) => {
+        if (format === "glTF-Binary") {
+          const byteOffset = w.add(img.bytes);
+          (json.bufferViews ??= []).push({ buffer: 0, byteOffset, byteLength: img.bytes.length });
+          return { name: img.name, bufferView: json.bufferViews.length - 1, mimeType: img.mimeType };
+        }
+        if (format === "glTF-Embedded") return { name: img.name, uri: dataUri(img.bytes, img.mimeType) };
+        const file = `${img.name}.${img.mimeType === "image/png" ? "png" : "jpg"}`;
+        sidecars.push([file, img.bytes]);
+        return { name: img.name, uri: file };
+      });
+    }
+    const bin = w.bytes();
+    if (format === "glTF-Binary") {
+      if (bin.length) json.buffers = [{ byteLength: bin.length }];
+      out.set(`${base}.glb`, glb2([{ type: T_JSON, bytes: compact(json) }, ...(bin.length ? [{ type: T_BIN, bytes: bin }] : [])]));
+    } else if (format === "glTF-Embedded") {
+      if (bin.length) json.buffers = [{ byteLength: bin.length, uri: dataUri(bin) }];
+      out.set(`${base}.gltf`, pretty(json));
+    } else {
+      if (bin.length) json.buffers = [{ byteLength: bin.length, uri: `${base}.bin` }];
+      out.set(`${base}.gltf`, pretty(json));
+      if (bin.length) out.set(`${base}.bin`, bin);
+      for (const [f, b] of sidecars) out.set(f, b);
+    }
+    return out;
+  }
+}

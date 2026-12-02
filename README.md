@@ -1,0 +1,133 @@
+# gltf-cts
+
+An extensible **glTF conformance test suite generator**. Each feature module declares parameter
+axes and validity constraints; the tool emits every valid permutation (full cartesian, or a
+deterministic pairwise subset) as **self-verifying test assets**.
+
+Open an asset in any glTF viewer:
+
+- a **green check** (✓) where the feature is implemented correctly;
+- a **red X** (✗) where it is not.
+
+Failures differ in *shape* as well as colour, so they are readable by colour-blind users.
+
+Assets are generated on demand (`gltf-cts serve`) or written to disk (`gltf-cts generate --out DIR`).
+Generated output is **not committed**; this repo holds only the generator. Assets are CC0-1.0, code is Apache-2.0.
+
+## Marker convention
+
+Marker techniques follow the Khronos glTF-Sample-Assets test models:
+
+| Oracle | Idea |
+| --- | --- |
+| `occlude` / `reveal` | quads z-stacked ~0.01 apart: correct behaviour covers or hides a red X |
+| `uvSelect` | UVs / wrap modes land on a check or an X region of an atlas |
+| `subtractive` | vertex colour multiplies the X away |
+| `comparePair`, `goldenOnly` | compare to a reference neighbour / golden screenshot only |
+
+A **cell** is a 1x1 world-unit test fixture in the XY plane facing +Z: neutral backplate, the test
+object and markers at small +z offsets, and a label quad below with the parameter text. A **sheet**
+lays all cells of a group into one asset (one node per cell, named by params). Materials are plain
+`metallicFactor 0 / roughnessFactor 1`.
+
+Every marker is recorded in `manifest.json` (world-space AABB, expected colour, sample points), and
+every module declares **mutants**: what a broken viewer would do. A CPU oracle simulator proves in
+the unit tests that the correct reading is green at every marker point and each mutant is red at
+least once, so a marker that cannot catch its failure fails the build.
+
+## CLI
+
+```
+pnpm install
+pnpm gltf-cts list
+pnpm gltf-cts generate [--feature id] [--where axis=v1,v2;axis2=v] [--coverage full|pairwise]
+                       [--format glb,gltf,embedded] [--layout cells,sheet] [--out DIR]   # default DIR: Output
+pnpm gltf-cts check [--out DIR]     # determinism self-check; with --out, also verifies the tree on disk
+pnpm gltf-cts validate [DIR]        # gltf-validator over every .gltf/.glb (fails on any error)
+pnpm gltf-cts serve [--port 8090] [--host 127.0.0.1]
+```
+
+Output tree (identical for `generate --out` and the server's `/assets/...` mirror):
+
+```
+Output/manifest.json  Output/test-index.json
+Output/Positive/<Group>/README.md
+Output/Positive/<Group>/<Group>_<NN>/{glTF,glTF-Binary,glTF-Embedded}/<Group>_<NN>.*
+Output/Positive/<Group>/<Group>_<NN>/metadata.json
+Output/Positive/<Group>/<Group>_Sheet/...
+```
+
+`NN` is the index among *all* valid permutations of the feature, so a name always means the same
+parameters regardless of `--where` / `--coverage`. Output is byte-deterministic: fixed
+`asset.generator` (`gltf-cts 0.1.0`), no timestamps, PNGs use stored deflate blocks (no zlib).
+
+## Server
+
+`gltf-cts serve` is a plain `node:http` server on top of the same pure core
+(`generateSuite` / `generateOne`); physical generation with `generate --out` is still supported.
+
+| Endpoint | |
+| --- | --- |
+| `GET /` | HTML index with download links and a "View in Khronos Sample Viewer" link per test |
+| `GET /api/features` | features, axes, value domains, full/pairwise counts |
+| `GET /api/tests?feature=&where=a=v1,v2;b=v&coverage=full\|pairwise` | manifest entries |
+| `GET /api/manifest.json`, `/api/test-index.json` | whole suite for the query |
+| `GET /assets/<Group>/<Name>/glTF-Binary/<Name>.glb` | also `glTF-Embedded/<Name>.gltf`, `glTF/<file>` (.gltf + .bin + .png), `metadata.json`; same for `<Group>_Sheet` |
+| `GET /asset?feature=sampler.wrap&wrapS=REPEAT&wrapT=CLAMP_TO_EDGE&samplerPresent=true&format=glb\|embedded` | one permutation by parameters |
+
+Invalid combinations return `400 {"error": ..., "reason": <constraint text>}`; unknown axis or
+value returns 400. Responses carry `Access-Control-Allow-Origin: *`, an `ETag` (sha256, `304` on
+`If-None-Match`), correct `Content-Type` (`model/gltf-binary`, `model/gltf+json`, `image/png`, ...)
+and come from a bounded in-memory LRU cache. Path traversal is rejected.
+
+```sh
+pnpm gltf-cts serve &
+curl -s localhost:8090/api/features | jq '.features[].counts'
+curl -s 'localhost:8090/api/tests?feature=sampler.wrap&where=wrapS=MIRRORED_REPEAT&layout=cells' | jq '.tests[].name'
+curl -o t.glb 'localhost:8090/asset?feature=sampler.wrap&wrapS=REPEAT&wrapT=CLAMP_TO_EDGE&samplerPresent=true'
+curl -i 'localhost:8090/asset?feature=sampler.wrap&wrapS=CLAMP_TO_EDGE&wrapT=REPEAT&samplerPresent=false'   # 400 + reason
+```
+
+**Sample Viewer:** open
+`https://github.khronos.org/glTF-Sample-Viewer-Release/?model=<absolute asset URL>`, e.g.
+`...?model=http%3A%2F%2F127.0.0.1%3A8090%2Fasset%3Ffeature%3Dsampler.wrap%26wrapS%3DREPEAT%26wrapT%3DREPEAT%26samplerPresent%3Dtrue`
+(the CORS header lets the hosted viewer fetch it). The index page builds these links for you.
+
+## Layout and browser-safe core
+
+```
+src/builder   Doc (views/accessors/images), GLB v2, base64, sha256     } browser-safe:
+src/raster    RGBA image, deterministic PNG, 5x7 font, check/X art     } no node:*, no Buffer,
+src/cell      CellBuilder, SheetComposer (+ dedup scene)               } no fs/path/crypto/http
+src/oracle    oracle kinds, marker metadata, uvSelect simulator        } (enforced by a test)
+src/features  FeatureModule contract, registry, Texture_Sampler        }
+src/permute   cartesian, constraints, pairwise, --where parser         }
+src/core.ts   generateSuite / generateOne / planTests / manifestFor    }  exported via src/index.ts
+src/cli.ts, src/server/*, src/node/*, src/validate.ts                  Node-only
+```
+
+## Adding a feature module
+
+1. Create `src/features/myFeature.ts` exporting a `FeatureModule` via `registerFeature({...})`:
+   `id`, `group` (output folder), `summary`, `axes` (`{name, values}`), optional `valid(p)`
+   (`true` or the reason the combination is filtered out), `oracle`, optional `minVersion` /
+   `extensionsUsed`, `build(p, cell)` (use `cell.addQuad` / `cell.addUvMarker` / `cell.addMarker`;
+   markers get their world-space box automatically), and `mutants` (`mutate(p)` = what a broken viewer
+   effectively renders).
+2. For CPU-checkable oracles add `simulate(markers, viewer)`; the generic tests then require green for
+   the correct reading and red for each mutant.
+3. Import it from `src/features/index.ts`. Nothing in `permute`, `emit`, `core`, the CLI or the server
+   changes.
+
+## Texture_Sampler (`sampler.wrap`)
+
+Axes `wrapS`, `wrapT` in {REPEAT, CLAMP_TO_EDGE, MIRRORED_REPEAT} and `samplerPresent`; an absent sampler
+means REPEAT, so `samplerPresent=false` only combines with REPEAT/REPEAT (10 valid of 18). The shared
+256x256 atlas has a green-framed check tile at top-left and red-framed X tiles elsewhere; each marker
+quad's UV window spans exactly one tile and is placed outside [0,1] so only the correct wrap mode lands
+on the check tile. Filters are NEAREST, no mipmaps. See the header of `src/features/textureSampler.ts`.
+
+## Tests / CI
+
+`pnpm test` (vitest), `pnpm typecheck`. CI: install, typecheck, test, `gltf-cts check`,
+`gltf-cts generate --out $RUNNER_TEMP/out`, `gltf-cts validate $RUNNER_TEMP/out`.

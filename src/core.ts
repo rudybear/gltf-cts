@@ -1,0 +1,267 @@
+/**
+ * Pure generator core (browser-safe: no node:* imports, no filesystem).
+ * `generateSuite` -> Map<relPath, bytes> is what the CLI writes and the server serves.
+ */
+import { FORMATS, type Format } from "./builder/doc";
+import { composeCell, composeSheet, type AssetResult, type CellSpec } from "./cell/sheet";
+import {
+  FORMAT_DIRS, groupReadme, mainFile, manifestJson, metadataJson, pad, paramText, testDir, testIndexJson,
+  type ManifestEntry, type ManifestMutant
+} from "./emit";
+import { describeValue, type FeatureModule, type Params } from "./features/types";
+import { getFeature, listFeatures } from "./features/registry";
+import "./features/index";
+import { matchesWhere, pairwise, parseWhere, QueryError, validateWhere, validPermutations, type Where } from "./permute";
+
+export type Coverage = "full" | "pairwise";
+export type Layout = "cells" | "sheet";
+
+export interface Query {
+  /** Feature ids; default all. */
+  features?: string[];
+  where?: Where;
+  coverage?: Coverage;
+  formats?: Format[];
+  layouts?: Layout[];
+}
+
+export interface TestPlan {
+  feature: FeatureModule;
+  params: Params;
+  /** 1-based index among ALL valid permutations of the feature: stable regardless of the query. */
+  index: number;
+  name: string;
+}
+
+const numWidth = (m: FeatureModule): number => Math.max(2, String(validPermutations(m).valid.length).length);
+const sameParams = (a: Params, b: Params) => Object.keys(a).every((k) => a[k] === b[k]);
+
+export function sheetName(m: FeatureModule): string {
+  return `${m.group}_Sheet`;
+}
+
+export function resolveFeatures(ids?: string[]): FeatureModule[] {
+  if (!ids || ids.length === 0) return listFeatures();
+  return ids.map((id) => {
+    const f = getFeature(id);
+    if (!f) throw new QueryError(`unknown feature "${id}"`, { features: listFeatures().map((x) => x.id) });
+    return f;
+  });
+}
+
+/** Resolve the query to concrete tests (no assets built yet). */
+export function planTests(q: Query = {}): TestPlan[] {
+  const where = q.where ?? {};
+  const features = resolveFeatures(q.features);
+  const known = new Set(listFeatures().flatMap((f) => f.axes.map((a) => a.name)));
+  for (const axis of Object.keys(where))
+    if (!features.some((f) => f.axes.some((a) => a.name === axis)))
+      throw new QueryError(`unknown axis "${axis}"`, { axes: [...known] });
+  const plans: TestPlan[] = [];
+  for (const f of features) {
+    const mine: Where = Object.fromEntries(Object.entries(where).filter(([a]) => f.axes.some((x) => x.name === a)));
+    // a feature lacking one of the queried axes cannot satisfy the filter
+    if (Object.keys(mine).length !== Object.keys(where).length) continue;
+    validateWhere(f, mine);
+    const all = validPermutations(f).valid;
+    const w = numWidth(f);
+    const restricted = { axes: f.axes, valid: (p: Params) => (matchesWhere(p, mine) ? (f.valid ? f.valid(p) : true) : "filtered by --where") as true | string };
+    const chosen = q.coverage === "pairwise" ? pairwise(restricted) : all.filter((p) => matchesWhere(p, mine));
+    for (const params of chosen) {
+      const index = all.findIndex((p) => sameParams(p, params)) + 1;
+      plans.push({ feature: f, params, index, name: `${f.group}_${pad(index, w)}` });
+    }
+  }
+  return plans;
+}
+
+export function cellSpec(plan: TestPlan): CellSpec {
+  const { feature: f, params } = plan;
+  return {
+    name: f.axes.map((a) => `${a.name}=${describeValue(a, params[a.name])}`).join(","),
+    labelLines: [plan.name, ...f.axes.map((a) => `${a.name}=${describeValue(a, params[a.name])}`)],
+    build: (cell) => f.build(params, cell)
+  };
+}
+const sceneSpec = (f: FeatureModule) => ({ minVersion: f.minVersion, extensionsUsed: f.extensionsUsed });
+
+export function buildCellAsset(plan: TestPlan): AssetResult {
+  return composeCell(cellSpec(plan), sceneSpec(plan.feature));
+}
+export function buildSheetAsset(f: FeatureModule, plans: TestPlan[]): AssetResult {
+  return composeSheet(`${f.group}: ${plans.length} tests`, plans.map(cellSpec), sceneSpec(f));
+}
+
+function mutantsFor(f: FeatureModule, params: Params): ManifestMutant[] {
+  return (f.mutants ?? [])
+    .map((m) => ({ id: m.id, description: m.description, viewer: m.mutate(params) }))
+    .filter((m) => !sameParams(m.viewer, params));
+}
+
+export interface Rendered {
+  entry: ManifestEntry;
+  /** Files relative to the output root. */
+  files: Map<string, Uint8Array>;
+}
+
+function renderAsset(
+  f: FeatureModule, name: string, layout: "cell" | "sheet", params: Params, asset: AssetResult, formats: Format[],
+  extra: Partial<ManifestEntry>, emit = true
+): Rendered {
+  const files = new Map<string, Uint8Array>();
+  const entryFiles: ManifestEntry["files"] = {};
+  for (const fmt of formats) {
+    if (emit) for (const [rel, bytes] of asset.doc.finish(fmt, name)) files.set(`${testDir(f.group, name)}/${fmt}/${rel}`, bytes);
+    entryFiles[fmt] = mainFile(f.group, name, fmt);
+  }
+  const metaRel = `${testDir(f.group, name)}/metadata.json`;
+  if (emit)
+    files.set(
+      metaRel,
+      metadataJson({
+        name,
+        group: f.group,
+        summary: layout === "sheet" ? `${f.summary} Sheet containing every selected permutation.` : `${f.summary} ${paramText(params)}.`
+      })
+    );
+  return {
+    files,
+    entry: {
+      name, group: f.group, featureId: f.id, layout, params, oracle: f.oracle, bounds: asset.bounds, markers: asset.markers,
+      mutants: layout === "cell" ? mutantsFor(f, params) : [], files: entryFiles, metadata: metaRel, ...extra
+    }
+  };
+}
+
+export function renderTest(plan: TestPlan, formats: Format[] = FORMATS, emit = true): Rendered {
+  return renderAsset(plan.feature, plan.name, "cell", plan.params, buildCellAsset(plan), formats, {}, emit);
+}
+export function renderSheet(f: FeatureModule, plans: TestPlan[], formats: Format[] = FORMATS, emit = true): Rendered {
+  return renderAsset(f, sheetName(f), "sheet", {}, buildSheetAsset(f, plans), formats, { cells: plans.map((p) => cellSpec(p).name) }, emit);
+}
+
+export interface Suite {
+  files: Map<string, Uint8Array>;
+  tests: ManifestEntry[];
+}
+
+/** Everything the query asks for, as relPath -> bytes (including READMEs, manifest.json, test-index.json). */
+export function generateSuite(q: Query = {}): Suite {
+  return suite(q, true);
+}
+
+/** Manifest entries only (markers, params, file paths) without encoding any asset bytes. */
+export function manifestFor(q: Query = {}): ManifestEntry[] {
+  return suite(q, false).tests;
+}
+
+export const FORMAT_ALIASES: Record<string, Format> = {
+  glb: "glTF-Binary", "glTF-Binary": "glTF-Binary", gltf: "glTF", glTF: "glTF", embedded: "glTF-Embedded", "glTF-Embedded": "glTF-Embedded"
+};
+export function parseFormats(list: string | undefined): Format[] | undefined {
+  if (!list) return undefined;
+  return list.split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
+    const f = FORMAT_ALIASES[s];
+    if (!f) throw new QueryError(`unknown format "${s}"`, { formats: Object.keys(FORMAT_ALIASES) });
+    return f;
+  });
+}
+export function parseLayouts(list: string | undefined): Layout[] | undefined {
+  if (!list) return undefined;
+  return list.split(",").map((s) => s.trim()).filter(Boolean).map((s) => {
+    if (s !== "cells" && s !== "sheet") throw new QueryError(`unknown layout "${s}"`, { layouts: ["cells", "sheet"] });
+    return s;
+  });
+}
+
+/** Build a Query from URL-style parameters (feature, where, coverage, format, layout); used by the CLI and the server. */
+export function queryFromParams(get: (k: string) => string[]): Query {
+  const cov = get("coverage")[0];
+  if (cov && cov !== "full" && cov !== "pairwise") throw new QueryError(`unknown coverage "${cov}"`, { coverage: ["full", "pairwise"] });
+  const features = get("feature").flatMap((s) => s.split(",")).map((s) => s.trim()).filter(Boolean);
+  return {
+    features: features.length ? features : undefined,
+    where: parseWhere(get("where")),
+    coverage: cov as Coverage | undefined,
+    formats: parseFormats(get("format").join(",") || undefined),
+    layouts: parseLayouts(get("layout").join(",") || undefined)
+  };
+}
+
+function suite(q: Query, emit: boolean): Suite {
+  const formats = (q.formats?.length ? q.formats : FORMATS).slice().sort((a, b) => FORMAT_DIRS.indexOf(a) - FORMAT_DIRS.indexOf(b));
+  const layouts = q.layouts?.length ? q.layouts : (["cells", "sheet"] as Layout[]);
+  const plans = planTests(q);
+  const files = new Map<string, Uint8Array>();
+  const tests: ManifestEntry[] = [];
+  const groups = [...new Set(plans.map((p) => p.feature))];
+  for (const f of groups) {
+    const mine = plans.filter((p) => p.feature === f);
+    const rows: ManifestEntry[] = [];
+    if (layouts.includes("cells"))
+      for (const plan of mine) {
+        const r = renderTest(plan, formats, emit);
+        for (const [k, v] of r.files) files.set(k, v);
+        rows.push(r.entry);
+      }
+    if (layouts.includes("sheet")) {
+      const r = renderSheet(f, mine, formats, emit);
+      for (const [k, v] of r.files) files.set(k, v);
+      rows.push(r.entry);
+    }
+    if (emit) files.set(`Positive/${f.group}/README.md`, groupReadme(f.group, f.summary, f.axes.map((a) => a.name), rows));
+    tests.push(...rows);
+  }
+  if (emit) {
+    files.set("manifest.json", manifestJson(tests));
+    files.set("test-index.json", testIndexJson(tests));
+  }
+  return { files, tests };
+}
+
+export interface OneResult {
+  name: string;
+  /** Path of the asset relative to the output root. */
+  path: string;
+  bytes: Uint8Array;
+  /** All files of this test (all given formats), relative to the output root. */
+  files: Map<string, Uint8Array>;
+  entry: ManifestEntry;
+}
+
+/** One permutation by explicit parameters in one format. Throws QueryError (with the constraint reason) when invalid. */
+export function generateOne(featureId: string, params: Params, format: Format = "glTF-Binary"): OneResult {
+  const f = resolveFeatures([featureId])[0];
+  const where: Where = {};
+  for (const a of f.axes) {
+    if (!(a.name in params)) throw new QueryError(`missing parameter "${a.name}"`, { axes: f.axes.map((x) => ({ name: x.name, values: x.values.map(String) })) });
+    where[a.name] = [String(params[a.name])];
+  }
+  for (const k of Object.keys(params))
+    if (!f.axes.some((a) => a.name === k)) throw new QueryError(`unknown axis "${k}" for feature ${f.id}`, { axes: f.axes.map((a) => a.name) });
+  validateWhere(f, where);
+  const full: Params = {};
+  for (const a of f.axes) full[a.name] = a.values.find((v) => String(v) === where[a.name][0])!;
+  const ok = f.valid ? f.valid(full) : true;
+  if (ok !== true) throw new QueryError("invalid parameter combination", { reason: ok });
+  const plan = planTests({ features: [featureId], where, coverage: "full" })[0];
+  const r = renderTest(plan, [format]);
+  const path = mainFile(f.group, plan.name, format);
+  return { name: plan.name, path, bytes: r.files.get(path)!, files: r.files, entry: r.entry };
+}
+
+/** Counts shown by `list` and /api/features. */
+export function describeFeature(f: FeatureModule) {
+  const { valid, rejected } = validPermutations(f);
+  return {
+    id: f.id,
+    group: f.group,
+    summary: f.summary,
+    oracle: f.oracle,
+    minVersion: f.minVersion ?? "2.0",
+    axes: f.axes.map((a) => ({ name: a.name, values: a.values.map(String) })),
+    counts: { cartesian: valid.length + rejected.length, full: valid.length, pairwise: pairwise(f).length },
+    mutants: (f.mutants ?? []).map((m) => ({ id: m.id, description: m.description }))
+  };
+}
+
