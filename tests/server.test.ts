@@ -18,7 +18,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gltf-cts-"));
-  writeTree(tmp, generateSuite().files);
+  writeTree(tmp, generateSuite({ features: ["sampler.wrap"] }).files);
 });
 afterAll(async () => {
   await new Promise((r) => server.close(r));
@@ -158,11 +158,11 @@ describe("server", () => {
   it("api/tests, manifest.json and test-index.json follow the query and match the generator", async () => {
     const t = (await (await fetch(`${base}/api/tests?feature=sampler.wrap&where=wrapS=MIRRORED_REPEAT;wrapT=REPEAT,CLAMP_TO_EDGE&layout=cells`)).json()) as { tests: { name: string; params: Record<string, unknown> }[] };
     expect(t.tests.map((x) => x.name)).toEqual(["Texture_Sampler_08", "Texture_Sampler_09"]);
-    const pw = (await (await fetch(`${base}/api/tests?coverage=pairwise&layout=cells`)).json()) as { tests: unknown[] };
+    const pw = (await (await fetch(`${base}/api/tests?feature=sampler.wrap&coverage=pairwise&layout=cells`)).json()) as { tests: unknown[] };
     expect(pw.tests).toHaveLength(10);
-    const m = await (await fetch(`${base}/api/manifest.json`)).text();
-    expect(m).toBe(Buffer.from(generateSuite().files.get("manifest.json")!).toString());
-    const idx = (await (await fetch(`${base}/api/test-index.json`)).json()) as { name: string }[];
+    const m = await (await fetch(`${base}/api/manifest.json?feature=sampler.wrap`)).text();
+    expect(m).toBe(Buffer.from(generateSuite({ features: ["sampler.wrap"] }).files.get("manifest.json")!).toString());
+    const idx = (await (await fetch(`${base}/api/test-index.json?feature=sampler.wrap`)).json()) as { name: string }[];
     expect(idx[0].name).toBe("Texture_Sampler_01");
     expect((await fetch(`${base}/api/tests?where=bogus=1`)).status).toBe(400);
     expect((await fetch(`${base}/api/tests?coverage=weird`)).status).toBe(400);

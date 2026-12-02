@@ -40,7 +40,8 @@ export interface DocImage {
   mimeType: "image/png" | "image/jpeg";
   /**
    * Force how the image is referenced: "uri" (separate file; only honoured in the `glTF` folder
-   * layout, other containers use their default), "bufferView" or "dataUri". Default: by container.
+   * layout), "bufferView", or "dataUri" (not honoured inside a GLB). Where a forced source cannot be
+   * honoured, or when unset, the container default applies.
    */
   source?: "uri" | "bufferView" | "dataUri";
 }
@@ -121,7 +122,8 @@ export class Doc {
 
     if (this.images.length) {
       json.images = this.images.map((img) => {
-        const src = img.source === "uri" && format !== "glTF" ? undefined : img.source;
+        // "uri" needs the glTF folder layout; a data URI inside a GLB is discouraged (validator warning)
+        const src = (img.source === "uri" && format !== "glTF") || (img.source === "dataUri" && format === "glTF-Binary") ? undefined : img.source;
         if (src === "bufferView" || (!src && format === "glTF-Binary")) {
           const byteOffset = w.add(img.bytes);
           (json.bufferViews ??= []).push({ buffer: 0, byteOffset, byteLength: img.bytes.length });

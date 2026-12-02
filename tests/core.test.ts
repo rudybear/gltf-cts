@@ -5,14 +5,14 @@ const dec = new TextDecoder();
 
 describe("generateSuite", () => {
   it("is byte-deterministic (generate twice -> identical bytes)", () => {
-    const a = generateSuite().files;
-    const b = generateSuite().files;
+    const a = generateSuite({ features: ["sampler.wrap"] }).files;
+    const b = generateSuite({ features: ["sampler.wrap"] }).files;
     expect([...a.keys()]).toEqual([...b.keys()]);
     for (const [k, v] of a) expect(Buffer.from(v).equals(Buffer.from(b.get(k)!)), k).toBe(true);
   });
 
   it("emits the documented tree", () => {
-    const { files } = generateSuite();
+    const { files } = generateSuite({ features: ["sampler.wrap"] });
     const keys = [...files.keys()];
     for (const f of ["glTF/Texture_Sampler_03.gltf", "glTF/Texture_Sampler_03.bin", "glTF-Binary/Texture_Sampler_03.glb", "glTF-Embedded/Texture_Sampler_03.gltf"])
       expect(keys).toContain(`Positive/Texture_Sampler/Texture_Sampler_03/${f}`);
@@ -28,7 +28,7 @@ describe("generateSuite", () => {
   });
 
   it("manifest.json and test-index.json have the documented shape", () => {
-    const { files, tests } = generateSuite();
+    const { files, tests } = generateSuite({ features: ["sampler.wrap"] });
     const m = JSON.parse(dec.decode(files.get("manifest.json")!));
     expect(m.generator).toBe("gltf-cts 0.1.0");
     expect(m.specVersion).toBe("2.0");
@@ -44,11 +44,11 @@ describe("generateSuite", () => {
     expect(idx[0]).toMatchObject({ name: "Texture_Sampler_01", tags: ["testing", "core"] });
     expect(idx[0].variants["glTF-Binary"]).toBe("Positive/Texture_Sampler/Texture_Sampler_01/glTF-Binary/Texture_Sampler_01.glb");
     expect(tests).toHaveLength(11);
-    expect(manifestFor({})).toEqual(tests);
+    expect(manifestFor({ features: ["sampler.wrap"] })).toEqual(tests);
   });
 
   it("the sheet has one node per cell, named by params, and deduplicates textures and samplers", () => {
-    const { files } = generateSuite({ formats: ["glTF-Embedded"] });
+    const { files } = generateSuite({ features: ["sampler.wrap"], formats: ["glTF-Embedded"] });
     const sheet = JSON.parse(dec.decode(files.get("Positive/Texture_Sampler/Texture_Sampler_Sheet/glTF-Embedded/Texture_Sampler_Sheet.gltf")!));
     const names = sheet.nodes.map((n: { name: string }) => n.name);
     expect(names).toContain("wrapS=CLAMP_TO_EDGE,wrapT=MIRRORED_REPEAT,samplerPresent=true");
@@ -64,7 +64,7 @@ describe("generateSuite", () => {
   });
 
   it("--format and --layout restrict the output", () => {
-    const { files } = generateSuite({ formats: ["glTF-Binary"], layouts: ["cells"], where: { wrapS: ["REPEAT"], wrapT: ["REPEAT"] } });
+    const { files } = generateSuite({ features: ["sampler.wrap"], formats: ["glTF-Binary"], layouts: ["cells"], where: { wrapS: ["REPEAT"], wrapT: ["REPEAT"] } });
     const keys = [...files.keys()].filter((k) => k.includes("/glTF"));
     expect(keys.every((k) => k.endsWith(".glb"))).toBe(true);
     expect(keys).toHaveLength(2);
@@ -72,13 +72,13 @@ describe("generateSuite", () => {
   });
 
   it("pairwise coverage emits a subset of the same named tests", () => {
-    const pw = planTests({ coverage: "pairwise" });
+    const pw = planTests({ features: ["sampler.wrap"], coverage: "pairwise" });
     const full = planTests({});
     for (const p of pw) expect(full.map((x) => x.name)).toContain(p.name);
   });
 
   it("no timestamps or machine-specific data in generated text files", () => {
-    const { files } = generateSuite();
+    const { files } = generateSuite({ features: ["sampler.wrap"] });
     for (const [k, v] of files)
       if (/\.(json|gltf|md)$/.test(k)) expect(dec.decode(v), k).not.toMatch(/\b20\d\d-\d\d-\d\dT|\/home\/|Users\//);
   });
@@ -90,7 +90,7 @@ describe("generateOne", () => {
     expect(r.name).toBe("Texture_Sampler_03");
     expect(r.path).toBe("Positive/Texture_Sampler/Texture_Sampler_03/glTF-Binary/Texture_Sampler_03.glb");
     expect(Buffer.from(r.bytes.subarray(0, 4)).toString()).toBe("glTF");
-    expect(Buffer.from(r.bytes).equals(Buffer.from(generateSuite().files.get(r.path)!))).toBe(true);
+    expect(Buffer.from(r.bytes).equals(Buffer.from(generateSuite({ features: ["sampler.wrap"] }).files.get(r.path)!))).toBe(true);
   });
   it("reports the constraint reason for invalid combos and errors for unknown axis/value", () => {
     try {

@@ -68,6 +68,8 @@ export interface Interp {
   cutoff?: number;
   doubleSided?: boolean; // override every layer's doubleSided
   flipFacing?: boolean; // winding read the wrong way round: front and back faces swap
+  flipV?: boolean; // image decoded upside down (v -> 1 - v)
+  swapRB?: boolean; // decoder returns BGR texels
 }
 
 export type ResolveImage = (key: string) => RGBAImage;
@@ -95,8 +97,10 @@ export function shade(layer: SimLayer, s: number, t: number, resolve: ResolveIma
   const uvOf = (set: 0 | 1): [number, number] => at(set === 1 && layer.uv1 ? layer.uv1 : layer.uv0, s, t);
   const sampled = (ref: SimTexRef) => {
     const set = interp.texCoord ?? ref.texCoord;
-    const [u, v] = uvOf(set);
-    return texel(resolve(ref.image), u, v);
+    const [u, v0] = uvOf(set);
+    const v = interp.flipV ? 1 - v0 : v0;
+    const tx = texel(resolve(ref.image), u, v);
+    return interp.swapRB ? ([tx[2], tx[1], tx[0], tx[3]] as [number, number, number, number]) : tx;
   };
   let rgb: V3 = [1, 1, 1];
   let a = 1;
