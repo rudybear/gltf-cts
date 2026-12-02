@@ -42,3 +42,7 @@ export function diffTree(expected: Map<string, Uint8Array>, actual: Map<string, 
   return diff;
 }
 export const diffCount = (d: TreeDiff): number => d.stale.length + d.missing.length + d.extra.length;
+
+/** Rendered screenshots already in an output tree (relative paths `Positive/<Group>/<Name>/screenshot/*.png`). */
+export const isScreenshot = (rel: string): boolean => /^Positive\/[^/]+\/[^/]+\/screenshot\/[^/]+\.png$/.test(rel);
+export const detectScreenshots = (dir: string): Set<string> => new Set(walk(dir).filter(isScreenshot));

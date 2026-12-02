@@ -17,7 +17,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "site:build": "tsx scripts/build-site.ts",
-    "site:dev": "vite --config site/vite.config.ts"
+    "site:dev": "vite --config site/vite.config.ts",
+    "render": "tsx harness/run.ts"
   },
   "dependencies": {
     "gltf-validator": "^2.0.0-dev.3.10",

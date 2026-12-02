@@ -22,6 +22,7 @@
     "tests",
     "bin",
     "scripts",
-    "site"
+    "site",
+    "harness"
   ]
 }

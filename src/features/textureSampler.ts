@@ -64,7 +64,7 @@ const wrapOf = (p: Params, k: "wrapS" | "wrapT") => p[k] as WrapName;
  * What a broken viewer shows: the marker texture's sampler gets the viewer's wrap modes (a sampler is
  * added when the asset has none), with the same NEAREST filters as the real asset.
  */
-function rewriteSampler(json: GltfJson, { viewer }: { viewer: Params }): void {
+function rewriteSampler(json: GltfJson, viewer: Params): void {
   const wrapOfGl = (name: string) => WRAP_GL[viewer[name] as WrapName];
   const sampler = { magFilter: 9728, minFilter: 9728, wrapS: wrapOfGl("wrapS"), wrapT: wrapOfGl("wrapT") };
   const index = (json.samplers ??= []).push(sampler) - 1;
@@ -133,7 +133,7 @@ const mutants: Mutant[] = [
   }
 ];
 
-for (const m of mutants) m.rewrite = rewriteSampler;
+for (const m of mutants) m.rewrite = (json, p) => rewriteSampler(json, m.mutate(p));
 
 export const textureSampler: FeatureModule = registerFeature({
   id: "sampler.wrap",

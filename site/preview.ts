@@ -50,8 +50,7 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     if (fixed) {
       renderer.setPixelRatio(1);
       renderer.setSize(fixed.width, fixed.height, false);
-      camera.left = fixed.cx - fixed.halfW; camera.right = fixed.cx + fixed.halfW;
-      camera.top = fixed.cy + fixed.halfH; camera.bottom = fixed.cy - fixed.halfH;
+      camera.left = -fixed.halfW; camera.right = fixed.halfW; camera.top = fixed.halfH; camera.bottom = -fixed.halfH;
       camera.position.set(fixed.cx, fixed.cy, new Box3().setFromObject(root).max.z + 10);
       camera.lookAt(fixed.cx, fixed.cy, 0);
       camera.updateProjectionMatrix();

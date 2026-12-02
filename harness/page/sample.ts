@@ -21,16 +21,36 @@ rp.usePunctual = false;
 rp.renderEnvironmentMap = false;
 rp.clearColor = [0.5, 0.5, 0.5, 1];
 rp.exposure = 1;
+
+/** A flat white 32x16 Radiance HDR (RGBE 128,128,128,129 = 1.0): the "neutral environment" (IBL = albedo-exact matte shading). */
+function whiteHdr(): ArrayBuffer {
+  const head = new TextEncoder().encode("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 16 +X 32\n");
+  const out = new Uint8Array(head.length + 32 * 16 * 4);
+  out.set(head);
+  for (let i = head.length; i < out.length; i += 4) out.set([128, 128, 128, 129], i);
+  return out.buffer;
+}
+function whitePngDataUrl(): string {
+  const c = document.createElement("canvas");
+  c.width = c.height = 8;
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, 8, 8);
+  return c.toDataURL("image/png");
+}
+const envReady = loader.loadEnvironment(whiteHdr(), { lut_sheen_E_file: whitePngDataUrl() }).then((e: unknown) => { state.environment = e; });
 const dbg = gl.getExtension("WEBGL_debug_renderer_info");
 
 window.harnessRender = async (req) => {
+  await envReady;
   canvas.width = req.width;
   canvas.height = req.height;
-  const gltf = await loader.loadGltf(new TextEncoder().encode(req.gltf).buffer, undefined, false);
+  const gltf = await loader.loadGltf(["asset.gltf", new File([req.gltf], "asset.gltf", { type: "model/gltf+json" })], undefined, false);
+  if (!gltf?.scenes?.[gltf.scene ?? 0]) throw new Error("sample renderer loaded no scene: " + JSON.stringify(Object.keys(gltf ?? {})) + " scene=" + gltf?.scene + " scenes=" + gltf?.scenes?.length);
   state.gltf = gltf;
   state.sceneIndex = gltf.scene ?? 0;
   gltf.scenes[state.sceneIndex].applyTransformHierarchy(gltf);
-  state.cameraNodeIndex = gltf.nodes.findIndex((n: { camera?: number }) => n.camera !== undefined);
+  state.cameraNodeIndex = gltf.nodes.findIndex((n: { name?: string }) => n.name === "harness-camera");
   for (let i = 0; i < 3; i++) {
     view.renderFrame(state, canvas.width, canvas.height);
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
