@@ -8,7 +8,7 @@ import path from "node:path";
 import { generateSuite, manifestFor, queryFromParams } from "../src/core";
 import { type ManifestEntry } from "../src/emit";
 import { getFeature } from "../src/features/registry";
-import { assetStats, judgeMutant, judgeReal, markerCatches, isAsserted, type MarkerStats, type Pixels } from "./classify";
+import { assetStats, redFraction, judgeMutant, judgeReal, markerCatches, isAsserted, type MarkerStats, type Pixels } from "./classify";
 import { markerAt } from "../src/oracle/types";
 import { RGBAImage } from "../src/raster/image";
 import { encodePng } from "../src/raster/png";
@@ -16,8 +16,8 @@ import { fitCamera, imageSize } from "./camera";
 import { launch, openRenderer, type RendererPage } from "./browser";
 import { loadExpected, findExpected } from "./expected";
 import { applyMutant, applyMutantGlb, injectCamera, injectCameraGlb } from "./mutate";
-import { isFailure, reportHtml, reportJson, reportMd, slim, summarise, type Result, type Status } from "./report";
-import { writeGoldens } from "./goldens";
+import { goldenSummary, isFailure, reportHtml, reportJson, reportMd, slim, summarise, type Result, type Status } from "./report";
+import { chooseGoldens, writeGoldens } from "./goldens";
 import { startPageServer } from "./server";
 import { THRESHOLDS } from "./thresholds";
 
@@ -125,11 +125,12 @@ export async function main(argv: string[]): Promise<number> {
               const sp = `images/${rid}/${t.name}${job.mutant ? `.${job.mutant}` : ""}.strip.png`;
               fs.writeFileSync(path.join(outDir, sp), res.strip);
             }
-            if (goldens && rid === "three") {
+            if (goldens) {
+              // every renderer contributes candidates (keyed `<renderer>/<path>`); the reference renderer is chosen per test afterwards
               const g = `${t.group}/${t.name}/screenshot/${job.mutant ? `fail-${job.mutant}` : "screenshot"}.png`;
-              goldenFiles.set(g, res.png);
+              goldenFiles.set(`${rid}/${g}`, res.png);
               // animated tests: the t = 0 screenshot above plus a strip of up to 4 frames (reference viewers show the motion)
-              if (res.strip && !job.mutant) goldenFiles.set(`${t.group}/${t.name}/screenshot/strip.png`, res.strip);
+              if (res.strip && !job.mutant) goldenFiles.set(`${rid}/${t.group}/${t.name}/screenshot/strip.png`, res.strip);
               res.result.golden = g;
             }
           }
@@ -146,11 +147,23 @@ export async function main(argv: string[]): Promise<number> {
   }
 
   const summaries = Object.fromEntries(renderers.map((r) => [r, summarise(results, r, infos[r] ?? r)]));
-  fs.writeFileSync(path.join(outDir, "report.json"), reportJson(results, summaries));
-  fs.writeFileSync(path.join(outDir, "report.md"), reportMd(results, summaries));
-  fs.writeFileSync(path.join(outDir, "index.html"), reportHtml(results, summaries));
-  // README rows carry every format's links, so use the unrestricted manifest (the render suite only built Embedded).
-  if (goldens) writeGoldens(goldens, goldenFiles, manifestFor({ features: features ? features.split(",") : undefined }));
+  let finalResults = results;
+  let goldenSum: ReturnType<typeof goldenSummary> | undefined;
+  if (goldens && shard) {
+    // a shard only offers candidates (`<goldens>/<renderer>/...`); `pnpm render:merge` chooses the reference renderer per test
+    writeGoldens(goldens, goldenFiles, []);
+  } else if (goldens) {
+    const choice = chooseGoldens(results, goldenFiles);
+    finalResults = choice.results;
+    goldenSum = goldenSummary(choice.sources, choice.missing);
+    // README rows carry every format's links, so use the unrestricted manifest (the render suite only built Embedded).
+    writeGoldens(goldens, choice.files, manifestFor({ features: features ? features.split(",") : undefined }), choice.sources);
+    console.log(`goldens: ${choice.files.size} file(s); sources ${JSON.stringify(goldenSum.counts)}; ${choice.missing.length} test(s) with no reference screenshot`);
+    for (const m of choice.missing) console.log(`NO REFERENCE SCREENSHOT ${m.test}: ${m.reason}`);
+  }
+  fs.writeFileSync(path.join(outDir, "report.json"), reportJson(finalResults, summaries, goldenSum));
+  fs.writeFileSync(path.join(outDir, "report.md"), reportMd(finalResults, summaries, goldenSum));
+  fs.writeFileSync(path.join(outDir, "index.html"), reportHtml(finalResults, summaries));
 
   for (const [r, s] of Object.entries(summaries)) console.log(`${r} (${s.info}): real ${JSON.stringify(s.real)}; mutants ${JSON.stringify(s.mutants)}; weak ${s.weak}`);
   const bad = results.filter((r) => isFailure(r.status));
@@ -197,8 +210,14 @@ async function renderOne(
       const keep = stats.filter((s) => isAsserted(s)).sort((a, b) => b.fRed - a.fRed);
       return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status, strength: v === "caught" ? (strong ? "strong" : "weak") : undefined, markers: (strong ? keep.slice(0, 1) : keep).map(slim) } };
     }
-    const v = judgeReal(stats);
-    return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status: v, markers: stats.map(slim), note: log.length ? `console: ${log[0].slice(0, 200)}` : undefined } };
+    let v: Status = judgeReal(stats);
+    let note = log.length ? `console: ${log[0].slice(0, 200)}` : undefined;
+    // Red means FAIL in this suite: a passing real render must not show red anywhere (mustRefuse assets are exempt).
+    if (v === "pass" && !t.markers.some((m) => m.oracle === "mustRefuse")) {
+      const red = redFraction(px);
+      if (red > THRESHOLDS.frameRedMax) { v = "fail"; note = `red visible in a passing render (${(red * 100).toFixed(2)}% of the frame)`; }
+    }
+    return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status: v, markers: stats.map(slim), note } };
   } catch (e) {
     page.drainLog();
     base.retries = (e as { retries?: number }).retries || undefined;

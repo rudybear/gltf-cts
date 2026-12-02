@@ -7,8 +7,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { manifestFor } from "../src/core";
-import { writeGoldens } from "./goldens";
-import { isFailure, reportHtml, reportJson, reportMd, summarise, type RendererSummary, type Result } from "./report";
+import { chooseGoldens, writeGoldens } from "./goldens";
+import { goldenSummary, isFailure, reportHtml, reportJson, reportMd, summarise, type RendererSummary, type Result } from "./report";
 
 const ORDER = ["three", "sample", "babylon"];
 
@@ -47,18 +47,25 @@ export function main(argv: string[]): number {
   const sources = dirs.map((d) => path.resolve(d)).filter((d) => d !== outDir);
   fs.mkdirSync(outDir, { recursive: true });
   for (const d of sources) if (fs.existsSync(path.join(d, "images"))) fs.cpSync(path.join(d, "images"), path.join(outDir, "images"), { recursive: true });
-  fs.writeFileSync(path.join(outDir, "report.json"), reportJson(results, summaries));
-  fs.writeFileSync(path.join(outDir, "report.md"), reportMd(results, summaries));
-  fs.writeFileSync(path.join(outDir, "index.html"), reportHtml(results, summaries));
+  let finalResults = results;
+  let goldenSum: ReturnType<typeof goldenSummary> | undefined;
   if (goldens) {
+    // candidates are `<dir>/goldens/<renderer>/<Group>/<Name>/screenshot/*.png`; the reference renderer is chosen per test
     const files = new Map<string, Uint8Array>();
     for (const d of dirs) {
       const g = path.join(d, "goldens");
-      if (fs.existsSync(g)) for (const rel of walk(g)) if (rel.endsWith(".png")) files.set(rel, fs.readFileSync(path.join(g, rel)));
+      if (fs.existsSync(g)) for (const rel of walk(g)) if (rel.endsWith(".png")) files.set(rel.split(path.sep).join("/"), fs.readFileSync(path.join(g, rel)));
     }
-    writeGoldens(path.resolve(goldens), files, manifestFor({}));
-    console.log(`goldens: ${files.size} screenshot(s) -> ${goldens}`);
+    const choice = chooseGoldens(results, files);
+    finalResults = choice.results;
+    goldenSum = goldenSummary(choice.sources, choice.missing);
+    writeGoldens(path.resolve(goldens), choice.files, manifestFor({}), choice.sources);
+    console.log(`goldens: ${choice.files.size} file(s) -> ${goldens}; sources ${JSON.stringify(goldenSum.counts)}; ${choice.missing.length} test(s) with no reference screenshot`);
+    for (const m of choice.missing) console.log(`NO REFERENCE SCREENSHOT ${m.test}: ${m.reason}`);
   }
+  fs.writeFileSync(path.join(outDir, "report.json"), reportJson(finalResults, summaries, goldenSum));
+  fs.writeFileSync(path.join(outDir, "report.md"), reportMd(finalResults, summaries, goldenSum));
+  fs.writeFileSync(path.join(outDir, "index.html"), reportHtml(finalResults, summaries));
   for (const [r, s] of Object.entries(summaries)) console.log(`${r} (${s.info}): real ${JSON.stringify(s.real)}; mutants ${JSON.stringify(s.mutants)}; weak ${s.weak}`);
   const bad = results.filter((r) => isFailure(r.status));
   for (const r of bad.slice(0, 40)) console.log(`UNEXPECTED ${r.renderer} ${r.test} ${r.mutant ?? "(real)"}: ${r.status} ${r.note ?? ""}`);

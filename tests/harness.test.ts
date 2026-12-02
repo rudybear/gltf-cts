@@ -213,3 +213,35 @@ describe("sharding and merging", () => {
     expect(m.summaries.three).toMatchObject({ info: "T", real: { fail: 1 } });
   });
 });
+
+describe("red guard and golden choice", () => {
+  it("redFraction counts red pixels over the whole frame", async () => {
+    const { redFraction } = await import("../harness/classify");
+    const img = solid(100, 100, WHITE);
+    expect(redFraction(img)).toBe(0);
+    paint(img, 0, 0, 10, 10, RED); // 1%
+    paint(img, 20, 20, 40, 40, GREEN);
+    expect(redFraction(img)).toBeCloseTo(0.01);
+    const { THRESHOLDS } = await import("../harness/thresholds");
+    expect(redFraction(img)).toBeGreaterThan(THRESHOLDS.frameRedMax);
+    expect(redFraction(solid(100, 100, GREEN))).toBe(0);
+  });
+  it("chooses sample > babylon > three among passing real renders only; mutants follow the choice", async () => {
+    const { chooseGoldens } = await import("../harness/goldens");
+    const res = (renderer: string, test: string, status: string, mutant?: string) =>
+      ({ renderer, test, feature: "f", layout: "cell", status, mutant, golden: `G/${test}/screenshot/${mutant ? `fail-${mutant}` : "screenshot"}.png` }) as any;
+    const b = (s: string) => new TextEncoder().encode(s);
+    const cand = new Map<string, Uint8Array>();
+    const results: any[] = [];
+    for (const [r, t, st] of [["sample", "A", "pass"], ["babylon", "A", "pass"], ["three", "A", "pass"], ["sample", "B", "xfail"], ["babylon", "B", "pass"], ["three", "B", "pass"], ["three", "C", "xfail"], ["babylon", "C", "fail"], ["three", "D", "info"]] as const) {
+      results.push(res(r, t, st), res(r, t, "caught", "m"));
+      for (const f of ["screenshot", "fail-m"]) cand.set(`${r}/G/${t}/screenshot/${f}.png`, b(`${r}-${t}-${f}`));
+    }
+    const c = chooseGoldens(results, cand);
+    expect(Object.fromEntries(c.sources)).toEqual({ A: "sample", B: "babylon", D: "three" });
+    expect(c.missing.map((m) => m.test)).toEqual(["C"]);
+    expect(new TextDecoder().decode(c.files.get("G/B/screenshot/fail-m.png"))).toBe("babylon-B-fail-m");
+    expect(c.files.has("G/C/screenshot/screenshot.png")).toBe(false);
+    expect(c.results.filter((r: any) => r.golden && r.test === "A").every((r: any) => r.renderer === "sample" && r.goldenSource === "sample")).toBe(true);
+  });
+});

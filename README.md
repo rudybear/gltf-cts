@@ -393,8 +393,14 @@ mapped through the loader's `__root__` X mirror by `babylonCamera`; staging shar
 Output: `reports/render/{report.json,report.md,index.html,images/}`; exit code 1 on any unexpected failure. Known gaps live in
 `expected-failures.json` (matched per renderer, feature, `where`, test glob and optional `mutant`); they report as `xfail`.
 Mutants without a `rewrite` (evaluator-only) and mutated assets a renderer cannot load are reported as `skipped`, never as passes.
-With `--goldens DIR` (an output tree's `Positive/` or the site's `assets/`) the three.js renders are written to
-`<Group>/<Name>/screenshot/screenshot.png` and `fail-<mutant>.png`, and group READMEs gain thumbnail and failure-mode columns
+With `--goldens DIR` (an output tree's `Positive/` or the site's `assets/`) the reference renders are written to
+`<Group>/<Name>/screenshot/screenshot.png` and `fail-<mutant>.png` (plus `strip.png` for animations). The reference renderer is chosen per
+test, preference Khronos Sample Renderer > Babylon.js > three.js, among renderers whose REAL render has status `pass` (`info` for goldenOnly):
+a renderer with a known gap (xfail) never supplies a golden, and a test no renderer passes gets none ("no reference screenshot" in
+report.md; `mustRefuse` assets have none by design). A `--shard` run only writes candidates to `<DIR>/<renderer>/...`; `render:merge`
+chooses. `report.json` records `goldenSource` per result and `goldens` counts / missing tests. Red means FAIL: a passing real render
+with more than 0.3% red pixels over the whole frame (mustRefuse exempt) is itself reported as `fail` ("red visible in a passing render").
+Group READMEs gain thumbnail and failure-mode columns
 (`generate`/`check` pick up screenshots already in `--out`; without them output is unchanged). Screenshots are never committed.
 
 Sharding and CI: `--shard i/n` renders a deterministic round-robin slice of the test list, and

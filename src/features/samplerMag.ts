@@ -1,8 +1,8 @@
 /**
  * Texture_MagFilter (sampler.magFilter): a self-verifying NEAREST vs LINEAR magnification check (the older sampler.filter module is a
  * comparePair + golden module). A 2x1 texture [A | B] is magnified over a plate with CLAMP_TO_EDGE; the texel boundary is the middle of the plate.
- *   NEAREST  A = green (0,200,0), B = red (255,0,0). Sample points sit ~6 px left of the boundary: NEAREST shows pure green, bilinear filtering already
- *            mixes about 46% of the red neighbour in there (about (117,108,0): not green).
+ *   NEAREST  A = green (0,200,0), B = white (255,255,255) (never red: red means FAIL). Sample points sit ~6 px left of the boundary: NEAREST shows pure green, bilinear filtering already
+ *            mixes about 46% of the white neighbour in there (about (179,224,179): not green).
  *   LINEAR   A = (230,255,0) (yellow: not green class), B = (0,255,0). Sample points sit ON the boundary: bilinear filtering gives the 50/50 blend, which is
  *            green class (G - R >= 87 blending in linear light, more in encoded space); NEAREST shows yellow on one side and green on the other
  *            (at most half the points green).
@@ -20,7 +20,7 @@ import type { FeatureModule, Params } from "./types";
 
 type RGB = [number, number, number];
 const TEX: Record<string, [RGB, RGB]> = {
-  NEAREST: [[0, 200, 0], [255, 0, 0]],
+  NEAREST: [[0, 200, 0], [255, 255, 255]],
   LINEAR: [[230, 255, 0], [0, 255, 0]]
 };
 const GL = { NEAREST: 9728, LINEAR: 9729 } as const;
@@ -41,7 +41,7 @@ export function colourAtS(mag: string, s: number, viewerFilter: string): Colour 
 export const samplerMag: FeatureModule = registerFeature({
   id: "sampler.magFilter",
   group: "Texture_MagFilter",
-  summary: "Self-verifying magFilter: NEAREST keeps the texel boundary crisp (green next to red), LINEAR blends it (yellow | green becomes green).",
+  summary: "Self-verifying magFilter: NEAREST keeps the texel boundary crisp (green next to white), LINEAR blends it (yellow | green becomes green).",
   axes: [{ name: "magFilter", values: ["NEAREST", "LINEAR"] }],
   oracle: "reveal",
   covers: ["sampler.magFilter", "sampler.magFilter=9728", "sampler.magFilter=9729", "sampler.minFilter", "sampler.minFilter=9728", "sampler.minFilter=9729"],

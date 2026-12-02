@@ -27,6 +27,8 @@ export const THRESHOLDS = {
    */
   timedGreenMin: 0.97,
   timedRedMax: 0.02,
+  /** Real render with status pass: at most this fraction of the WHOLE frame may be red (red means fail; see classify.redFraction). */
+  frameRedMax: 0.003,
   /** comparePair: max per-channel difference (0..255) of the two swatches' mean colours still counted as equal. */
   pairTolerance: 24,
   /** Sample-point markers: patch radius in pixels is marker size / this, clamped to [1, 3]. */
