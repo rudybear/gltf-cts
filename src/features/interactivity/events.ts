@@ -17,6 +17,7 @@ import type { Box } from "../../oracle/types";
 import { X_LAYER } from "../geom/common";
 import type { InputEvent, Mutant, Params } from "../types";
 import { floatMatches, matches } from "./check";
+import { editGraph } from "./mutants";
 import type { CellDef, StageApi, SubCtx } from "./asset";
 import { tileCenter } from "./asset";
 import type { GraphBuilder, Sig, Src } from "./graph";
@@ -82,6 +83,7 @@ const BASE_NODES = [N("event/onStart"), N("variable/set"), N("variable/get")];
 const SELC = [N("event/onSelect"), ...BASE_NODES];
 const SB = (x: string) => `KHR_node_selectability/behaviour.${x}`;
 const HB = (x: string) => `KHR_node_hoverability/behaviour.${x}`;
+const IB = (x: string) => `KHR_interactivity/behaviour.${x}`;
 const HOVC = [N("event/onHoverIn"), N("event/onHoverOut"), ...BASE_NODES];
 
 const CELLS: EvCell[] = [
@@ -113,7 +115,7 @@ const CELLS: EvCell[] = [
       return [g.eq(g.get(log), g.i(12)), g.get(sel1), g.get(sel2)];
     }),
   cell("event/stopPropagation immediate=false", ["stopPropagation", "stopImmediate false"], `Specification.adoc l.4504-4547 (l.4519-4521: false only prevents transitive activations, i.e. propagation to the parent; a second handler of the same node still runs)`,
-    [...SELC, N("event/stopPropagation")], 0.3, [{ t: 0, kind: "click", at: "center" }], { parent: {} }, (c, T, g, tile, w) => {
+    [...SELC, N("event/stopPropagation"), IB("stop-propagation-immediate")], 0.3, [{ t: 0, kind: "click", at: "center" }], { parent: {} }, (c, T, g, tile, w) => {
       const log = g.variable("int", 0);
       const h1 = onSel(g, T.C), h2 = onSel(g, T.C), hp = onSel(g, T.P!);
       c.startAt(h1);
@@ -124,7 +126,7 @@ const CELLS: EvCell[] = [
       return [g.eq(g.get(log), g.i(12))];
     }),
   cell("event/stopPropagation immediate=true", ["stopPropagation", "stopImmediate true"], `Specification.adoc l.4504-4547 (l.4528-4530: true also cancels the not yet activated handlers of the same event: the second handler of the node and the parent's handler never run)`,
-    [...SELC, N("event/stopPropagation")], 0.3, [{ t: 0, kind: "click", at: "center" }], { parent: {} }, (c, T, g, tile, w) => {
+    [...SELC, N("event/stopPropagation"), IB("stop-propagation-immediate")], 0.3, [{ t: 0, kind: "click", at: "center" }], { parent: {} }, (c, T, g, tile, w) => {
       const log = g.variable("int", 0);
       const h1 = onSel(g, T.C), h2 = onSel(g, T.C), hp = onSel(g, T.P!);
       c.startAt(h1);
@@ -133,6 +135,17 @@ const CELLS: EvCell[] = [
       const d2 = logDigit(g, log, 2); g.link(h2, "out", d2);
       const d3 = logDigit(g, log, 3); g.link(hp, "out", d3);
       return [g.eq(g.get(log), g.i(1))];
+    }),
+  cell("event/stopPropagation invalid reference", ["stopPropagation", "null event reference"], `Specification.adoc l.4504-4547 (event/stopPropagation with a reference that is not an event reference just activates \`out\`: nothing is stopped, the parent's handler still runs)`,
+    [...SELC, N("event/stopPropagation"), IB("stop-propagation-invalid-ref")], 0.3, [{ t: 0, kind: "click", at: "center" }], { parent: {} }, (c, T, g, tile, w) => {
+      const after = g.variable("bool", false), parent = g.variable("bool", false);
+      const hc = onSel(g, T.C), hp = onSel(g, T.P!);
+      c.startAt(hc);
+      const sp = g.node("event/stopPropagation", { values: { stopImmediate: g.b(true), event: g.nullRef() } });
+      g.link(hc, "out", sp);
+      g.link(sp, "out", setVar(g, after, g.b(true)));
+      g.link(hp, "out", setVar(g, parent, g.b(true)));
+      return [g.get(after), g.get(parent)];
     }),
   cell("event/onSelect same configuration", ["onSelect x2", "same node: JSON order"], `${SPECSEL}: several event/onSelect nodes with the same configuration run in JSON order and have the same output values within one event occurrence`,
     [...SELC, SB("on-select-same-config-ordering")], 0.3, [{ t: 0, kind: "click", at: "center" }], {}, (c, T, g, tile, w) => {
@@ -261,28 +274,70 @@ void swapOutErr;
 function eventMutants(): Mutant[] {
   const out: Mutant[] = [];
   const ops = (g: J, n: J): string => g.declarations[n.declaration].op;
-  const mk = (kind: string, cl: EvCell, k: number, desc: string, covers: string[], rewrite: (g: J, ids: number[]) => void): void => {
+  const mk = (kind: string, cl: EvCell, k: number, desc: string, covers: string[], rewrite: (g: J, ids: number[], json: J) => void): void => {
     const id = `${kind}@all`;
     let m = out.find((x) => x.id === id);
     if (!m) { m = { id, description: `${desc} (in every applicable cell at once)`, covers: [], mutate: (p: Params) => ({ ...p, mutant: id }), rewrite: () => undefined }; out.push(m); }
     m.covers = [...new Set([...(m.covers ?? []), ...covers])];
     const prev = m.rewrite!;
-    m.rewrite = (json: J, p: Params) => { prev(json, p); const g = json.extensions.KHR_interactivity.graphs[0]; rewrite(g, (g.nodes as J[]).map((n, i) => (n.extras?.evCell === k ? i : -1)).filter((i) => i >= 0)); };
+    m.rewrite = (json: J, p: Params) => { prev(json, p); const g = json.extensions.KHR_interactivity.graphs[0]; rewrite(g, (g.nodes as J[]).map((n, i) => (n.extras?.evCell === k ? i : -1)).filter((i) => i >= 0), json); };
   };
   CELLS.forEach((cl, k) => {
     const handler = (g: J, ids: number[]) => ids.filter((i) => /^event\/on(Select|HoverIn|HoverOut)$/.test(ops(g, g.nodes[i])));
     const cov = cl.covers.filter((x) => x.includes("event/on") || x.includes("stopPropagation") || x.includes("pointer/set"));
-    mk("handler-inert", cl, k, "every event handler of the cell has an invalid nodeIndex (never activated)", cov, (g, ids) => { for (const i of handler(g, ids)) g.nodes[i].configuration.nodeIndex.value[0] = 99999; });
+    const has0 = (...ids: string[]): string[] => ids.filter((x) => cl.covers.includes(x));
+    mk("handler-inert", cl, k, "every event handler of the cell has an invalid nodeIndex (never activated)", [...cov, ...has0(SB("on-select-outputs"), HB("on-hover-in-out-events"), HB("hover-event-outputs"))], (g, ids) => { for (const i of handler(g, ids)) g.nodes[i].configuration.nodeIndex.value[0] = 99999; });
     if (cl.covers.includes(N("event/stopPropagation"))) {
-      mk("stop-ignored", cl, k, "event/stopPropagation does nothing (null event reference)", cov, (g, ids) => { for (const i of ids) if (ops(g, g.nodes[i]) === "event/stopPropagation") g.nodes[i].values.event = { type: g.types.findIndex((t: J) => t.signature === "ref") }; });
-      mk("stop-inverted", cl, k, "event/stopPropagation inverts stopImmediate", cov, (g, ids) => { for (const i of ids) if (ops(g, g.nodes[i]) === "event/stopPropagation") g.nodes[i].values.stopImmediate.value[0] = !g.nodes[i].values.stopImmediate.value[0]; });
+      mk("stop-ignored", cl, k, "event/stopPropagation does nothing (null event reference)", [...cov, ...has0(IB("stop-propagation-immediate"))], (g, ids) => { for (const i of ids) if (ops(g, g.nodes[i]) === "event/stopPropagation") g.nodes[i].values.event = { type: g.types.findIndex((t: J) => t.signature === "ref") }; });
+      mk("stop-inverted", cl, k, "event/stopPropagation inverts stopImmediate", [...cov, ...has0(IB("stop-propagation-immediate"))], (g, ids) => { for (const i of ids) if (ops(g, g.nodes[i]) === "event/stopPropagation") g.nodes[i].values.stopImmediate.value[0] = !g.nodes[i].values.stopImmediate.value[0]; });
     }
-    if (cl.id === "event/onSelect bubbling") mk("bubbling-reversed", cl, k, "the parent's handler runs before the child's (nodeIndex of the two handlers swapped)", cov, (g, ids) => { const h = handler(g, ids); const a = g.nodes[h[0]].configuration.nodeIndex.value, b = g.nodes[h[1]].configuration.nodeIndex.value; [a[0], b[0]] = [b[0], a[0]]; });
-    if (cl.covers.includes(N("event/onHoverIn"))) mk("hover-in-out-swapped", cl, k, "the child's onHoverIn and onHoverOut handlers are delivered the other way round", cov, (g, ids) => { const di = g.declarations.findIndex((d: J) => d.op === "event/onHoverIn"), dout = g.declarations.findIndex((d: J) => d.op === "event/onHoverOut"); const hs = handler(g, ids); const lowest = Math.min(...hs.map((i) => g.nodes[i].configuration.nodeIndex.value[0])); for (const i of hs) { const n = g.nodes[i]; if (n.configuration.nodeIndex.value[0] !== lowest) continue; if (n.declaration === di && dout >= 0) n.declaration = dout; else if (n.declaration === dout && di >= 0) n.declaration = di; } });
-    if (cl.covers.includes(N("pointer/set"))) mk("enable-ignored", cl, k, "the pointer/set that enables selectable / hoverable does nothing", cov, (g, ids) => { for (const i of ids) if (ops(g, g.nodes[i]) === "pointer/set") g.nodes[i].configuration.pointer.value[0] = "/myProperty"; });
-    if (cl.node && (cl.node.selectable === false || cl.node.parent?.selectable === false || cl.node.hoverable === false)) mk("unselectable-ignored", cl, k, "the engine ignores selectable = false / hoverable = false (the authored flag is removed)", cov, (g) => void g);
+    if (cl.id === "event/stopPropagation invalid reference")
+      mk("stop-invalid-ref-no-out", cl, k, "event/stopPropagation with a null event reference does not activate out (treated as an error)", [...cov, IB("stop-propagation-invalid-ref")], (g, ids) => { for (const i of ids) if (ops(g, g.nodes[i]) === "event/stopPropagation") delete g.nodes[i].flows; });
+    if (cl.id === "event/onSelect bubbling") mk("bubbling-reversed", cl, k, "the parent's handler runs before the child's (nodeIndex of the two handlers swapped)", [...cov, SB("on-select-event-bubbling")], (g, ids) => { const h = handler(g, ids); const a = g.nodes[h[0]].configuration.nodeIndex.value, b = g.nodes[h[1]].configuration.nodeIndex.value; [a[0], b[0]] = [b[0], a[0]]; });
+    if (cl.covers.includes(N("event/onHoverIn"))) mk("hover-in-out-swapped", cl, k, "the child's onHoverIn and onHoverOut handlers are delivered the other way round", [...cov, HB("on-hover-in-out-events")], (g, ids) => { const di = g.declarations.findIndex((d: J) => d.op === "event/onHoverIn"), dout = g.declarations.findIndex((d: J) => d.op === "event/onHoverOut"); const hs = handler(g, ids); const lowest = Math.min(...hs.map((i) => g.nodes[i].configuration.nodeIndex.value[0])); for (const i of hs) { const n = g.nodes[i]; if (n.configuration.nodeIndex.value[0] !== lowest) continue; if (n.declaration === di && dout >= 0) n.declaration = dout; else if (n.declaration === dout && di >= 0) n.declaration = di; } });
+    if (cl.covers.includes(N("pointer/set"))) mk("enable-ignored", cl, k, "the pointer/set that enables selectable / hoverable does nothing", [...cov, ...has0(SB("pointer-mutable"), HB("pointer-mutable"))], (g, ids) => { for (const i of ids) if (ops(g, g.nodes[i]) === "pointer/set") g.nodes[i].configuration.pointer.value[0] = "/myProperty"; });
+    // behaviour claims (KHR_node_selectability / KHR_node_hoverability READMEs): each mutant only claims the behaviours its rewrite isolates
+    const has = (...ids: string[]): string[] => ids.filter((x) => cl.covers.includes(x));
+    if (cl.covers.includes(N("event/onSelect")) || cl.covers.includes(N("event/onHoverIn")))
+      mk("controllerIndex-wrong", cl, k, "the event nodes' controllerIndex output is 1 instead of 0", [...cov, ...has(SB("on-select-outputs"), HB("hover-event-outputs"))], (g, ids) => {
+        editGraph(g, (n, i, e) => {
+          if (!ids.includes(i) || !/^event\/on(Select|HoverIn|HoverOut)$/.test(e.opOf(n))) return undefined;
+          const keep = e.keep(n);
+          e.redirect(i, "controllerIndex", e.lit("int", 1));
+          return keep;
+        });
+      });
+    if (cl.id === "event/onSelect outputs")
+      mk("selectionPoint-nan", cl, k, "event/onSelect reports selectionPoint NaN (the engine does not provide the hit position)", [...cov, ...has(SB("on-select-outputs"))], (g, ids) => {
+        editGraph(g, (n, i, e) => {
+          if (!ids.includes(i) || e.opOf(n) !== "event/onSelect") return undefined;
+          const keep = e.keep(n);
+          e.redirect(i, "selectionPoint", e.out(e.op("math/combine3", { a: e.out(e.add({ declaration: e.decl("math/NaN") })), b: e.out(e.add({ declaration: e.decl("math/NaN") })), c: e.out(e.add({ declaration: e.decl("math/NaN") })) })));
+          return keep;
+        });
+      });
+    if (cl.id === "event/onSelect same configuration")
+      mk("same-config-reversed", cl, k, "handlers with the same configuration run in reverse JSON order (their out flows are swapped)", [...cov, ...has(SB("on-select-same-config-ordering"))], (g, ids) => {
+        const h = handler(g, ids);
+        const a = g.nodes[h[0]].flows, b = g.nodes[h[1]].flows;
+        g.nodes[h[0]].flows = b; g.nodes[h[1]].flows = a;
+      });
+    if (cl.id === "event/onSelect invalid nodeIndex")
+      mk("invalid-config-active", cl, k, "an event/onSelect with an invalid nodeIndex is treated as listening to the selected node", [...cov, ...has(SB("on-select-invalid-config-inert"))], (g, ids) => {
+        const h = handler(g, ids);
+        const good = h.map((i) => g.nodes[i].configuration.nodeIndex.value[0]).find((v: number) => v < 99999);
+        for (const i of h) g.nodes[i].configuration.nodeIndex.value[0] = good;
+      });
+    if (cl.covers.includes(SB("selection-skips-unselectable")) || cl.covers.includes(SB("ancestor-unselectable-propagates")))
+      mk("unselectable-ignored", cl, k, "the engine ignores selectable = false (the authored flag is removed from the cell's target, parent and front plate)", [...cov, ...has(SB("selection-skips-unselectable"), SB("ancestor-unselectable-propagates"))], (_g, _ids, json) => {
+        for (const n of json.nodes as J[]) {
+          if (!new RegExp(`^(target|parent|front)\\.${k}$`).test(n.name ?? "") || !n.extensions) continue;
+          delete n.extensions.KHR_node_selectability;
+          if (!Object.keys(n.extensions).length) delete n.extensions;
+        }
+      });
   });
-  return out.filter((m) => !m.id.startsWith("unselectable-ignored"));
+  return out;
 }
 
 export const interactivityEvents = defineGridModule({

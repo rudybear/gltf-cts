@@ -30,7 +30,7 @@ export const INTERACTIVITY_BEHAVIOURS: SpecItem[] = [
   b("stop-propagation-immediate", LIFE, "event/stopPropagation with stopImmediate=true cancels the not-yet-activated handlers of the same event; false only cancels transitive ones", "4504-4547"),
   b("stop-propagation-invalid-ref", LIFE, "event/stopPropagation with a non-event reference just activates out", "4504-4547"),
   b("custom-event-send-receive", LIFE, "event/send emits the custom event with its input values and event/receive nodes of that index activate with those outputs", "4548-4635"),
-  b("custom-event-values-reset", LIFE, "event/receive outputs not set by an external sender are reset to initial / type-default values on every activation", "4572-4590"),
+  b("custom-event-values-reset", LIFE, "event/receive outputs not set by an external sender are reset to initial / type-default values on every activation", "4572-4590", { testable: false, note: "needs an external environment that originates the event and sets only some of its values; the harness has no host-side event API, a graph's own event/send always supplies every value" }),
   b("custom-event-loop", LIFE, "Custom events can create asynchronous loops: an event sent by a graph is delivered on a later activation, not re-entrantly", "348-356", { note: "delivery timing is application-specific; only the observable ordering is testable" }),
   b("event-index-range", LIFE, "event/send and event/receive configuration must be a valid custom event index, otherwise the graph is rejected", "4572-4635"),
   // graph / validation
@@ -46,7 +46,7 @@ export const INTERACTIVITY_BEHAVIOURS: SpecItem[] = [
   b("declaration-builtin-no-sockets", GRAPH, "Declarations of built-in operations must not define their own value sockets; extension operations must", "5089-5206"),
   b("node-declaration-index", GRAPH, "A node must reference an existing declaration; out of range rejects the graph", "5217-5260"),
   b("graph-limits-reject", GRAPH, "Exceeding implementation-defined static limits (nodes, variables, events, sockets) rejects the graph", "384-401", { testable: false, note: "limits are implementation-defined" }),
-  b("dynamic-limits-err-flow", GRAPH, "Exceeding dynamic limits (active animations, delays, interpolations) yields the err output flow, not a crash", "402-411"),
+  b("dynamic-limits-err-flow", GRAPH, "Exceeding dynamic limits (active animations, delays, interpolations) yields the err output flow, not a crash", "402-411", { testable: false, note: "the limits are implementation-defined and an engine may report them as unlimited (2147483647): there is no portable number of simultaneous delays, animations or interpolations that must fail" }),
   // type system
   b("type-table-unique-signatures", TYPES, "The types array must not contain the same non-custom signature twice", "4938-4970"),
   b("type-signature-valid", TYPES, "Type signatures are case-sensitive: one of the defined value types or custom", "4938-4970"),
@@ -123,7 +123,7 @@ export const INTERACTIVITY_BEHAVIOURS: SpecItem[] = [
   b("pointer-get-isvalid", OM, "pointer/get reports isValid=false and a type-default value for negative ints, null refs, unresolvable pointers or a type mismatch", "4022-4075"),
   b("pointer-get-weights-array", OM, "float[] pointers (/nodes/{}/weights) are unsupported: get is always invalid, set and interpolate always err", "4076-4095"),
   b("pointer-set-errors", OM, "pointer/set activates err for unresolvable, read-only or type-mismatched pointers, else sets and activates out", "4146-4162"),
-  b("pointer-set-invalid-value-undefined", OM, "Setting a value invalid for the property leaves it implementation-defined (not an error)", "4120-4135"),
+  b("pointer-set-invalid-value-undefined", OM, "Setting a value invalid for the property leaves it implementation-defined (not an error)", "4120-4135", { testable: false, note: "the spec leaves the effect of writing an invalid value implementation-defined: there is no defined outcome to check" }),
   b("pointer-set-no-value-template", OM, "A pointer template using a parameter named value (set) or value, duration, p1, p2 (interpolate) rejects the graph", "4096-4200"),
   b("pointer-interpolate-slerp-quaternion", OM, "pointer/interpolate uses slerp for quaternion properties (e.g. node rotation) and linear interpolation otherwise", "4164-4277"),
   b("pointer-interpolate-restart", OM, "A new interpolation of the same effective pointer replaces the running one; a pointer/set cancels it", "4096-4277"),
@@ -148,6 +148,6 @@ export const INTERACTIVITY_BEHAVIOURS: SpecItem[] = [
   b("animation-restart-no-done", ANIM, "Restarting a playing animation replaces its entry and the earlier done flow is never activated", "4344-4360, 4327-4332"),
   b("animation-stop-keeps-values", ANIM, "animation/stop leaves animated properties at their current values and does not fire done", "4415-4425"),
   b("animation-stopat-scheduling", ANIM, "animation/stopAt schedules a stop at stopTime inside the running span and fires its own done flow", "4426-4457"),
-  b("animation-conflicting-targets-undefined", ANIM, "Two active animations targeting one property leave it undefined while both run", "4385-4392"),
+  b("animation-conflicting-targets-undefined", ANIM, "Two active animations targeting one property leave it undefined while both run", "4385-4392", { testable: false, note: "the spec leaves the result undefined while two animations drive one property: there is no defined outcome to check" }),
   b("animation-stopat-nan-err", ANIM, "animation/stopAt with a NaN stop time or invalid animation activates err", "4426-4457")
 ];

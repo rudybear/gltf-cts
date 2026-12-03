@@ -1,6 +1,6 @@
 import { colourSpecs, boolSpecs, convertSpecs, floatSpecs, intSpecs, matrixSpecs, mathCell, quatSpecs, swizzleSpecs, trigSpecs, vectorSpecs } from "./mathCases";
 import { constantCells, randomCells, selectCells, switchCells } from "./miscCases";
-import { graphMutants, scenarioMutants } from "./mutants";
+import { defaultSocketMutants, graphMutants, scenarioMutants } from "./mutants";
 import { defineGridModule } from "./module";
 import { defaultSocketCells, flowCells, flowCells2 } from "./flowCases";
 
@@ -65,6 +65,7 @@ export const interactivityFlow = defineGridModule({
 export const interactivityDefaults = defineGridModule({
   id: "interactivity.defaults", group: "Interactivity_Defaults",
   summary: "KHR_interactivity JSON syntax defaults: a value reference without `socket` reads `value`, a flow target without `socket` is the `in` input. Kept apart because some engines do not apply the defaults.",
+  mutants: () => defaultSocketMutants(),
   cells: () => defaultSocketCells()
 });
 import "./ptr";
@@ -77,3 +78,17 @@ export const interactivityMathDegenerate = defineGridModule({
   cells: () => degenerateCells()
 });
 import "./events";
+import "./graphDefects";
+import { semanticsCells, semanticsMutants } from "./semanticsCases";
+export const interactivitySemantics = defineGridModule({
+  id: "interactivity.semantics", group: "Interactivity_Semantics",
+  summary: "Cross-cutting KHR_interactivity behaviours: onStart before the first tick and one event reference, unconnected / unknown flow sockets, extra flows / values / unknown configuration, a custom event loop, unique delay references, variable/interpolate argument checks, easing and restart, pointer/interpolate restart and pointer/set cancel, an unsupported operation as a no-op, socket id scopes and per-activation branch conditions.",
+  mutants: (c) => semanticsMutants(c),
+  cells: () => semanticsCells()
+});
+export const interactivitySemanticsEdge = defineGridModule({
+  id: "interactivity.semantics.edge", group: "Interactivity_Semantics_Edge",
+  summary: "Semantics some engines reject as a whole graph at load, kept apart from interactivity.semantics: an operation of an unsupported extension (a no-op whose output reads the type default) and template parameter ids with ~1 / ~0 escapes.",
+  mutants: (c) => semanticsMutants(c),
+  cells: () => semanticsCells(true)
+});

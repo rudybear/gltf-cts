@@ -76,25 +76,34 @@ interface Loaded { meshes: AbstractMesh[]; cameras: Camera[]; animationGroups: A
 async function loadInScene(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loaded> {
   const before = { meshes: new Set(scene.meshes), tn: new Set(scene.transformNodes), mats: new Set(scene.materials), cams: new Set(scene.cameras), lights: new Set(scene.lights), anims: new Set(scene.animationGroups), skel: new Set(scene.skeletons), geo: new Set(scene.geometries) };
   const source = kind === "glb" ? bytes : new File([bytes.slice().buffer], `model-i${++loadSeq}.gltf`, { type: "model/gltf+json" });
-  const res = await ImportMeshAsync(source, scene, { pluginExtension: kind === "glb" ? ".glb" : ".gltf", pluginOptions: { gltf: { animationStartMode: 0 } } });
-  await scene.whenReadyAsync();
+  // what the load added is removed again (also when the loader REJECTS the asset: a graph the KHR_interactivity extension refuses throws after the meshes were
+  // added to the scene, and those stale meshes would otherwise show up in the next render of this page)
   const fresh = <T,>(now: T[], was: Set<T>): T[] => now.filter((x) => !was.has(x));
+  const disposeAdded = (cameras: Camera[]): void => {
+    for (const r of GetKHRInteractivityImportResults(scene)) for (const g of r.graphs) { g?.flowGraph?.dispose(); g?.coordinator?.dispose(); }
+    (GetKHRInteractivityImportResults(scene) as unknown[]).length = 0;
+    for (const g of fresh(scene.animationGroups, before.anims)) g.dispose();
+    for (const m of fresh(scene.meshes, before.meshes)) m.dispose(false, false);
+    for (const n of fresh(scene.transformNodes, before.tn)) n.dispose(false, false);
+    for (const c of cameras) c.dispose();
+    for (const l of fresh(scene.lights, before.lights)) l.dispose();
+    for (const k of fresh(scene.skeletons, before.skel)) k.dispose();
+    for (const m of fresh(scene.materials, before.mats)) m.dispose(false, true);
+    // textures go with their materials (forceDisposeTextures); disposing scene.textures explicitly made the NEXT load never become ready
+    for (const g of fresh(scene.geometries, before.geo)) g.dispose();
+  };
+  let res: Awaited<ReturnType<typeof ImportMeshAsync>>;
+  try {
+    res = await ImportMeshAsync(source, scene, { pluginExtension: kind === "glb" ? ".glb" : ".gltf", pluginOptions: { gltf: { animationStartMode: 0 } } });
+    await scene.whenReadyAsync();
+  } catch (e) {
+    disposeAdded(fresh(scene.cameras, before.cams));
+    throw e;
+  }
   const cameras = fresh(scene.cameras, before.cams);
   return {
     meshes: res.meshes, cameras, animationGroups: res.animationGroups, rootNodes: [...res.transformNodes.filter((n) => !n.parent), ...res.meshes.filter((n) => !n.parent)],
-    dispose() {
-      for (const r of GetKHRInteractivityImportResults(scene)) for (const g of r.graphs) { g?.flowGraph?.dispose(); g?.coordinator?.dispose(); }
-      (GetKHRInteractivityImportResults(scene) as unknown[]).length = 0;
-      for (const g of fresh(scene.animationGroups, before.anims)) g.dispose();
-      for (const m of fresh(scene.meshes, before.meshes)) m.dispose(false, false);
-      for (const n of fresh(scene.transformNodes, before.tn)) n.dispose(false, false);
-      for (const c of cameras) c.dispose();
-      for (const l of fresh(scene.lights, before.lights)) l.dispose();
-      for (const k of fresh(scene.skeletons, before.skel)) k.dispose();
-      for (const m of fresh(scene.materials, before.mats)) m.dispose(false, true);
-      // textures go with their materials (forceDisposeTextures); disposing scene.textures explicitly made the NEXT load never become ready
-      for (const g of fresh(scene.geometries, before.geo)) g.dispose();
-    }
+    dispose: () => disposeAdded(cameras)
   };
 }
 let loadSeq = 0;

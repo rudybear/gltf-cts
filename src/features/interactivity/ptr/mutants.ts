@@ -10,7 +10,7 @@
 import catalogue from "../../../coverage/ext-catalogue.json";
 import type { Mutant, Params } from "../../types";
 import type { CellDef } from "../asset";
-import { graphOf } from "../mutants";
+import { alsoRunAfter, editGraph, graphOf } from "../mutants";
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const access = new Map<string, string>((catalogue.items as { id: string; meta?: { access?: string } }[]).filter((i) => i.id.startsWith("KHR_interactivity/pointer:")).map((i) => [i.id, i.meta?.access ?? ""]));
@@ -41,10 +41,41 @@ const SIBLING: Record<string, string> = {
 const UNRESOLVABLE = "/myProperty";
 
 const opOf = (g: J, n: J) => g.declarations[n.declaration].op as string;
+/** Every reference to the `isValid` output of node `i` reads the literal true instead (an engine that never reports an invalid pointer). */
+function setIsValidTrue(g: J, i: number): void {
+  const t = g.types.findIndex((x: J) => x.signature === "bool");
+  for (const n of g.nodes as J[]) for (const [k, v] of Object.entries<J>(n.values ?? {})) if (v.node === i && (v.socket ?? "value") === "isValid") n.values[k] = { type: t, value: [true] };
+}
+function alsoRun(g: J, k: number, pick: (n: J, op: string, i: number) => boolean, flagOf: () => number | undefined): void {
+  const flag = flagOf();
+  if (flag === undefined) return;
+  const mine = new Set(cellNodes(g, k));
+  alsoRunAfter(g, flag, (n, op, i) => mine.has(i) && pick(n, op, i));
+}
 const pointerOf = (n: J): string | undefined => n.configuration?.pointer?.value?.[0];
 
 function rewriteCell(kind: string, json: J, k: number): void {
   const g = graphOf(json);
+  if (kind === "anim-autoplay") {
+    // an engine that starts every animation when the graph starts: the cell's flow/setDelay is preceded by an animation/start of its animation
+    const mine = cellNodes(g, k);
+    editGraph(g, (n, i, e) => {
+      if (!mine.has(i) || e.opOf(n) !== "flow/setDelay" || n.extras?.anim === undefined) return undefined;
+      const get = e.add({ declaration: e.decl("pointer/get"), configuration: { pointer: { value: [`/animations/${n.extras.anim}`] }, type: { value: [e.type("ref")] } } });
+      const start: J = { declaration: e.decl("animation/start"), values: { animation: e.out(get), startTime: e.lit("float", 0), endTime: e.lit("float", 5), speed: e.lit("float", 1) } };
+      const sIdx = e.add(start);
+      const kept = e.keep(n);
+      start.flows = { out: { node: kept, socket: "in", _new: true } };
+      return sIdx;
+    });
+    return;
+  }
+  if (kind === "anim-restart-fires-first-done" || kind === "anim-stop-fires-done") {
+    const starts = [...cellNodes(g, k)].filter((i) => opOf(g, g.nodes[i]) === "animation/start").sort((a, b) => a - b);
+    const done = (): number | undefined => { const st = starts.find((i) => g.nodes[i].flows?.done); return st === undefined ? undefined : g.nodes[st].flows.done.node; };
+    alsoRun(g, k, (_n, op, i) => (kind === "anim-restart-fires-first-done" ? i === starts[1] : op === "animation/stop"), done);
+    return;
+  }
   const ids = cellNodes(g, k);
   for (const i of ids) {
     const n = g.nodes[i];
@@ -59,6 +90,11 @@ function rewriteCell(kind: string, json: J, k: number): void {
     else if (kind === "anim-never-done" && op === "animation/start" && n.flows) delete n.flows.done;
     else if (kind === "anim-stop-ignored" && op === "animation/stop") n.values.animation = { type: g.types.findIndex((t: J) => t.signature === "ref") };
     else if (kind === "anim-stopAt-late" && op === "animation/stopAt" && n.values.stopTime.value) n.values.stopTime.value[0] = 100;
+    else if (kind === "anim-reverse-ignored" && op === "animation/start" && n.values.startTime.value && n.values.endTime.value && n.values.startTime.value[0] > n.values.endTime.value[0]) [n.values.startTime.value[0], n.values.endTime.value[0]] = [n.values.endTime.value[0], n.values.startTime.value[0]];
+    else if (kind === "anim-loop-clamped" && op === "animation/start" && n.values.endTime.node !== undefined && opOf(g, g.nodes[n.values.endTime.node]) === "math/Inf") n.values.endTime = { type: g.types.findIndex((t: J) => t.signature === "float"), value: [1] };
+    else if (kind === "anim-stopAt-no-done" && op === "animation/stopAt" && n.flows) delete n.flows.done;
+    else if (kind === "anim-stopAt-nan-accepted" && op === "animation/stopAt" && n.values.stopTime.node !== undefined && opOf(g, g.nodes[n.values.stopTime.node]) === "math/NaN") n.values.stopTime = { type: g.types.findIndex((t: J) => t.signature === "float"), value: [1] };
+    else if (kind === "isvalid-always" && op === "pointer/get") setIsValidTrue(g, i);
     else if (kind === "anim-err-swapped" && op.startsWith("animation/") && n.flows) { const { out, err } = n.flows; delete n.flows.out; delete n.flows.err; if (err) n.flows.out = err; if (out) n.flows.err = out; }
     else if (kind === "set-swapped" && (op === "pointer/set" || op === "pointer/interpolate") && n.flows) { const { out, err } = n.flows; delete n.flows.out; delete n.flows.err; if (err) n.flows.out = err; if (out) n.flows.err = out; }
     else if (kind === "set-wrong-property" && (op === "pointer/set" || op === "pointer/interpolate")) {
@@ -69,6 +105,25 @@ function rewriteCell(kind: string, json: J, k: number): void {
   }
 }
 
+/** Behaviour ids (slugs) a kind of rewrite isolates (a cell has to carry the id, see BEHAVIOUR_RULES in module.ts). */
+const KIND_BEHAVIOURS: Record<string, string[]> = {
+  "get-invalid": ["animation-state-pointers", "asset-capability-version", "asset-capability-extensions", "limits-pointers-min-one", "delay-and-event-ref-pointers", "pointer-node-global-matrix"],
+  "isvalid-always": ["pointer-get-isvalid", "pointer-get-weights-array"],
+  "set-swapped": ["pointer-set-errors", "pointer-get-weights-array"],
+  "anim-never-done": ["animation-done-flow"],
+  "anim-speed-halved": ["animation-direction-and-speed"],
+  "anim-reverse-ignored": ["animation-direction-and-speed"],
+  "anim-loop-clamped": ["animation-timeline-mapping", "animation-direction-and-speed"],
+  "anim-stop-ignored": ["animation-stop-keeps-values"],
+  "anim-stop-fires-done": ["animation-stop-keeps-values"],
+  "anim-stopAt-late": ["animation-stopat-scheduling"],
+  "anim-stopAt-no-done": ["animation-stopat-scheduling"],
+  "anim-err-swapped": ["animation-start-arguments"],
+  "anim-stopAt-nan-accepted": ["animation-stopat-nan-err"],
+  "anim-restart-fires-first-done": ["animation-restart-no-done"],
+  "anim-autoplay": ["animations-not-autoplay"]
+};
+
 /** The mutants for the cells of a pointer module (one set of a chunked module per `set` value). */
 export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): Mutant[] {
   const out: Mutant[] = [];
@@ -77,7 +132,7 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
   for (const s of sets) {
     setCells({ set: s }).forEach((c, k) => {
       const ptrs = c.covers.filter((x) => x.startsWith("KHR_interactivity/pointer:"));
-      if (!ptrs.length) return;
+      if (!ptrs.length && !c.covers.some((x) => x.includes("/behaviour."))) return;
       const writable = ptrs.some((x) => access.get(x) === "rw");
       const base = [...ptrs, "KHR_interactivity/node:pointer/get", "KHR_interactivity/node:pointer/get.config:pointer", "KHR_interactivity/node:pointer/get.config:type"];
       const setIds = c.id.startsWith("pointer/interpolate") ? ["KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"] : ["KHR_interactivity/node:pointer/set", "KHR_interactivity/node:pointer/set.config:pointer", "KHR_interactivity/node:pointer/set.config:type"];
@@ -95,17 +150,31 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
       }
       if (isAnim) {
         const AN = (ops: string[]) => ops.flatMap((o) => [`KHR_interactivity/node:${o}`]);
-        if (c.id === "animation err flows") kinds.push({ kind: "anim-err-swapped", desc: "animation/start, stop and stopAt answer out for invalid input instead of err", covers: AN(["animation/start", "animation/stop", "animation/stopAt"]) });
-        else {
+        if (c.id === "animation err flows") {
+          kinds.push({ kind: "anim-err-swapped", desc: "animation/start, stop and stopAt answer out for invalid input instead of err", covers: AN(["animation/start", "animation/stop", "animation/stopAt"]) });
+          kinds.push({ kind: "anim-stopAt-nan-accepted", desc: "animation/stopAt accepts a NaN stop time (answers out instead of err)", covers: AN(["animation/stopAt"]) });
+        } else {
           if (has("animation/start")) {
             kinds.push({ kind: "anim-start-refused", desc: "animation/start refuses the animation (err): it never plays", covers: [...ptrs, ...AN(["animation/start"])] });
             kinds.push({ kind: "anim-speed-halved", desc: "animation/start plays at half the requested speed", covers: [...ptrs, ...AN(["animation/start"])] });
             kinds.push({ kind: "anim-never-done", desc: "animation/start never activates its done flow", covers: [...ptrs, ...AN(["animation/start"])] });
+            if (c.id === "animation/start reverse") kinds.push({ kind: "anim-reverse-ignored", desc: "animation/start plays forward although startTime > endTime", covers: AN(["animation/start"]) });
+            if (c.id === "animation/start loop, stop") kinds.push({ kind: "anim-loop-clamped", desc: "animation/start with endTime = Infinity plays to time 1 once instead of looping", covers: AN(["animation/start"]) });
+            if (c.id === "animation/start restart") kinds.push({ kind: "anim-restart-fires-first-done", desc: "restarting a playing animation also activates the replaced entry's done flow", covers: AN(["animation/start"]) });
           }
-          if (has("animation/stop")) kinds.push({ kind: "anim-stop-ignored", desc: "animation/stop does nothing (err)", covers: [...ptrs, ...AN(["animation/stop"])] });
-          if (has("animation/stopAt")) kinds.push({ kind: "anim-stopAt-late", desc: "animation/stopAt stops far too late", covers: [...ptrs, ...AN(["animation/stopAt"])] });
+          if (has("animation/stop")) {
+            kinds.push({ kind: "anim-stop-ignored", desc: "animation/stop does nothing (err)", covers: [...ptrs, ...AN(["animation/stop"])] });
+            kinds.push({ kind: "anim-stop-fires-done", desc: "animation/stop also activates the start's done flow", covers: AN(["animation/stop"]) });
+          }
+          if (has("animation/stopAt")) {
+            kinds.push({ kind: "anim-stopAt-late", desc: "animation/stopAt stops far too late", covers: [...ptrs, ...AN(["animation/stopAt"])] });
+            kinds.push({ kind: "anim-stopAt-no-done", desc: "animation/stopAt never activates its done flow", covers: AN(["animation/stopAt"]) });
+          }
         }
       }
+      if (c.id === "animation not autoplayed") kinds.push({ kind: "anim-autoplay", desc: "every glTF animation starts playing when the graph starts (the engine autoplays animations of an asset with a behaviour graph)", covers: ["KHR_interactivity/node:animation/start"] });
+      if (c.id.startsWith("isValid ") || c.id === "template parameters" || c.id === "/nodes/{}/weights.length") kinds.push({ kind: "isvalid-always", desc: "pointer/get reports isValid = true for every pointer (invalid ones keep their default value)", covers: ["KHR_interactivity/node:pointer/get", "KHR_interactivity/node:pointer/get.config:pointer"] });
+      if (c.id.startsWith("pointer/set err")) kinds.push({ kind: "set-swapped", desc: "pointer/set answers out for invalid pointers instead of err", covers: [...ptrs, ...setIds] });
       if (isErrInterp) kinds.push({ kind: "set-swapped", desc: "pointer/interpolate answers out for invalid inputs instead of err", covers: [...ptrs, "KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"] });
       if (isInterp && !isErrInterp) {
         const ic = ["KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"];
@@ -116,6 +185,8 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
       // the reference interpreter already lets a write to these read-only pointers succeed (tests/interactivity.test.ts KNOWN_INTERPRETER_DEVIATIONS): the mutant cannot flip them headlessly
       if (!isValidCell && !writable && c.id !== "/materials/{}/doubleSided" && c.id !== "/nodes/{}/matrix") kinds.push({ kind: "set-swapped", desc: "pointer/set of a read-only pointer answers out instead of err", covers: [...ptrs, ...setIds] });
       for (const m of kinds) {
+        // behaviour claims (ext-behaviours-interactivity.ts): only the ones this kind of rewrite isolates, on the cells that carry them
+        for (const b of KIND_BEHAVIOURS[m.kind] ?? []) if (c.covers.includes(`KHR_interactivity/behaviour.${b}`)) m.covers.push(`KHR_interactivity/behaviour.${b}`);
         const key = `${m.kind}|${s}`;
         const e = agg.get(key) ?? { kind: m.kind, set: s, desc: m.desc, covers: new Set<string>(), cells: [] };
         for (const x of m.covers) e.covers.add(x);
