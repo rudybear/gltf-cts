@@ -26,7 +26,7 @@ describe("gltf-validator over the generated suite", () => {
       // UNUSED_MESH_TANGENT on Material_Anisotropy / Material_Clearcoat: the specs require tangents (anisotropy l.76, coat normal l.80) although the validator only sees a normal texture as a use;
       // INCOMPLETE_EXTENSION_SUPPORT: gltf-validator reports that it only partially validates KHR_animation_pointer (its pointers are not checked against the object model).
       // validator saying it cannot validate the made-up CTS_* extensions of Extensions_Unknown / Extensions_Required, which is the point of those tests.
-      expect(r.infos.filter((i) => i.code !== "UNUSED_MESH_WEIGHTS" && i.code !== "UNUSED_OBJECT" && i.code !== "UNSUPPORTED_EXTENSION" && i.code !== "INCOMPLETE_EXTENSION_SUPPORT" && (i.code !== "UNUSED_MESH_TANGENT" || !/Material_(Anisotropy|Clearcoat)/.test(r.name))), r.name).toEqual([]);
+      expect(r.infos.filter((i) => i.code !== "UNUSED_MESH_WEIGHTS" && i.code !== "UNUSED_OBJECT" && i.code !== "UNSUPPORTED_EXTENSION" && i.code !== "INCOMPLETE_EXTENSION_SUPPORT" && !(i.code === "NODE_EMPTY" && /Interactivity_/.test(r.name)) && (i.code !== "UNUSED_MESH_TANGENT" || !/Material_(Anisotropy|Clearcoat)/.test(r.name))), r.name).toEqual([]);
     }
   }, 120_000);
 });

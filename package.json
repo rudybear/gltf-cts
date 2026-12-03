@@ -22,7 +22,8 @@
     "site:dev": "vite --config site/vite.config.ts",
     "render": "tsx harness/run.ts",
     "render:merge": "tsx harness/merge.ts",
-    "gen:compressed": "tsx scripts/gen-compressed.ts"
+    "gen:compressed": "tsx scripts/gen-compressed.ts",
+    "interactivity:compile": "tsx scripts/compile-interactivity.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.38.1",
@@ -35,6 +36,12 @@
     "tsx": "^4.19.0"
   },
   "devDependencies": {
+    "@gltfi/ir": "file:vendor/gltfi-ir-0.0.1.tgz",
+    "@gltfi/kernel": "file:vendor/gltfi-kernel-0.0.1.tgz",
+    "@gltfi/parse-ts": "file:vendor/gltfi-parse-ts-0.0.1.tgz",
+    "@gltfi/runtime": "file:vendor/gltfi-runtime-0.3.0.tgz",
+    "@gltfi/three-adapter": "file:vendor/gltfi-three-adapter-0.2.0.tgz",
+    "@gltfi/verify": "file:vendor/gltfi-verify-0.0.1.tgz",
     "@types/node": "^22.0.0",
     "@types/three": "0.180.0",
     "draco3d": "1.5.9",
@@ -43,6 +50,7 @@
     "ktx2-encoder": "0.6.0",
     "meshoptimizer": "1.3.0",
     "playwright": "1.62.1",
+    "ts-morph": "23.0.0",
     "typescript": "^5.6.0",
     "vite": "8.4.0",
     "vitest": "^2.1.0"

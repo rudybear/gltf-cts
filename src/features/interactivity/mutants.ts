@@ -1,0 +1,280 @@
+/**
+ * Graph-rewrite mutants: each rewrites the asset's behaviour graph the way a buggy implementation would evaluate it. The render harness
+ * renders the rewritten asset in every engine, and tests/interactivity.test.ts runs it through the reference interpreter; at least one
+ * cell must stay red. (An engine bug cannot be injected, but an equivalent graph can be built: e.g. a floor-dividing int division is
+ * the original node followed by a correction built from core nodes.)
+ */
+import type { Mutant, Params } from "../types";
+import type { CellDef } from "./asset";
+import { GraphBuilder, type Src } from "./graph";
+
+type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+export const graphOf = (json: J): J => json.extensions.KHR_interactivity.graphs[0];
+
+/** Builder passed to `visit`: add nodes in the NEW index space, `ref` an old node's output, `keep` copies the node. */
+export interface Editor {
+  add(node: J): number;
+  /** Source object for an old node's output socket, in the new index space. */
+  ref(old: number, socket?: string): J;
+  /** Add a node of operation `op` (declaration created on demand). */
+  op(op: string, values: Record<string, J>, configuration?: J): number;
+  /** Source object of a node added with `op` / `add`. */
+  out(idx: number, socket?: string): J;
+  /** Constant source. */
+  lit(sig: string, v: number | boolean | number[]): J;
+  type(sig: string): number;
+  decl(op: string): number;
+  opOf(node: J): string;
+  keep(node: J): number;
+}
+
+/** Rebuild the graph's node list: `visit(node, oldIndex, editor)` returns the new index that replaces the old node (default: keep it). */
+export function editGraph(g: J, visit: (n: J, i: number, e: Editor) => number | undefined): void {
+  const old: J[] = g.nodes;
+  const out: J[] = [];
+  const map: number[] = [];
+  const declIdx = (op: string): number => {
+    let i = (g.declarations ??= []).findIndex((d: J) => d.op === op);
+    if (i < 0) i = g.declarations.push({ op }) - 1;
+    return i;
+  };
+  const typeIdx = (sig: string): number => {
+    let i = (g.types ??= []).findIndex((t: J) => t.signature === sig);
+    if (i < 0) i = g.types.push({ signature: sig }) - 1;
+    return i;
+  };
+  const remapValues = (vals: J | undefined): J | undefined => {
+    if (!vals) return vals;
+    const r: J = {};
+    for (const [k, v] of Object.entries<J>(vals)) r[k] = v.node !== undefined && v._new !== true ? { ...v, node: map[v.node] } : v;
+    return r;
+  };
+  const e: Editor = {
+    add: (n) => out.push(n) - 1,
+    ref: (o, socket = "value") => ({ node: map[o], socket, _new: true }),
+    out: (i, socket = "value") => ({ node: i, socket, _new: true }),
+    op: (op, values, configuration) => out.push({ declaration: declIdx(op), values, ...(configuration ? { configuration } : {}) }) - 1,
+    lit: (sig, v) => ({ type: typeIdx(sig), value: Array.isArray(v) ? v : [v] }),
+    type: typeIdx,
+    decl: declIdx,
+    opOf: (n) => g.declarations[n.declaration].op,
+    keep: (n) => out.push({ ...n, ...(n.values ? { values: remapValues(n.values) } : {}) }) - 1
+  };
+  old.forEach((n, i) => {
+    const r = visit(n, i, e);
+    map[i] = r ?? e.keep(n);
+  });
+  // flows of kept nodes point at old indices: remap; strip the helper marker from inserted references
+  const fixed = out.map((n) => {
+    const c: J = { ...n };
+    if (c.values) c.values = Object.fromEntries(Object.entries<J>(c.values).map(([k, v]) => [k, v._new ? { node: v.node, socket: v.socket } : v]));
+    if (c.flows) c.flows = Object.fromEntries(Object.entries<J>(c.flows).map(([k, f]) => [k, { ...f, node: f._new ? f.node : map[f.node] }]));
+    return c;
+  });
+  g.nodes = fixed;
+}
+
+/** A scalar float operand: an inline float literal, or a node output (whose type is not recorded; the modules only mix it with float cells). */
+const floatScalar = (g: J, v: J): boolean => {
+  const t = sigOfSrc(g, v);
+  if (t !== undefined) return t === "float";
+  // a node output: only the combine nodes build vectors / matrices out of constants; everything else a cell feeds in is a scalar
+  const prod = v?.node !== undefined ? g.nodes[v.node] : undefined;
+  return !prod || !String(g.declarations[prod.declaration].op).startsWith("math/combine");
+};
+/** Operand that is certainly a scalar float: a float literal, or the output of a float constant node / component extraction. */
+const floatyOperand = (g: J, v: J): boolean => {
+  const t = sigOfSrc(g, v);
+  if (t !== undefined) return t === "float";
+  const prod = v?.node !== undefined ? g.nodes[v.node] : undefined;
+  return !!prod && ["math/NaN", "math/Inf", "math/neg"].includes(g.declarations[prod.declaration].op) || (!!prod && /^math\/extract/.test(g.declarations[prod.declaration].op));
+};
+const sigOfSrc = (g: J, v: J): string | undefined => (v?.type !== undefined ? g.types[v.type].signature : undefined);
+
+// ---- the mutants -----------------------------------------------------------------------------
+const SWAPPABLE = new Set(["math/sub", "math/div", "math/rem", "math/atan2", "math/pow", "math/lt", "math/le", "math/gt", "math/ge", "math/asr", "math/lsl", "math/matMul", "math/quatMul", "math/cross"]);
+
+interface MutDef {
+  id: string;
+  description: string;
+  /** Coverage node ids (without the KHR_interactivity/node: prefix) that must be in the set for the mutant to apply. */
+  needs: string[];
+  rewrite(g: J): void;
+}
+
+const swapOperands = (g: J): void => {
+  for (const n of g.nodes as J[]) {
+    const op = g.declarations[n.declaration].op;
+    if (!SWAPPABLE.has(op) || !n.values) continue;
+    [n.values.a, n.values.b] = [n.values.b, n.values.a];
+  }
+};
+
+const MUTS: MutDef[] = [
+  { id: "wrong-operand-order", description: "Binary operations evaluate with a and b swapped (sub, div, rem, atan2, pow, comparisons, shifts, matMul, quatMul, cross)", needs: ["math/sub", "math/div", "math/lt", "math/atan2", "math/pow", "math/matMul", "math/quatMul", "math/asr"], rewrite: swapOperands },
+  { id: "select-swapped", description: "math/select returns the negative option when the condition is true", needs: ["math/select"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "math/select") [n.values.a, n.values.b] = [n.values.b, n.values.a]; } },
+  {
+    id: "int-div-floors", description: "Integer division floors (rounds toward negative infinity) instead of truncating toward zero", needs: ["math/div#int"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      if (e.opOf(n) !== "math/div" || sigOfSrc(g, n.values?.a) !== "int") return undefined;
+      const q = e.keep(n);
+      const rem = e.op("math/rem", { a: remapSrc(n.values.a, e), b: remapSrc(n.values.b, e) });
+      const rneg = e.op("math/lt", { a: e.out(rem), b: e.lit("int", 0) });
+      const bneg = e.op("math/lt", { a: remapSrc(n.values.b, e), b: e.lit("int", 0) });
+      const diff = e.op("math/xor", { a: e.out(rneg), b: e.out(bneg) });
+      const nz = e.op("math/eq", { a: e.out(rem), b: e.lit("int", 0) });
+      const nnz = e.op("math/not", { a: e.out(nz) });
+      const adj = e.op("math/and", { a: e.out(diff), b: e.out(nnz) });
+      const minus = e.op("math/sub", { a: e.out(q), b: e.lit("int", 1) });
+      return e.op("math/select", { condition: e.out(adj), a: e.out(minus), b: e.out(q) });
+    })
+  },
+  {
+    id: "float-to-int-saturates", description: "type/floatToInt saturates to the int32 range instead of wrapping modulo 2^32", needs: ["type/floatToInt"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      if (e.opOf(n) !== "type/floatToInt") return undefined;
+      const a = remapSrc(n.values.a, e);
+      const clamped = e.op("math/clamp", { a, b: e.lit("float", -2147483648), c: e.lit("float", 2147483647) });
+      return e.add({ declaration: e.decl("type/floatToInt"), values: { a: e.out(clamped) } });
+    })
+  },
+  {
+    id: "min-max-ignore-nan", description: "math/min and math/max return the other operand when one is NaN", needs: ["math/min#float", "math/max#float"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      const op = e.opOf(n);
+      if ((op !== "math/min" && op !== "math/max") || !floatScalar(g, n.values?.a)) return undefined;
+      const a = remapSrc(n.values.a, e), b = remapSrc(n.values.b, e);
+      const real = e.keep({ ...n, values: { a: n.values.a, b: n.values.b } });
+      const an = e.op("math/isNaN", { a });
+      const bn = e.op("math/isNaN", { a: b });
+      const inner = e.op("math/select", { condition: e.out(bn), a, b: e.out(real) });
+      return e.op("math/select", { condition: e.out(an), a: b, b: e.out(inner) });
+    })
+  },
+  {
+    id: "clamp-assumes-ordered-bounds", description: "math/clamp is max(b, min(c, a)): wrong when b > c (reference interpreter's formula)", needs: ["math/clamp"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      if (e.opOf(n) !== "math/clamp") return undefined;
+      const a = remapSrc(n.values.a, e), b = remapSrc(n.values.b, e), c = remapSrc(n.values.c, e);
+      const lo = e.op("math/min", { a: c, b: a });
+      return e.op("math/max", { a: b, b: e.out(lo) });
+    })
+  },
+  {
+    id: "mix-offset-form", description: "math/mix is a + (b - a) * c instead of (1 - c) * a + c * b", needs: ["math/mix#float"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      if (e.opOf(n) !== "math/mix" || !floatScalar(g, n.values?.a)) return undefined;
+      const a = remapSrc(n.values.a, e), b = remapSrc(n.values.b, e), c = remapSrc(n.values.c, e);
+      const d = e.op("math/sub", { a: b, b: a });
+      const m = e.op("math/mul", { a: e.out(d), b: c });
+      return e.op("math/add", { a, b: e.out(m) });
+    })
+  },
+  {
+    id: "round-half-up", description: "math/round rounds half-way cases up (Math.round) instead of away from zero, and loses the -0", needs: ["math/round#float"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      if (e.opOf(n) !== "math/round" || !floatScalar(g, n.values?.a)) return undefined;
+      const s = e.op("math/add", { a: remapSrc(n.values.a, e), b: e.lit("float", 0.5) });
+      return e.op("math/floor", { a: e.out(s) });
+    })
+  },
+  {
+    id: "neg-zero-lost", description: "math/neg computes 0 - a, so neg(+0) is +0", needs: ["math/neg#float"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => (e.opOf(n) === "math/neg" && floatScalar(g, n.values?.a) ? e.op("math/sub", { a: e.lit("float", 0), b: remapSrc(n.values.a, e) }) : undefined))
+  },
+  {
+    id: "rem-floored", description: "math/rem takes the sign of the divisor (floored modulo) instead of the dividend", needs: ["math/rem#float"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      if (e.opOf(n) !== "math/rem" || !floatScalar(g, n.values?.a)) return undefined;
+      const a = remapSrc(n.values.a, e), b = remapSrc(n.values.b, e);
+      const dv = e.op("math/div", { a, b });
+      const q = e.op("math/floor", { a: e.out(dv) });
+      const m = e.op("math/mul", { a: b, b: e.out(q) });
+      return e.op("math/sub", { a, b: e.out(m) });
+    })
+  },
+  {
+    id: "shift-count-unmasked", description: "Shifts by 32 or more produce 0 (or the sign) instead of using only the low 5 bits of the count", needs: ["math/lsl", "math/asr"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      const op = e.opOf(n);
+      if (op !== "math/lsl" && op !== "math/asr") return undefined;
+      const a = remapSrc(n.values.a, e), b = remapSrc(n.values.b, e);
+      const real = e.keep(n);
+      const big = e.op("math/ge", { a: b, b: e.lit("int", 32) });
+      let fill: J = e.lit("int", 0);
+      if (op === "math/asr") {
+        const neg = e.op("math/lt", { a, b: e.lit("int", 0) });
+        fill = e.out(e.op("math/select", { condition: e.out(neg), a: e.lit("int", -1), b: e.lit("int", 0) }));
+      }
+      return e.op("math/select", { condition: e.out(big), a: fill, b: e.out(real) });
+    })
+  },
+  {
+    id: "float-compare-nan-true", description: "float comparisons with NaN return true (not (a < b) and not (a > b))", needs: ["math/eq#float"],
+    rewrite: (g) => editGraph(g, (n, _i, e) => {
+      if (e.opOf(n) !== "math/eq" || !floatyOperand(g, n.values?.a) || !floatyOperand(g, n.values?.b)) return undefined;
+      const a = remapSrc(n.values.a, e), b = remapSrc(n.values.b, e);
+      const lt = e.op("math/lt", { a, b });
+      const gt = e.op("math/gt", { a, b });
+      const or = e.op("math/or", { a: e.out(lt), b: e.out(gt) });
+      return e.op("math/not", { a: e.out(or) });
+    })
+  },
+  { id: "matmul-per-element", description: "math/matMul multiplies per element (math/mul) instead of the matrix product", needs: ["math/matMul"], rewrite: (g) => { const d = ensureDecl(g, "math/mul"); for (const n of g.nodes) if (g.declarations[n.declaration].op === "math/matMul") n.declaration = d; } },
+  { id: "transform-row-vector", description: "math/transform uses the transposed matrix (row-vector convention)", needs: ["math/transform"], rewrite: (g) => editGraph(g, (n, _i, e) => (e.opOf(n) === "math/transform" ? e.add({ declaration: n.declaration, values: { a: remapSrc(n.values.a, e), b: e.out(e.op("math/transpose", { a: remapSrc(n.values.b, e) })) } }) : undefined)) }
+];
+
+function ensureDecl(g: J, op: string): number {
+  let i = g.declarations.findIndex((d: J) => d.op === op);
+  if (i < 0) i = g.declarations.push({ op }) - 1;
+  return i;
+}
+/** A value source of an OLD node, expressed in the new index space (inline literals are copied). */
+function remapSrc(v: J, e: Editor): J {
+  return v.node !== undefined ? e.ref(v.node, v.socket ?? "value") : v;
+}
+void GraphBuilder;
+export type { Src };
+
+/** The math mutants as framework mutants; `cells(p)` lists the asset's cells so a mutant only applies where its operations occur. */
+export function graphMutants(cells: (p: Params) => CellDef[], ids?: string[]): Mutant[] {
+  return MUTS.filter((m) => !ids || ids.includes(m.id)).map((m) => ({
+    id: m.id,
+    description: m.description,
+    covers: m.needs.map((x) => `KHR_interactivity/node:${x}`),
+    mutate: (p: Params) => ({ ...p, mutant: m.id }),
+    appliesTo: (p: Params) => m.needs.some((need) => cells(p).some((c) => c.covers.includes(`KHR_interactivity/node:${need}`))),
+    rewrite: (json: J) => m.rewrite(graphOf(json))
+  }));
+}
+
+// ---- mutants of the compiled (scenario) graphs ----------------------------------------------------------
+const opsOf = (g: J) => (g.nodes as J[]).map((n) => g.declarations[n.declaration].op as string);
+interface SMut { id: string; description: string; covers: string[]; needs: string[]; rewrite(g: J): void }
+const SCENARIO_MUTS: SMut[] = [
+  { id: "wrong-operand-order", description: "math/sub evaluates b - a", covers: ["math/sub"], needs: ["math/sub"], rewrite: swapOperands },
+  { id: "pointer-writes-wrong-property", description: "pointer/set of /nodes/{}/translation is applied to /scale instead (wrong Object Model mapping)", covers: ["pointer/set"], needs: ["pointer/set"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "pointer/set") { const p = n.configuration?.pointer?.value?.[0] as string | undefined; if (p?.endsWith("/translation")) n.configuration.pointer.value[0] = p.replace(/\/translation$/, "/scale"); } } },
+  { id: "pointer-get-wrong-property", description: "pointer/get of /nodes/{}/scale reads /translation instead", covers: ["pointer/get"], needs: ["pointer/get"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "pointer/get") { const p = n.configuration?.pointer?.value?.[0] as string | undefined; if (p?.endsWith("/scale")) n.configuration.pointer.value[0] = p.replace(/\/scale$/, "/translation"); } } },
+  { id: "not-is-identity", description: "math/not (bool) returns its input", covers: ["math/not"], needs: ["math/not"], rewrite: (g) => editGraph(g, (n, _i, e) => (e.opOf(n) === "math/not" ? e.op("math/and", { a: remapSrc(n.values.a, e), b: remapSrc(n.values.a, e) }) : undefined)) },
+  { id: "branch-flows-swapped", description: "flow/branch activates the false flow when the condition is true and vice versa", covers: ["flow/branch"], needs: ["flow/branch"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/branch" && n.flows) { const { true: t, false: f } = n.flows; delete n.flows.true; delete n.flows.false; if (f) n.flows.true = f; if (t) n.flows.false = t; } } },
+  { id: "switch-selects-default", description: "flow/switch always activates the default flow", covers: ["flow/switch"], needs: ["flow/switch"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/switch" && n.flows) { const d = n.flows.default; const first = Object.keys(n.flows).find((k) => k !== "default"); if (first && d) { const keep = n.flows[first]; n.flows[first] = d; n.flows.default = keep; } } } },
+  { id: "while-off-by-one", description: "flow/while runs while a <= b instead of a < b", covers: ["flow/while"], needs: ["flow/while"], rewrite: (g) => { const le = ensureDecl(g, "math/le"); for (const n of g.nodes) if (g.declarations[n.declaration].op === "math/lt" && opsOf(g).includes("flow/while")) n.declaration = le; } },
+  { id: "doN-extra-run", description: "flow/doN runs N + 1 times", covers: ["flow/doN"], needs: ["flow/doN"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/doN" && n.values?.n?.value) n.values.n.value[0] += 1; } },
+  { id: "sequence-reversed", description: "flow/sequence activates its outputs in descending id order", covers: ["flow/sequence"], needs: ["flow/sequence"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/sequence" && n.flows) { const keys = Object.keys(n.flows).sort(); const vals = keys.map((k) => n.flows[k]).reverse(); keys.forEach((k, i) => (n.flows[k] = vals[i])); } } },
+  { id: "for-off-by-one", description: "flow/for stops one iteration early (end index - 1)", covers: ["flow/for"], needs: ["flow/for"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/for" && n.values?.endIndex?.value) n.values.endIndex.value[0] -= 1; } },
+  { id: "multiGate-no-loop", description: "flow/multiGate ignores isLoop", covers: ["flow/multiGate"], needs: ["flow/multiGate"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/multiGate" && n.configuration?.isLoop) n.configuration.isLoop.value[0] = false; } },
+  { id: "waitAll-one-input-short", description: "flow/waitAll completes after one input fewer", covers: ["flow/waitAll"], needs: ["flow/waitAll"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/waitAll" && n.configuration?.inputFlows) n.configuration.inputFlows.value[0] -= 1; } },
+  { id: "throttle-never-throttles", description: "flow/throttle lets every activation through (duration treated as 0)", covers: ["flow/throttle"], needs: ["flow/throttle"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/throttle" && n.values?.duration?.value && n.values.duration.value[0] > 0) n.values.duration.value[0] = 0; } },
+  { id: "delay-ten-times-too-long", description: "flow/setDelay waits ten times the duration", covers: ["flow/setDelay"], needs: ["flow/setDelay"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/setDelay" && n.values?.duration?.value && n.values.duration.value[0] === 0.2) n.values.duration.value[0] = 2; } },
+  { id: "cancelDelay-ignored", description: "flow/cancelDelay does nothing (null delay reference)", covers: ["flow/cancelDelay"], needs: ["flow/cancelDelay"], rewrite: (g) => editGraph(g, (n, _i, e) => (e.opOf(n) === "flow/cancelDelay" ? e.add({ ...n, values: { delay: { type: e.type("ref") } } }) : undefined)) },
+  { id: "onStart-order-reversed", description: "event/onStart nodes run in reverse JSON order (emulated on the two order-logging handlers: they append their digits 2 then 1)", covers: ["event/onStart"], needs: ["cell:event/onStart#order"], rewrite: (g) => { const sets = (g.nodes as J[]).filter((n) => g.declarations[n.declaration].op === "event/onStart" && n.flows?.out).map((n) => g.nodes[n.flows.out.node]).filter((t: J) => g.declarations[t.declaration].op === "variable/set"); if (sets.length >= 2) { const adds = sets.slice(-2).map((t: J) => g.nodes[Object.values<J>(t.values)[0].node]); [adds[0].values.b, adds[1].values.b] = [adds[1].values.b, adds[0].values.b]; } } },
+  { id: "variable-initial-values-ignored", description: "Variable initial values are ignored (type defaults are used)", covers: ["variable/get"], needs: ["cell:variable/get+set"], rewrite: (g) => { for (const v of g.variables ?? []) delete v.value; } },
+  { id: "event-payload-lost", description: "event/send delivers type-default payload values", covers: ["event/send"], needs: ["event/send"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "event/send" && n.values) for (const k of Object.keys(n.values)) n.values[k] = { type: n.values[k].type }; } },
+];
+/** Mutants for a scenario module; `ids` are the cell ids' covers of the module. */
+export function scenarioMutants(covers: string[], cellIds: string[] = []): Mutant[] {
+  return SCENARIO_MUTS.filter((m) => m.needs.some((x) => (x.startsWith("cell:") ? cellIds.includes(x.slice(5)) : covers.includes(`KHR_interactivity/node:${x}`)))).map((m) => ({
+    id: m.id, description: m.description, covers: m.covers.map((x) => `KHR_interactivity/node:${x}`),
+    mutate: (p: Params) => ({ ...p, mutant: m.id }), rewrite: (json: J) => m.rewrite(graphOf(json))
+  }));
+}

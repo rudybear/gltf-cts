@@ -131,6 +131,31 @@
       "featureId": "khr.diffuseTransmission",
       "expect": "not-green",
       "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its grey base colour instead of the transmitted colour. Our assets are fine: the Khronos Sample Renderer and Babylon.js render the same plates correctly."
+    },
+    {
+      "test": "Interactivity_Math_Float_05",
+      "expect": "red",
+      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: math/clamp computes max(b, min(c, a)), wrong when b > c (spec l.759-782)"
+    },
+    {
+      "test": "Interactivity_Math_Vector_01",
+      "expect": "red",
+      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: math/inverse of a singular or NaN matrix does not return the all-zero matrix with isValid false (spec l.1779-1799)"
+    },
+    {
+      "test": "Interactivity_Math_Vector_02",
+      "expect": "red",
+      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: math/inverse float4x4: singular matrix result (spec l.1779-1799)"
+    },
+    {
+      "test": "Interactivity_Math_Int_01",
+      "expect": "red",
+      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: int math/clamp computes max(b, min(c, a)) (spec l.2693: min(max(a, min(b, c)), max(b, c)))"
+    },
+    {
+      "test": "Interactivity_Defaults_01",
+      "expect": "red",
+      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: an output flow whose socket is omitted (default in, spec l.5398) is not activated when queued from flow/for completed"
     }
   ],
   "Babylon.js 9.38.1": [
@@ -245,6 +270,61 @@
       "mutant": "*",
       "expect": "not-green",
       "reason": "Same as khr.volume refraction: every dispersion swatch carries KHR_materials_ior (dispersion is defined relative to it), and Babylon.js 9.38 draws such spheres opaque white, so dispersion cannot show; the pair never differs."
+    },
+    {
+      "test": "Interactivity_Math_Float_01",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 FlowGraph has no matrix overloads (float2x2 / float3x3, and several float4x4) of the component-wise arithmetic, rounding and comparison nodes (spec l.470-920: floatNxN is allowed for abs, sign, trunc, floor, ceil, round, fract, neg, add, sub, mul, div, rem, min, max, clamp, saturate, mix, eq); the cells for those overloads stay red"
+    },
+    {
+      "test": "Interactivity_Math_Float_02",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 FlowGraph has no matrix overloads (float2x2 / float3x3, and several float4x4) of the component-wise arithmetic, rounding and comparison nodes (spec l.470-920: floatNxN is allowed for abs, sign, trunc, floor, ceil, round, fract, neg, add, sub, mul, div, rem, min, max, clamp, saturate, mix, eq); the cells for those overloads stay red"
+    },
+    {
+      "test": "Interactivity_Math_Float_03",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 FlowGraph has no matrix overloads (float2x2 / float3x3, and several float4x4) of the component-wise arithmetic, rounding and comparison nodes (spec l.470-920: floatNxN is allowed for abs, sign, trunc, floor, ceil, round, fract, neg, add, sub, mul, div, rem, min, max, clamp, saturate, mix, eq); the cells for those overloads stay red"
+    },
+    {
+      "test": "Interactivity_Math_Float_04",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 FlowGraph has no matrix overloads (float2x2 / float3x3, and several float4x4) of the component-wise arithmetic, rounding and comparison nodes (spec l.470-920: floatNxN is allowed for abs, sign, trunc, floor, ceil, round, fract, neg, add, sub, mul, div, rem, min, max, clamp, saturate, mix, eq); the cells for those overloads stay red"
+    },
+    {
+      "test": "Interactivity_Math_Float_05",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 FlowGraph has no matrix overloads (float2x2 / float3x3, and several float4x4) of the component-wise arithmetic, rounding and comparison nodes (spec l.470-920: floatNxN is allowed for abs, sign, trunc, floor, ceil, round, fract, neg, add, sub, mul, div, rem, min, max, clamp, saturate, mix, eq); the cells for those overloads stay red"
+    },
+    {
+      "test": "Interactivity_Math_Float_06",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 FlowGraph has no matrix overloads (float2x2 / float3x3, and several float4x4) of the component-wise arithmetic, rounding and comparison nodes (spec l.470-920: floatNxN is allowed for abs, sign, trunc, floor, ceil, round, fract, neg, add, sub, mul, div, rem, min, max, clamp, saturate, mix, eq); the cells for those overloads stay red"
+    },
+    {
+      "test": "Interactivity_Math_Vector_01",
+      "expect": "red",
+      "reason": "Babylon.js 9.38: math/length (float2, float3) and math/normalize (float4) rows with Infinity / NaN / zero vectors differ from the spec (l.1481-1546: Infinity beats NaN; zero, NaN or infinite length -> zero vector and isValid false)"
+    },
+    {
+      "test": "Interactivity_Math_Vector_02",
+      "expect": "red",
+      "reason": "Babylon.js 9.38: math/inverse float4x4 of a singular matrix (spec l.1779-1799: all-zero matrix, isValid false)"
+    },
+    {
+      "test": "Interactivity_Math_Edge_01",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 has no scalar float overload of math/length, math/normalize, math/dot (floatN includes float, spec l.416-418)"
+    },
+    {
+      "test": "Interactivity_Flow_01",
+      "expect": "red",
+      "reason": "Babylon.js 9.38: flow/setDelay (and flow/cancelDelay), variable/interpolate and event send / receive of an internal custom event do not produce the spec's results when driven by deterministic 1/60 s frames (delay done / interpolation done and the custom event delivery are not observed within the asset's duration); root cause not isolated beyond the failing cells"
+    },
+    {
+      "test": "Interactivity_Feature_01",
+      "expect": "red",
+      "reason": "Babylon.js 9.38: /materials/{}/pbrMetallicRoughness/baseColorFactor and /nodes/{}/extensions/KHR_node_visibility/visible pointers do not take effect on the check plate, and pointer/get of a node outside the default scene is not valid (spec l.3868-3871: pointers also work for nodes outside the scene)"
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -297,6 +377,32 @@
       "where": "path=rotation;interpolation=LINEAR,CUBICSPLINE",
       "expect": "red",
       "reason": "Khronos Sample Renderer 1.2.0 (gltf-viewer, AnimationTimeline interpolator): the rotation-specific branch (slerp for LINEAR, renormalised Hermite for CUBICSPLINE) is taken only when channel.target.path === ROTATION; a pointer channel has target.path \"pointer\", so /nodes/N/rotation falls into the generic switch and is interpolated component-wise (plain lerp / unnormalised cubic spline). Rotation spans > 150 degrees then diverge from the plain node channel. STEP rotation pointers and translation / scale / weights pointers are correct."
+    },
+    {
+      "test": "Interactivity_Math_Float_05",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer: math/mix (float) differs from (1 - c) * a + c * b for huge operands (spec l.799)"
+    },
+    {
+      "test": "Interactivity_Math_Float_06",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer: math/mix float3x3 / float4x4 (spec l.799: floatNxN allowed)"
+    },
+    {
+      "test": "Interactivity_Math_Edge_01",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer rejects the whole graph (GraphRejectedError: invalid or missing math/length input a): scalar float math/length, math/normalize, math/dot and float2 / float3 math/transform are spec overloads (l.416-418, l.1652)"
+    },
+    {
+      "test": "Interactivity_Math_Edge_01",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "asset rejected (see the real-render entry)"
+    },
+    {
+      "test": "Interactivity_Flow_01",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer: a float variable without initial value is not NaN and a float3 variable without initial value crashes the graph (TypeError reading signature) (spec l.357-382: type-default NaN); flow/setDelay uses wall-clock setTimeout, so the harness paces this renderer in real time"
     }
   ]
 }

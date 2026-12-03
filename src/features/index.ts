@@ -21,6 +21,7 @@ import "./geom/morphAttributes";
 import "./geom/morphLit";
 import "./geom/matrixAttr";
 import "./geom/containerGlb";
+import "./interactivity";
 import "./geom/extensions";
 import "./geom/skinStatic";
 import "./camera";

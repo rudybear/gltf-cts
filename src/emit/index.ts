@@ -40,6 +40,14 @@ export interface ManifestEntry {
   assetCamera?: number;
   /** Camera tests: viewport size in pixels the oracle assumes (effective aspect ratio = width / height). */
   viewport?: { width: number; height: number };
+  /** KHR_interactivity assets: start the graph and tick it at `tickHz` (default 60) up to `duration` seconds before capturing. */
+  interactivity?: { duration: number; tickHz?: number };
+  /** Render width in pixels (default 400 for a cell, 800 for a sheet). */
+  pixelWidth?: number;
+  /** test-index.json tags (default ["testing", "core"]). */
+  tags?: string[];
+  /** Corpus-style judge protocol file (`test-Json`) of an interactivity asset, relative to the output root. */
+  testJson?: string;
   /** Format -> main file (path relative to the output root). */
   files: Partial<Record<Format, string>>;
   metadata: string;
@@ -86,7 +94,7 @@ export function testIndexJson(tests: ManifestEntry[]): Uint8Array {
     tests.map((t) => ({
       label: t.layout === "sheet" ? `${t.group} (sheet)` : `${t.group} ${paramText(t.params)}`,
       name: t.name,
-      tags: ["testing", "core"],
+      tags: t.tags ?? ["testing", "core"],
       variants: { ...t.files }
     }))
   );
