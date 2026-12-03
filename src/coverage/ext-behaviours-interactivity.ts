@@ -85,7 +85,7 @@ export const INTERACTIVITY_BEHAVIOURS: SpecItem[] = [
   b("int-to-float-no-negative-zero", NUM, "type/intToFloat must not produce negative zero", "3192-3212"),
   b("random-stable-between-flows", NUM, "math/random returns one value per access epoch: two reads without an intervening flow activation return the same value, in [0, 1)", "1062-1090"),
   b("approximate-ops-thresholds", NUM, "Quaternion/vector ops with degenerate inputs (zero-length, colinear, near +-1 dot) follow the spec's fallback branches", "1684-1748, 2114-2275"),
-  b("matrix-inverse-validity", NUM, "math/inverse reports isValid=false for singular or non-finite matrices; matDecompose flags invalid or sheared matrices", "1779-1800, 1880-1939"),
+  b("invalid-result-flags", NUM, "math/inverse (singular or non-finite determinant) and math/normalize (zero, NaN or infinite length) return zeros with isValid=false; math/matDecompose has no flag and falls back to identity rotation for degenerate columns", "1522-1547, 1779-1800, 1896-1912"),
   b("select-same-type", NUM, "math/select and math/switch outputs share the type of their value inputs (including ref and custom types)", "953-1060"),
   // flow
   b("flow-sequence-order", FLOW, "flow/sequence activates its connected outputs one after another in socket-id order, each completing before the next", "3266-3282"),
