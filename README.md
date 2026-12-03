@@ -20,21 +20,29 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
 
 ## What it covers
 
-Phase 1 covers the static features of core glTF 2.0, in 16 feature groups with 193 test permutations, plus one sheet per group:
-- buffer layouts and accessor component types;
-- sparse accessors;
-- all primitive modes;
-- node transforms (matrix/TRS, hierarchy, negative scale);
-- the default scene;
-- static morph targets and skinning;
-- base colour, alpha modes, double-sided, emissive and metallic-roughness;
-- image formats and containers;
-- sampler wrap and filter modes.
+All of core glTF 2.0, as **36 feature groups with 467 test assets, plus 23 group sheets** (490 in total):
+- **Data:** buffer layouts, accessor component types (signed and unsigned, normalized), sparse accessors (with
+  and without base data, byte offsets), MAT2/MAT3/MAT4 accessors, GLB container padding.
+- **Geometry:** all seven primitive modes, node transforms (matrix/TRS, hierarchy, negative scale), the default
+  scene, static morph targets (POSITION, TEXCOORD, COLOR, NORMAL, TANGENT, signed deltas) and skinning.
+- **Materials:** base colour (factor, texture, texCoord, vertex colour), alpha modes, double-sided, emissive,
+  metallic-roughness, normal and occlusion maps, the default material, sRGB vs linear textures.
+- **Lighting:** flat normals, tangent generation and back-face normal flipping.
+- **Textures:** image formats (PNG, JPEG) and sources (URI, bufferView, data URI), sampler wrap and filter modes.
+- **Animations:** translation, rotation, scale and weights channels; STEP, LINEAR and CUBICSPLINE; normalized
+  outputs; skinned joints; sampler edge cases. Uses the *lockstep* oracle, which can be judged at any moment.
+- **Cameras:** perspective, orthographic, near/far clipping (including infinite far), camera node poses, multiple
+  cameras. Judged when viewing through the asset's camera.
+- **Extensions handling:** unknown optional extensions must be ignored; unknown *required* extensions must be refused.
 
-Cameras are covered by five more groups (68 tests, see [Camera tests](#camera-tests)); animations by four lockstep groups (96 tests, see [Animation groups](#animation-groups-lockstep-oracle)). Extensions, glTF 2.1 and negative (invalid) cases are planned follow-ups.
+Coverage is **78.4% of 190 testable spec items fully covered and 100% at least touched** (see [Coverage](#coverage)).
+Planned follow-ups: Khronos extensions (KHR_*), glTF 2.1, and negative (invalid) cases.
 
-Every asset passes the Khronos glTF-Validator with 0 errors and 0 warnings, and generation is
-byte-deterministic.
+Every asset passes the Khronos glTF-Validator with 0 errors. The only warnings are 12 deliberate ones on the
+tangent-generation cells, which must omit TANGENT. Generation is byte-deterministic.
+
+**Red means fail, always.** No test uses red as artwork. CI fails any correct asset whose render shows red outside
+its markers. Reference screenshots come from a renderer that passes the test, preferring the Khronos Sample Renderer.
 
 ## Coverage
 
@@ -76,7 +84,7 @@ stale catalogue). Mutant counts of geometry modules are per module and permutati
 
 **Compare viewers.** The generate page builds any permutation in the browser and renders it in
 three.js, Babylon.js, the Khronos glTF Sample Renderer and `<model-viewer>` side by side, with
-identical staging. In this example three.js and model-viewer fail on a valid `TEXCOORD_0`
+identical staging. In this example three.js and `<model-viewer>` fail to load a valid `TEXCOORD_0`
 morph target; Babylon.js and the Sample Renderer pass.
 
 ![Viewer comparison](docs/images/compare-viewers.png)
@@ -96,6 +104,27 @@ the marker regions for green or red and publishes a per-renderer report. Known e
 **Coverage.** The Coverage tab matrix of the glTF 2.0 core spec against the suite (here filtered to the gaps of one area, with the render report joined):
 
 ![Coverage matrix](docs/images/coverage.png)
+
+## Engine findings
+
+Running the suite in three engines found these real differences from the spec. Each one is checked against
+our own asset first, and is recorded with its root cause in [`expected-failures.json`](expected-failures.json):
+
+| Engine | Finding |
+| --- | --- |
+| three.js r180 | `TEXCOORD_n` and `TANGENT` morph targets are ignored. node.weights on such a mesh throws, so the asset fails to load |
+| three.js r180 | A morph target with COLOR_0 or NORMAL but no POSITION delta throws in `WebGLMorphtargets` |
+| three.js r180 | An absent camera `zfar` (infinite projection) becomes a finite far plane of 2e6 |
+| three.js r180 | Assets whose `extensionsRequired` lists an unknown extension are rendered instead of refused |
+| three.js r180, Babylon.js 9.38 | A camera's view matrix includes the non-uniform scale of its ancestors (the spec uses rotation and translation only) |
+| Babylon.js 9.38 | CUBICSPLINE channels whose first key is after t = 0, or times after the last key, move instead of holding the end value |
+| Babylon.js 9.38 | `camera.aspectRatio` is never read (allowed when it differs from the viewport) |
+| Babylon.js 9.38 | The occlusion texture affects only environment light, so it is invisible without an environment |
+| Khronos Sample Renderer 1.2.0 | After the last STEP keyframe it shows the second-to-last value instead of holding the last one |
+
+One earlier "finding" turned out to be our own bug. The Sample Renderer crashed on morph targets whose base mesh
+was all zeros: valid glTF, but degenerate triangles broke its tangent generation. The assets now use a
+non-degenerate base.
 
 ## Quick start
 
