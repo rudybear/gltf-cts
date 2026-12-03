@@ -1,0 +1,267 @@
+/**
+ * KHR_animation_pointer on material factors (khr.animationPointer.material) and on KHR_node_visibility (khr.animationPointer.visibility).
+ *
+ * Spec: Khronos/KHR_animation_pointer/README.md l.41-43 (the property must be mutable and defined: explicit, or defaulted inside an existing
+ * object), l.70-86 (output accessor type per Object Model type: float4 VEC4, float3 VEC3, float SCALAR, bool SCALAR),
+ * l.88-102 (float outputs may be normalized integers; bool outputs: unsigned byte, 0 = false, STEP only), l.110-113 (node-less target:
+ * ignored by a viewer without the extension). Object Model (ObjectModel.adoc): /materials/{}/pbrMetallicRoughness/baseColorFactor float4
+ * l.188, /materials/{}/emissiveFactor float3 l.185, /materials/{}/alphaCutoff float l.184, /materials/{}/extensions/KHR_materials_emissive_strength/
+ * emissiveStrength float l.375, /nodes/{}/extensions/KHR_node_visibility/visible bool (KHR_node_visibility README l.57-62).
+ *
+ * khr.animationPointer.material: a flat plate over the red X plate whose material property is animated. The REST value of the property is
+ * the failing one (baseColorFactor / emissiveFactor: red; alphaCutoff 0.9 above the base alpha 0.6, the MASK plate is discarded and the X shows;
+ * emissiveStrength 0: the black plate is not green, a weaker detection), every KEY is green-classified (alpha cutoff: always below 0.6), so a
+ * correct viewer shows green at every instant (looping, any speed) while a viewer that ignores the node-less channels shows the failing rest value.
+ * WEAK POINT, stated plainly: colour classification is convex (green stays green between two green keys), so STEP vs LINEAR interpolation is NOT
+ * observable on these properties (the node and texture modules, which use the same sampler machinery, prove it); what IS observable here is that the
+ * pointer resolves to the right property and material, that the values are decoded (float, unorm8, unorm16) and that the CUBICSPLINE element layout
+ * (in-tangent, value, out-tangent per key) is read right (the tangent elements are zeros / black / cutoff 0: a viewer that reads the first K
+ * elements as keys shows black or hides the plate).
+ *
+ * khr.animationPointer.visibility: two coincident green plates A and B over the X plate, both explicitly visible: false at rest; STEP bool
+ * channels (unsigned byte) show A in [0, 2) and B in [1, 3] (overlapping, so a bool read inverted leaves a gap in [1, 2)). A viewer that ignores the channels, applies only the first channel or reads the
+ * bool inverted exposes the X. `target`: the plate itself, or a parent node whose child is the plate (visibility inherits).
+ */
+import { registerFeature } from "../registry";
+import type { FeatureModule, Mutant, Params } from "../types";
+import { CT } from "../../builder/doc";
+import { encodeOut, getAnimation, addInput, addPointerChannel, segmentTimes, tangentsOf, type OutType } from "../anim/common";
+import { NOT_NORMALIZED } from "../anim/mutants";
+import { addCheckMarker, addXPlate, CHECK_LAYER, CHECK_SIZE } from "../geom/common";
+import { LAYER_DZ } from "../../cell/cell";
+import { b64decode, loadBuffers, readAccessor } from "../../oracle/sceneEval";
+import { dataUri } from "../../builder/bytes";
+import { mutant } from "../geom/common";
+import { POINTER_EXT } from "./animationPointerNode";
+
+export const EMISSIVE_STRENGTH_EXT = "KHR_materials_emissive_strength";
+export const VISIBILITY_EXT = "KHR_node_visibility";
+export const KEY_TIMES = [0, 1, 3];
+const DURATION = 3;
+
+type PropName = "baseColorFactor" | "emissiveFactor" | "emissiveStrength" | "alphaCutoff";
+interface PropDef { dims: number; rest: number[]; keys: number[][]; ptr: (m: number) => string; float?: true }
+const GREENS3 = [[0, 0.305, 0.045], [0, 0.5, 0.1], [0.02, 0.4, 0]];
+export const PROPS: Record<PropName, PropDef> = {
+  baseColorFactor: { dims: 4, rest: [0.8, 0, 0, 1], keys: GREENS3.map((g) => [...g, 1]), ptr: (m) => `/materials/${m}/pbrMetallicRoughness/baseColorFactor` },
+  emissiveFactor: { dims: 3, rest: [0.8, 0, 0], keys: GREENS3, ptr: (m) => `/materials/${m}/emissiveFactor` },
+  emissiveStrength: { dims: 1, rest: [0], keys: [[1], [1.6], [1.3]], ptr: (m) => `/materials/${m}/extensions/${EMISSIVE_STRENGTH_EXT}/emissiveStrength`, float: true },
+  alphaCutoff: { dims: 1, rest: [0.9], keys: [[0.1], [0.45], [0.3]], ptr: (m) => `/materials/${m}/alphaCutoff` }
+};
+export const BASE_ALPHA = 0.6;
+export const MAT = "fx.anim";
+const TYPES = ["", "SCALAR", "VEC2", "VEC3", "VEC4"];
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const isPtr = (c: any) => c.target?.path === "pointer";
+const ptrOf = (c: any): string => c.target.extensions.KHR_animation_pointer.pointer;
+const setPtr = (c: any, s: string) => (c.target.extensions.KHR_animation_pointer.pointer = s);
+
+const propOf = (p: Params) => p.property as PropName;
+const unsigned = (p: Params) => p.output === "unorm8" || p.output === "unorm16";
+
+export const animationPointerMaterial: FeatureModule = registerFeature({
+  id: "khr.animationPointer.material",
+  group: "KHR_animation_pointer",
+  summary:
+    "KHR_animation_pointer on material properties: baseColorFactor, emissiveFactor, emissiveStrength, alphaCutoff animated by pointer channels (STEP, LINEAR, CUBICSPLINE; float and normalized outputs). The rest value is the failing one (red plate / discarded plate), every key is green, so the plate is green at any instant only if the channel is applied.",
+  axes: [
+    { name: "property", values: ["baseColorFactor", "emissiveFactor", "emissiveStrength", "alphaCutoff"] },
+    { name: "interpolation", values: ["STEP", "LINEAR", "CUBICSPLINE"] },
+    { name: "output", values: ["float32", "unorm8", "unorm16"] }
+  ],
+  valid: (p) => (propOf(p) === "emissiveStrength" && p.output !== "float32" ? "emissiveStrength exceeds the normalized range" : true),
+  oracle: "occlude",
+  sheet: false,
+  extensionsUsed: [POINTER_EXT],
+  covers: [
+    `${POINTER_EXT}/behaviour.material-base-color-factor`, `${POINTER_EXT}/behaviour.material-emissive-factor`, `${POINTER_EXT}/behaviour.material-emissive-strength`,
+    `${POINTER_EXT}/behaviour.material-alpha-cutoff`, `${POINTER_EXT}/behaviour.interpolation-step`, `${POINTER_EXT}/behaviour.interpolation-linear`,
+    `${POINTER_EXT}/behaviour.interpolation-cubicspline`, `${POINTER_EXT}/behaviour.normalized-output`, `${POINTER_EXT}/behaviour.fallback-ignored`,
+    `${POINTER_EXT}/behaviour.extension-property`
+  ],
+  coverWhere: {
+    [`${POINTER_EXT}/behaviour.material-base-color-factor`]: { property: ["baseColorFactor"] },
+    [`${POINTER_EXT}/behaviour.material-emissive-factor`]: { property: ["emissiveFactor"] },
+    [`${POINTER_EXT}/behaviour.material-emissive-strength`]: { property: ["emissiveStrength"] },
+    [`${POINTER_EXT}/behaviour.material-alpha-cutoff`]: { property: ["alphaCutoff"] },
+    [`${POINTER_EXT}/behaviour.extension-property`]: { property: ["emissiveStrength"] },
+    [`${POINTER_EXT}/behaviour.interpolation-step`]: { interpolation: ["STEP"] },
+    [`${POINTER_EXT}/behaviour.interpolation-linear`]: { interpolation: ["LINEAR"] },
+    [`${POINTER_EXT}/behaviour.interpolation-cubicspline`]: { interpolation: ["CUBICSPLINE"] },
+    [`${POINTER_EXT}/behaviour.normalized-output`]: { output: ["unorm8", "unorm16"] }
+  },
+  coverNotes: {
+    [`${POINTER_EXT}/behaviour.interpolation-step`]: "weak: green stays green between keys, so STEP vs LINEAR is not observable on colours; proven on node and texture-transform channels",
+    [`${POINTER_EXT}/behaviour.interpolation-linear`]: "weak: see STEP",
+    [`${POINTER_EXT}/behaviour.material-emissive-strength`]: "rest value 0 makes the plate black (not green), no red X fallback",
+    [`${POINTER_EXT}/behaviour.fallback-ignored`]: "a viewer without the extension keeps the failing rest value"
+  },
+  times: () => segmentTimes(KEY_TIMES, DURATION),
+  build(p, cell) {
+    const prop = propOf(p);
+    const def = PROPS[prop];
+    const doc = cell.scene.doc;
+    if (prop === "emissiveStrength") doc.json.extensionsUsed = [...new Set([...(doc.json.extensionsUsed ?? []), EMISSIVE_STRENGTH_EXT])];
+    addXPlate(cell);
+    const node = cell.addQuad({ name: "check.plate", center: [0, 0], size: [CHECK_SIZE, CHECK_SIZE], layer: CHECK_LAYER, material: { name: MAT, baseColorFactor: [0, 0, 0, 1] } });
+    const mi = doc.json.meshes[doc.json.nodes[node].mesh].primitives[0].material as number;
+    const m = doc.json.materials[mi];
+    m.name = MAT;
+    if (prop === "baseColorFactor") m.pbrMetallicRoughness.baseColorFactor = [...def.rest];
+    else m.pbrMetallicRoughness.baseColorFactor = prop === "alphaCutoff" ? [0, 0.305, 0.045, BASE_ALPHA] : [0, 0, 0, 1];
+    m.pbrMetallicRoughness.metallicFactor = 0;
+    m.pbrMetallicRoughness.roughnessFactor = 1;
+    if (prop === "emissiveFactor") m.emissiveFactor = [...def.rest];
+    if (prop === "emissiveStrength") (m.emissiveFactor = [0, 0.3, 0.04], (m.extensions = { [EMISSIVE_STRENGTH_EXT]: { emissiveStrength: def.rest[0] } }));
+    if (prop === "alphaCutoff") (m.alphaMode = "MASK", (m.alphaCutoff = def.rest[0]));
+    // sampler: keys, CUBICSPLINE with in / value / out per key
+    const interp = p.interpolation as string;
+    const cubic = interp === "CUBICSPLINE";
+    const keys = def.keys;
+    const tan = cubic ? (unsigned(p) ? { tanIn: keys.map((k) => k.map(() => 0)), tanOut: keys.map((k) => k.map(() => 0)) } : tangentsOf(KEY_TIMES, keys, 0.25)) : undefined;
+    const flat: number[] = [];
+    KEY_TIMES.forEach((_, k) => {
+      const z = keys[k].map(() => 0);
+      if (cubic) flat.push(...(k === 0 ? z : tan!.tanIn[k]), ...keys[k], ...(k === KEY_TIMES.length - 1 ? z : tan!.tanOut[k]));
+      else flat.push(...keys[k]);
+    });
+    const enc = encodeOut(p.output as OutType, flat);
+    const output = doc.addAccessor({
+      bufferView: doc.addView(enc.bytes), componentType: enc.componentType, ...(enc.normalized ? { normalized: true } : {}), count: flat.length / def.dims, type: TYPES[def.dims]
+    });
+    const anim = getAnimation(doc, 0);
+    anim.samplers.push({ input: addInput(doc, KEY_TIMES), output, interpolation: interp });
+    addPointerChannel(anim, 0, def.ptr(mi));
+    addCheckMarker(cell);
+  },
+  mutants: materialMutants()
+});
+
+function materialMutants(): Mutant[] {
+  const cubic = (p: Params) => p.interpolation === "CUBICSPLINE";
+  return [
+    mutant({
+      id: "pointer-channels-ignored",
+      description: "Viewer without KHR_animation_pointer: the node-less pointer channels are dropped, the property keeps its (failing) rest value",
+      effective: () => true,
+      rewrite: (j) => (j.animations ?? []).forEach((a: any) => (a.channels = a.channels.filter((c: any) => !isPtr(c))))
+    }),
+    mutant({
+      id: "pointer-material-index-offset",
+      description: "Viewer resolves /materials/N against the wrong list (N + 1): the animated material is never touched",
+      effective: () => true,
+      rewrite: (j) => (j.animations ?? []).forEach((a: any) => a.channels.filter(isPtr).forEach((c: any) => setPtr(c, ptrOf(c).replace(/^\/materials\/(\d+)/, (_m, n) => `/materials/${Number(n) + 1}`))))
+    }),
+    mutant({
+      id: "pointer-base-emissive-swapped",
+      description: "Viewer confuses baseColorFactor and emissiveFactor (the pointer is applied to the other colour slot)",
+      effective: (p) => propOf(p) === "baseColorFactor" || propOf(p) === "emissiveFactor",
+      rewrite: (j) =>
+        (j.animations ?? []).forEach((a: any) =>
+          a.channels.filter(isPtr).forEach((c: any) => setPtr(c, ptrOf(c).endsWith("/baseColorFactor") ? ptrOf(c).replace("/pbrMetallicRoughness/baseColorFactor", "/emissiveFactor") : ptrOf(c).replace(/\/emissiveFactor$/, "/pbrMetallicRoughness/baseColorFactor")))
+        )
+    }),
+    mutant({
+      id: "pointer-extension-property-unresolved",
+      description: "Viewer resolves only core material pointers; /materials/N/extensions/... is not mapped to the extension's property",
+      effective: (p) => propOf(p) === "emissiveStrength",
+      rewrite: (j) => (j.animations ?? []).forEach((a: any) => (a.channels = a.channels.filter((c: any) => !isPtr(c) || !ptrOf(c).includes("/extensions/"))))
+    }),
+    mutant({
+      id: "cubic-layout-ignored",
+      description: "Viewer reads a CUBICSPLINE output as plain keys: the first K elements (in-tangent, value, out-tangent of the first keys) are taken as the key values",
+      effective: (p) => cubic(p) && propOf(p) !== "alphaCutoff",
+      rewrite: (j) =>
+        (j.animations ?? []).forEach((a: any) =>
+          a.samplers.forEach((s: any) => {
+            if (s.interpolation !== "CUBICSPLINE") return;
+            j.accessors[s.output].count = j.accessors[s.input].count;
+            s.interpolation = "LINEAR";
+          })
+        )
+    }),
+    NOT_NORMALIZED((p) => p.output !== "float32")
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Node visibility
+
+const VIS_KEYS = [0, 1, 2, 3];
+const VIS_DURATION = 3;
+export const animationPointerVisibility: FeatureModule = registerFeature({
+  id: "khr.animationPointer.visibility",
+  group: "KHR_animation_pointer",
+  summary:
+    "KHR_animation_pointer on KHR_node_visibility: two coincident check plates, hidden at rest, shown by overlapping STEP bool pointer channels (A in [0,2), B in [1,3]) (the plate itself or a parent node). Ignoring the channels, applying only the first, or inverting the bool exposes the red X.",
+  axes: [{ name: "target", values: ["plate", "parent"], describe: (v) => (v === "parent" ? "parent node of the plate" : "the plate node") }],
+  oracle: "occlude",
+  sheet: false,
+  extensionsUsed: [POINTER_EXT, VISIBILITY_EXT],
+  covers: [`${POINTER_EXT}/behaviour.bool-step`, `${POINTER_EXT}/behaviour.node-visibility`, `${POINTER_EXT}/behaviour.fallback-ignored`, `${POINTER_EXT}/behaviour.multiple-channels`],
+  coverWhere: {},
+  times: () => segmentTimes(VIS_KEYS, VIS_DURATION),
+  build(p, cell) {
+    const doc = cell.scene.doc;
+    addXPlate(cell);
+    const mat = { name: "vis.check", baseColorFactor: [0, 0.305, 0.045, 1] as [number, number, number, number] };
+    const hidden = () => ({ [VISIBILITY_EXT]: { visible: false } });
+    const anim = getAnimation(doc, 0);
+    const targets: number[] = [];
+    for (const name of ["a", "b"]) {
+      const plate = cell.scene.node({ name: `check.${name}`, mesh: cell.scene.quadMesh(`check.${name}`, CHECK_SIZE, CHECK_SIZE, cell.scene.material(mat)), translation: p.target === "parent" ? [0, 0, 0] : [0, 0, CHECK_LAYER * LAYER_DZ] });
+      if (p.target === "plate") {
+        doc.json.nodes[plate].extensions = hidden();
+        targets.push(plate);
+      } else {
+        const parent = doc.push("nodes", { name: `check.${name}.parent`, translation: [0, 0, CHECK_LAYER * LAYER_DZ], extensions: hidden(), children: [plate] });
+        targets.push(parent);
+      }
+    }
+    targets.forEach((n) => cell.addChild(n));
+    // A shows in [0, 2), B in [1, 3]: both in [1, 2) (so that a bool read inverted leaves a gap there)
+    const values = [[1, 1, 0, 0], [0, 1, 1, 1]];
+    targets.forEach((n, i) => {
+      const enc = new Uint8Array(values[i]);
+      const output = doc.addAccessor({ bufferView: doc.addView(enc), componentType: CT.u8, count: 4, type: "SCALAR" });
+      anim.samplers.push({ input: addInput(doc, VIS_KEYS), output, interpolation: "STEP" });
+      addPointerChannel(anim, anim.samplers.length - 1, `/nodes/${n}/extensions/${VISIBILITY_EXT}/visible`);
+    });
+    addCheckMarker(cell);
+  },
+  mutants: [
+    mutant({
+      id: "pointer-channels-ignored",
+      description: "Viewer without KHR_animation_pointer: both plates stay hidden (their rest value)",
+      effective: () => true,
+      rewrite: (j) => (j.animations ?? []).forEach((a: any) => (a.channels = a.channels.filter((c: any) => !isPtr(c))))
+    }),
+    mutant({
+      id: "pointer-first-channel-only",
+      description: "Viewer applies only the first pointer channel of an animation: the second plate is never shown",
+      effective: () => true,
+      rewrite: (j) =>
+        (j.animations ?? []).forEach((a: any) => {
+          let seen = false;
+          a.channels = a.channels.filter((c: any) => !isPtr(c) || (!seen && (seen = true)));
+        })
+    }),
+    mutant({
+      id: "bool-inverted",
+      description: "Viewer reads the bool output inverted (0 = true)",
+      effective: () => true,
+      rewrite: (j) => {
+        const bufs = loadBuffers(j);
+        const bytes = b64decode(/^data:[^,]*,(.*)$/.exec(j.buffers[0].uri)![1]);
+        for (const a of j.animations ?? [])
+          for (const c of a.channels.filter(isPtr)) {
+            const acc = j.accessors[a.samplers[c.sampler].output];
+            const at = (j.bufferViews[acc.bufferView].byteOffset ?? 0) + (acc.byteOffset ?? 0);
+            readAccessor(j, bufs, a.samplers[c.sampler].output).forEach((r, k) => (bytes[at + k] = r[0] ? 0 : 1));
+          }
+        j.buffers[0] = { byteLength: bytes.length, uri: dataUri(bytes) };
+      }
+    })
+  ]
+});

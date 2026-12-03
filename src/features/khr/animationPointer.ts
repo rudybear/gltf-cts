@@ -1,2 +1,4 @@
-// stub: replaced by the module that owns this extension (khr-misc branch)
-export {};
+/** KHR_animation_pointer: node properties (lockstep), texture transform (lockstep), material factors, node visibility. */
+import "./animationPointerNode";
+import "./animationPointerTexture";
+import "./animationPointerFactors";
