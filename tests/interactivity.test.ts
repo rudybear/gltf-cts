@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { interactivityFeatures, judgeAsset } from "./interactivity-helpers";
-import { validateExtension } from "@gltfi/verify";
+import { validateExtension, validateGraphPointers } from "@gltfi/verify";
 import { validPermutations } from "../src";
 import { GRID_CELLS } from "../src/features/interactivity/module";
 import { TABLE_MUTANT_IDS } from "../src/features/interactivity/mutantsTable";
@@ -80,6 +80,29 @@ describe("generated graphs are valid (@gltfi/verify validateExtension)", () => {
       for (const params of validPermutations(f).valid) {
         const n = errorsOf(judgeAsset(f, params).json);
         expect(n, `${f.id} set ${params.set}`).toBe(0);
+      }
+    });
+  }
+});
+
+/**
+ * validateGraphPointers (@gltfi/verify GV173 unknown pointer, GV174 type mismatch, GV175 read-only write, checked against the Object Model table): the
+ * only graphs allowed to report anything are the deliberate negative cells (read-only `pointer/set` that must answer err, an unsupported float[] read,
+ * unknown / mistyped pointers of ptr.valid, an interpolate err case).
+ */
+const INTENTIONAL_POINTER_DIAGNOSTICS: Record<string, string[]> = {
+  "interactivity.ptr.nodes": ["GV175", "GV174"], "interactivity.ptr.struct": ["GV175"], "interactivity.ptr.valid": ["GV173", "GV174", "GV175"],
+  "interactivity.ptr.materials": ["GV175"], "interactivity.ptr.interpolate": ["GV173"], "interactivity.ptr.own": ["GV175"], "interactivity.ptr.animation": ["GV175"]
+};
+describe("generated graphs pass pointer validation (@gltfi/verify validateGraphPointers)", () => {
+  for (const f of interactivityFeatures()) {
+    it(`${f.id}: no unknown / mistyped / read-only pointer except the deliberate negative cells`, () => {
+      for (const params of validPermutations(f).valid) {
+        const json = judgeAsset(f, params).json;
+        const g = json.extensions.KHR_interactivity.graphs[0];
+        const diags = (validateGraphPointers(g, json, 0, { checkObjectModel: true }) as { code: string; severity: string; message: string }[]);
+        const allowed = INTENTIONAL_POINTER_DIAGNOSTICS[f.id] ?? [];
+        expect(diags.filter((d) => !allowed.includes(d.code)).map((d) => `${d.code} ${d.message}`), `${f.id} set ${params.set}`).toEqual([]);
       }
     });
   }
