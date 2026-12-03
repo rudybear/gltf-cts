@@ -229,7 +229,13 @@ function mutants(): Mutant[] {
       id: "pointer-wrong-slot",
       description: "Viewer applies the transform animation to the emissiveTexture slot instead of baseColorTexture (slot path segment not resolved)",
       effective: () => true,
-      rewrite: (j) => (j.animations ?? []).forEach((a: any) => a.channels.filter(isPtr).forEach((c: any) => setPtr(c, ptrOf(c).replace("pbrMetallicRoughness/baseColorTexture", "emissiveTexture"))))
+      rewrite: (j) => {
+        // the emissive slot must exist for the pointer to resolve (emissiveFactor stays 0: it shows nothing): same texture, its own transform
+        const m = j.materials.find((x: any) => x.name === MAT_NAME);
+        const base = m.pbrMetallicRoughness.baseColorTexture;
+        m.emissiveTexture = { index: base.index, extensions: { [TT_EXT]: structuredClone(base.extensions[TT_EXT]) } };
+        (j.animations ?? []).forEach((a: any) => a.channels.filter(isPtr).forEach((c: any) => setPtr(c, ptrOf(c).replace("pbrMetallicRoughness/baseColorTexture", "emissiveTexture"))));
+      }
     }),
     mutant({
       id: "pointer-offset-scale-swapped",
