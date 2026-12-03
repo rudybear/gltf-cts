@@ -66,7 +66,10 @@ export interface FeatureModule {
   /** The oracle alone cannot judge every aspect; golden screenshots complement it. */
   golden?: boolean;
   minVersion?: "2.0" | "2.1";
+  /** Extensions the generated assets list in `extensionsUsed` (must include the extension of every `KHR_x/...` id the module covers). */
   extensionsUsed?: string[];
+  /** Subset of `extensionsUsed` that is also listed in `extensionsRequired` (the asset cannot be shown correctly without it). */
+  extensionsRequired?: string[];
   /**
    * Camera tests only: the glTF camera (index into `cameras`) a viewer must render through and the viewport size
    * the oracle assumes. Recorded in the manifest as `assetCamera` / `viewport`; the render harness uses both.

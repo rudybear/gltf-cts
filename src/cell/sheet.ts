@@ -15,6 +15,7 @@ export interface CellSpec {
 export interface SceneSpec {
   minVersion?: "2.0" | "2.1";
   extensionsUsed?: string[];
+  extensionsRequired?: string[];
 }
 
 export interface AssetResult {

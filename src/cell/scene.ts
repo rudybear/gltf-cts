@@ -33,9 +33,11 @@ export class SceneBuilder {
   private cache = new Map<string, number>();
   private usedImageNames = new Set<string>();
 
-  constructor(opts: { minVersion?: "2.0" | "2.1"; extensionsUsed?: string[] } = {}) {
+  constructor(opts: { minVersion?: "2.0" | "2.1"; extensionsUsed?: string[]; extensionsRequired?: string[] } = {}) {
     this.doc = new Doc({ version: opts.minVersion === "2.1" ? "2.1" : "2.0" });
-    if (opts.extensionsUsed?.length) this.doc.json.extensionsUsed = [...opts.extensionsUsed];
+    const used = [...new Set([...(opts.extensionsUsed ?? []), ...(opts.extensionsRequired ?? [])])];
+    if (used.length) this.doc.json.extensionsUsed = used;
+    if (opts.extensionsRequired?.length) this.doc.json.extensionsRequired = [...opts.extensionsRequired];
   }
 
   private intern(key: string, make: () => number): number {

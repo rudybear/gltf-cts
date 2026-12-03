@@ -16,7 +16,7 @@ describe("spec catalogue", () => {
   it("has unique ids, known areas and the expected enum / property items", () => {
     const ids = catalogue().map((i) => i.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const i of catalogue()) expect(AREAS, i.id).toContain(i.area);
+    for (const i of catalogue().filter((x) => x.extension === "core")) expect(AREAS, i.id).toContain(i.area);
     for (const id of ["accessor.normalized", "sampler.wrapS=33648", "mesh.primitive.mode=TRIANGLE_FAN", "accessor.componentType=5121", "material.alphaMode=MASK", "animation.channel.target.path=weights", "animation.sampler.interpolation=CUBICSPLINE", "camera.perspective.yfov", "node.matrix", "animation.sampler.interpolation"])
       expect(ids, id).toContain(id);
     expect(buildCatalogue(DEFAULT_SCHEMA_DIR).items.length).toBeGreaterThan(150);
@@ -76,5 +76,6 @@ describe("coverage matrix", () => {
   it("markdown renders every area", () => {
     const md = coverageMarkdown(r);
     for (const a of AREAS) expect(md).toContain(`## ${a}`);
+    expect(md).toContain("## Ratified KHR extensions: Lights");
   });
 });

@@ -86,7 +86,7 @@ export function cellSpec(plan: TestPlan): CellSpec {
     ...(f.finalize ? { finalize: (doc: Doc) => f.finalize!(params, doc) } : {})
   };
 }
-const sceneSpec = (f: FeatureModule) => ({ minVersion: f.minVersion, extensionsUsed: f.extensionsUsed });
+const sceneSpec = (f: FeatureModule) => ({ minVersion: f.minVersion, extensionsUsed: f.extensionsUsed, extensionsRequired: f.extensionsRequired });
 
 export function buildCellAsset(plan: TestPlan): AssetResult {
   return composeCell(cellSpec(plan), sceneSpec(plan.feature));
@@ -144,7 +144,9 @@ const supported = (f: FeatureModule, plans: Params[], formats: Format[]): Format
 const lightingOf = (f: FeatureModule, p: Params): "lit" | undefined => (typeof f.lighting === "function" ? f.lighting(p) : f.lighting);
 const lightingExtra = (f: FeatureModule, ps: Params[]): Partial<ManifestEntry> => ({
   ...(ps.length && ps.every((p) => lightingOf(f, p) === "lit") ? { lighting: "lit" as const } : {}),
-  ...(f.container ? { container: f.container } : {})
+  ...(f.container ? { container: f.container } : {}),
+  ...(f.extensionsUsed?.length ? { extensionsUsed: [...f.extensionsUsed] } : {}),
+  ...(f.extensionsRequired?.length ? { extensionsRequired: [...f.extensionsRequired] } : {})
 });
 
 export function renderTest(plan: TestPlan, formats: Format[] = FORMATS, emit = true): Rendered {
