@@ -150,7 +150,8 @@ export function structCells(): CellDef[] {
       JOINTS_0: doc.addAccessor({ bufferView: doc.addView(u8(new Array(16).fill(0)), { target: 34962 }), componentType: CT.u8, count: 4, type: "VEC4" }),
       WEIGHTS_0: doc.addFloats(Array.from({ length: 4 }, () => [1, 0, 0, 0]).flat(), "VEC4")
     };
-    const node = st.addNode({ name: `in.skinned.node.${st.index}`, mesh: q, skin }, true);
+    const node = st.addNode({ name: `in.skinned.node.${st.index}`, mesh: q, skin }, false);
+    st.cell.addRoot(node); // a skinned mesh node must be a scene root (validator NODE_SKINNED_MESH_NON_ROOT)
     return { skin, j0, j1, root, node };
   };
   base("/skins", ["skins, joints", "length, refs, skeleton"], `${OM} l.253-257, l.246 (skins.length, skins/{}, joints.length, joints/[], skeleton, nodes/{}/skin; read-only)`,

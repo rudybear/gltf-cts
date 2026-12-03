@@ -173,8 +173,9 @@ export function nodeCells(): CellDef[] {
     const node = st.doc.json.nodes[st.checkNode];
     node.translation = [st.center[0], st.center[1], REST_Z];
     const prim = st.doc.json.meshes[node.mesh as number].primitives[0];
-    const lift = st.doc.addFloats([0, 0, PASS_Z - REST_Z, 0, 0, PASS_Z - REST_Z, 0, 0, PASS_Z - REST_Z, 0, 0, PASS_Z - REST_Z], "VEC3");
-    const still = st.doc.addFloats(new Array(12).fill(0), "VEC3");
+    const dz = PASS_Z - REST_Z;
+    const lift = st.doc.addPositions([0, 0, dz, 0, 0, dz, 0, 0, dz, 0, 0, dz], [0, 0, dz], [0, 0, dz]);
+    const still = st.doc.addPositions(new Array(12).fill(0), [0, 0, 0], [0, 0, 0]);
     prim.targets = [{ POSITION: lift }, { POSITION: still }];
     node.weights = [0, 0.5];
     return { n: st.checkNode };
