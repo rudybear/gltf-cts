@@ -81,6 +81,33 @@
       "where": "case=hidden-node",
       "expect": "not-green",
       "reason": "GLTFLoader (r180) implements no KHR_node_visibility, so the light on the node with visible=false still shines and washes out the probe that must stay dark (KHR_node_visibility README l.26: visibility covers light sources)."
+    },
+    {
+      "featureId": "khr.animationPointer.node",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support (no GLTFAnimationPointerExtension in GLTFLoader.js): loadAnimation skips every channel without target.node, so pointer channels never animate. The check plate stays at its displaced rest pose and the X shows."
+    },
+    {
+      "featureId": "khr.animationPointer.texture",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: the node-less channels are skipped, the texture transform keeps its rest value, the green block sits away from the X."
+    },
+    {
+      "featureId": "khr.animationPointer.material",
+      "where": "property=baseColorFactor,emissiveFactor,alphaCutoff",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: the material keeps its failing rest value (red plate / alpha-test discarded plate showing the X)."
+    },
+    {
+      "featureId": "khr.animationPointer.material",
+      "where": "property=emissiveStrength",
+      "expect": "not-green",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: emissiveStrength keeps its rest value 0, the plate stays black (not green)."
+    },
+    {
+      "featureId": "khr.animationPointer.visibility",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has neither KHR_animation_pointer nor KHR_node_visibility: the plates are never toggled and the visible:false of the plates is ignored; the red X decoy plate (visible at rest, hidden only by the pointer channel) stays on top."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -155,6 +182,11 @@
       "test": "*",
       "expect": "fail",
       "reason": "Khronos Sample Renderer ignores quantized morph target deltas stored as NON-normalized BYTE / SHORT (spec l.63): the plate stays at its half-size base shape and the X shows. Normalized byte / short deltas (same data, normalized: true) work, so the asset is right; the renderer does not convert integer morph accessors (suspected: reads them as if normalized or drops them)."
+    },
+    {
+      "featureId": "ext.basisu",
+      "where": "mips=none",
+      "reason": "Sample Renderer 1.2.0 (libktx): a KTX2 image with a single mip level (README l.193-194: engines must cope, generating mips) uploads with WebGL error 0x502 (INVALID_OPERATION) and renders black, except for the first such image loaded into a page; reproduced under SwiftShader, where libktx transcodes to the uncompressed RGBA4444 fallback and calls generateMipmap. The mip-chain variants always load. Root cause in the viewer/libktx, the assets are valid (three.js and Babylon.js load every variant)."
     }
   ]
 }
