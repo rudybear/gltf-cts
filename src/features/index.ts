@@ -77,3 +77,5 @@ import "./lit/normalGate";
 // P2 texture / material gaps (spec audit rows G43-G64)
 import "./materialAlphaEdge";
 import "./lit/normalScale";
+import "./materialMetalRough";
+import "./materialDefaultDark";

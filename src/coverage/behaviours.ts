@@ -120,6 +120,10 @@ export const BEHAVIOURS: SpecItem[] = [
   b("base-alpha-linear", "Materials", "The alpha channel of the base colour texture is linear: only RGB is sRGB-decoded (l.2715)", "Metallic-roughness material"),
   b("normal-scale-xy", "Materials", "normalTexture.scale multiplies the X and Y of the sampled normal ((2t-1) x (scale, scale, 1)) before it is normalized: scale 0 gives the surface normal, a negative scale reverses the tilt (l.2873-2880)", "Normal textures"),
   b("no-normal-texture-surface-normal", "Materials", "Without a normalTexture the material uses the surface normal vectors as they are (l.2864)", "Normal textures"),
+  b("metalness-from-blue", "Materials", "Metalness is the BLUE channel of the metallicRoughness texture (roughness is green; red and alpha are ignored) (l.2740)", "Metallic-roughness material"),
+  b("metallic-factor-times-texture", "Materials", "The metallic value is metallicFactor times the texture's blue channel (l.2682)", "Metallic-roughness material"),
+  b("metallic-default-one", "Materials", "metallicFactor defaults to 1: a pbrMetallicRoughness without it is a metal (no diffuse term) (l.2682)", "Metallic-roughness material"),
+  b("default-material-metallic", "Materials", "The default material (a primitive without material) is a metal: metallicFactor 1, roughnessFactor 1, so it has no diffuse term (l.2970)", "Default material"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

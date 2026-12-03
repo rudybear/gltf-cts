@@ -55,3 +55,17 @@ describe("Lit_NormalScale (lit.normalScale)", () => {
     expect(valid.length).toBe(5);
   });
 });
+
+describe("Material_MetalRough (material.metalRough)", () => {
+  it("correct reading green; every mutant bites and shows red", () => {
+    const { valid } = proveModule("material.metalRough");
+    expect(valid.length).toBe(3);
+  });
+});
+
+describe("Material_DefaultDark (material.defaultDark)", () => {
+  it("correct reading green; the matte default is caught (mustDiffer: red cannot be made)", () => {
+    const { valid } = proveModule("material.defaultDark");
+    expect(valid.length).toBe(1);
+  });
+});

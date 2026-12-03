@@ -40,7 +40,8 @@ export interface MatSpec {
   extensions?: Record<string, Record<string, unknown>>;
   baseColorFactor?: [number, number, number, number];
   baseTex?: TexSlot;
-  metallicFactor?: number; // default 0
+  /** default 0; `null` omits the property from the JSON, so the glTF default (1) applies. */
+  metallicFactor?: number | null;
   roughnessFactor?: number; // default 1
   mrTex?: TexSlot;
   normalTex?: TexSlot & { scale?: number };
@@ -117,7 +118,7 @@ export function materialIndex(scene: SceneBuilder, m: MatSpec): number {
   const pbr: Record<string, unknown> = {};
   if (m.baseColorFactor) pbr.baseColorFactor = m.baseColorFactor;
   if (m.baseTex) pbr.baseColorTexture = texInfo(scene, m.baseTex);
-  pbr.metallicFactor = m.metallicFactor ?? 0;
+  if (m.metallicFactor !== null) pbr.metallicFactor = m.metallicFactor ?? 0;
   pbr.roughnessFactor = m.roughnessFactor ?? 1;
   if (m.mrTex) pbr.metallicRoughnessTexture = texInfo(scene, m.mrTex);
   const mat: Record<string, unknown> = { name: m.name, pbrMetallicRoughness: pbr };

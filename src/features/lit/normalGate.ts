@@ -345,8 +345,6 @@ export function shadeAsset(j: GltfJson, o: ShadeOptions): Colour[] {
   }
   const pbr = mat.pbrMetallicRoughness ?? {};
   const base: V3 = (pbr.baseColorFactor ?? [1, 1, 1, 1]).slice(0, 3);
-  const metal: number = pbr.metallicFactor ?? 1;
-  const rough: number = pbr.roughnessFactor ?? 1;
   const out: Colour[] = [];
   for (const sp of POINTS) {
     const x = o.box.cx - o.box.w / 2 + sp.s * o.box.w - t[0];
@@ -404,6 +402,10 @@ export function shadeAsset(j: GltfJson, o: ShadeOptions): Colour[] {
       }
     }
     if (!hit.front) shade = scale3(shade, -1); // back face of a double-sided material: the normals are negated (l.2965)
+    // metalness (blue) and roughness (green): factor x metallicRoughnessTexture (l.2740); both factors default to 1
+    const mrt = texel(j, pbr.metallicRoughnessTexture, uvAt);
+    const metal: number = (pbr.metallicFactor ?? 1) * (mrt ? mrt[2] / 255 : 1);
+    const rough: number = (pbr.roughnessFactor ?? 1) * (mrt ? mrt[1] / 255 : 1);
     // occlusion (indirect only)
     let occ = 1;
     const oInfo = mat.occlusionTexture;
