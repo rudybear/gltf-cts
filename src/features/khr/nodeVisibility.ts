@@ -111,10 +111,10 @@ function buildNode(cell: CellBuilder, n: N): number {
 }
 
 const SPEC: { id: Policy; description: string; covers: string[] }[] = [
-  { id: "ignores-extension", description: "Viewer does not implement KHR_node_visibility: every node is drawn, the decoy X plates cover the check", covers: ["KHR_node_visibility/visible"] },
+  { id: "ignores-extension", description: "Viewer does not implement KHR_node_visibility: every node is drawn, the decoy X plates cover the check", covers: ["KHR_node_visibility/visible", "KHR_node_visibility/behaviour.hidden-node-not-rendered"] },
   { id: "own-node-only", description: "visible:false hides only the node that carries it, not its children (the spec says: everything below)", covers: ["KHR_node_visibility/behaviour.inherited-by-descendants"] },
   { id: "child-true-overrides", description: "An explicit visible:true on a child shows it although an ancestor is hidden (the spec says: even nodes below with true stay hidden)", covers: ["KHR_node_visibility/behaviour.child-cannot-override-hidden-parent"] },
-  { id: "inverts-visible", description: "The boolean is read inverted (true hides, false shows)", covers: ["KHR_node_visibility/visible"] },
+  { id: "inverts-visible", description: "The boolean is read inverted (true hides, false shows)", covers: ["KHR_node_visibility/visible", "KHR_node_visibility/behaviour.hidden-node-not-rendered"] },
   { id: "default-hidden", description: "A node without the extension is treated as hidden (the default is true)", covers: ["KHR_node_visibility/behaviour.default-visible"] },
   { id: "skips-empty-nodes", description: "The flag is only honoured on nodes that carry a mesh: a hidden pure transform node does not hide its subtree", covers: ["KHR_node_visibility/behaviour.inherited-by-descendants"] }
 ];
@@ -135,16 +135,16 @@ export const nodeVisibilityModule: FeatureModule = registerFeature({
   extensionsUsed: [EXT],
   covers: [
     "KHR_node_visibility/visible", "KHR_node_visibility/behaviour.inherited-by-descendants", "KHR_node_visibility/behaviour.child-cannot-override-hidden-parent",
-    "KHR_node_visibility/behaviour.default-visible"
+    "KHR_node_visibility/behaviour.default-visible", "KHR_node_visibility/behaviour.hidden-node-not-rendered"
   ],
   coverWhere: {
-    "KHR_node_visibility/visible": "implicit",
+    "KHR_node_visibility/behaviour.hidden-node-not-rendered": { case: ["selfHidden", "parentHidden", "ownMeshAndChild", "deepHidden", "siblingStays", "trueChain"] },
     "KHR_node_visibility/behaviour.inherited-by-descendants": { case: ["parentHidden", "ownMeshAndChild", "deepHidden", "childTrueUnderHidden", "falseTrueFalseTrue"] },
     "KHR_node_visibility/behaviour.child-cannot-override-hidden-parent": { case: ["childTrueUnderHidden", "falseTrueFalseTrue"] },
-    "KHR_node_visibility/behaviour.default-visible": "implicit"
+    "KHR_node_visibility/behaviour.default-visible": { case: ["selfHidden", "parentHidden", "ownMeshAndChild", "deepHidden", "childTrueUnderHidden", "falseTrueFalseTrue"] }
   },
   coverNotes: {
-    "KHR_node_visibility/behaviour.default-visible": "node without the extension must draw; caught by default-hidden",
+    "KHR_node_visibility/behaviour.default-visible": "node without the extension must draw (the check plate sits in a node that carries no extension); caught by default-hidden",
     "KHR_node_visibility/visible": "lights (KHR_lights_punctual) hidden by visible:false are covered by the lights module; cameras are not affected by visibility (spec l.26) and cannot be shown by a render"
   },
   mutants,
