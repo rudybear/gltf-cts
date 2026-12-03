@@ -53,3 +53,4 @@ import "./khr/transmission";
 import "./khr/volume";
 import "./khr/dispersion";
 import "./khr/diffuseTransmission";
+import "./lit/normalGate";

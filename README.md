@@ -78,15 +78,15 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 <!-- coverage-summary -->
 | status | items | meaning |
 | --- | ---: | --- |
-| covered | 149 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive / mustRefuse) and a mutant shows a red X for it |
-| weak | 41 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it): lit shading pairs, MAT2 / MAT3, points and lines, minFilter, structural plumbing |
+| covered | 166 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive / mustRefuse) and a mutant shows a red X for it |
+| weak | 32 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it): the remaining lit shading pairs, MAT2 / MAT3, points and lines, minFilter, structural plumbing |
 | partial | 0 | some enum values are missing |
 | planned | 0 | nothing is waiting on a follow-up oracle |
 | not covered | 0 | no module exercises it |
 | n/a | 11 | not visually testable (metadata, hints, the version check) |
 <!-- /coverage-summary -->
 
-That is 78.4% of the 190 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
+That is 83.8% of the 198 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
 
 The harness has a **lit staging** (`lighting: "lit"` on a module: fixed directional light plus dim ambient, same in three.js / Babylon.js / the Sample Renderer) for shading comparePairs, an **asset-lights staging** (`lighting: "asset"`: no harness light at all, ambient and image-based light 0 in all three engines, so only the lights the asset declares via KHR_lights_punctual shine; a viewer that ignores them renders black) and a **mustRefuse** oracle (a valid asset that requires an unknown extension must not load: pass on a load error or nothing drawn, fail when the red X renders). Container tests render the GLB itself. The page also joins the CI render report
 (`render/report.json`, any renderer) to show pass counts per item and renderer.
@@ -171,7 +171,6 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | three.js r180, Babylon.js 9.38 | A camera's view matrix includes the non-uniform scale of its ancestors (the spec uses rotation and translation only) |
 | Babylon.js 9.38 | CUBICSPLINE channels whose first key is after t = 0, or times after the last key, move instead of holding the end value |
 | Babylon.js 9.38 | `camera.aspectRatio` is never read (allowed when it differs from the viewport) |
-| Babylon.js 9.38 | The occlusion texture affects only environment light, so it is invisible without an environment |
 | Babylon.js 9.38 | KHR_materials_specular: the IOR F0 times `specularColorFactor` is not clamped to 1 before the specular weight is applied |
 | Babylon.js 9.38 | KHR_materials_diffuse_transmission is applied on top of KHR_materials_transmission (the spec: transmission overrides) |
 | Babylon.js 9.38 | A KHR_materials_volume without `attenuationDistance` (loader default Number.MAX_VALUE) draws the transmissive sphere opaque white |
@@ -187,6 +186,9 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | Sample Renderer 1.2.0 | Quantized morph deltas stored as non-normalized BYTE/SHORT are ignored; a single-mip KTX2 image uploads with INVALID_OPERATION and renders black (under SwiftShader's uncompressed fallback) |
 | Sample Renderer 1.2.0 | A KHR_animation_pointer channel on `/nodes/N/rotation` is interpolated component-wise (no slerp / renormalisation), unlike the plain rotation channel |
 | three.js r180 | KHR_texture_transform: the uv matrix is built as T * S * R, not T * R * S as specified; rotation with non-uniform scale samples the wrong texels |
+| three.js r180 | A TANGENT attribute on a primitive without NORMAL is used for the normal map, although the spec says the tangents are ignored then (flat shading plus `vertexTangents`, which never checks for normals) |
+| Sample Renderer 1.2.0 | Missing tangents are generated from TEXCOORD_0 only, not from the texture coordinate set of the normal texture (`normalTexture.texCoord = 1`) |
+| Sample Renderer 1.2.0 | Without NORMAL the UV derivative that builds the tangent frame is replaced by a default when it is shorter than 1e-2 per pixel, so a normal-mapped plate with more than ~100 px per UV unit gets the wrong tangent frame |
 
 **KHR_interactivity engines** (Babylon.js FlowGraph, the Sample Renderer's interpreter, three.js with
 @gltfi/three-adapter): 
@@ -500,7 +502,29 @@ GLB; other containers use their default (bufferView / data URI), see `DocImage.s
 baseline encoder (`src/raster/jpeg.ts`). Known weak oracles: omitting baseColorFactor / COLOR_0 / baseColorTexture or an
 emissive term leaves a non-green "other" colour (teal / yellow / white), not red, because a product of terms can only
 remove light; PBR pairs are compared by effective parameters on the CPU and by eye / golden in a real viewer; a missing
-back-face normal flip, ignoring occlusion entirely, and non-mipmapped / unset sampler filters are golden-only.
+ignoring occlusion entirely and non-mipmapped / unset sampler filters are golden-only (the back-face normal flip and the direct / indirect scope of the occlusion texture are self-verifying in `lit.normalGate`).
+
+## Shading-normal rules (`lit.normalGate`, Lit_NormalGate)
+
+Self-verifying replacement for the old lit comparePairs, in the asset-lights staging (`lighting: "asset"`: no ambient, no environment, the only light
+is the asset's own KHR_lights_punctual directional light; the occlusion cells use `lighting: "furnace"`, a uniform white environment). The plate is
+a metal (green, roughness 0.25) and the light is placed on the mirror direction of the EXPECTED shading normal for the orthographic view +Z, so the GGX
+peak shows green only at that normal; any other normal (smooth, +Z, garbage tangent, wrong set, flipped bitangent) is tens of degrees off and leaves
+the plate black with a dim red X (an emissive ghost texture; the neighbour faces of the shared-vertex roofs sample its black margin).
+
+| case | topology | rule | wrong readings (mutants) |
+| --- | --- | --- | --- |
+| `flat` | triangles (indexed roof), strip (roof), triangles-noindex / fan (tilted quad) | no NORMAL: flat normals, also on shared vertices (l.1818-1823) | smooth normals, +Z, clockwise flat normal |
+| `flat-tangents-ignored` | 4 | no NORMAL + garbage TANGENT + normal texture: tangents ignored (l.1818) | tangents used |
+| `tangent-uv1` | 4 | NORMAL, no TANGENT, `normalTexture.texCoord = 1` against a rotated TEXCOORD_1: tangents from that set (l.1826, Sample-Assets #307 base cases with topology variants) | generated from TEXCOORD_0, T = +X |
+| `bitangent-w+1`, `bitangent-w-1` | triangles | B = cross(N, T) * w (l.1830), green = +Y (l.2873) | w ignored, cross(T, N), green inverted |
+| `backface` | triangles | double-sided back face: normal negated (l.2965) | not flipped |
+| `occ-direct` | triangles | R = 0, strength 1 under a directional light: direct light is not dimmed (l.2885-2889) | occlusion applied to direct light |
+| `occ-strength0`, `occ-partial`, `occ-full`, `occ-none` | triangles | furnace: effective occlusion 1 + strength * (R - 1) (l.2897-2901) on indirect light; strength 0 = off, default strength 1 = full | strength ignored, occlusion ignored, read from G |
+
+`shadeAsset` in the module is an independent CPU reader of the glTF (a spec-conforming viewer: flat normals, UV-derived tangents, GGX, back faces)
+used by `tests/litNormalGate.test.ts`: correct = every sample point green, every mutant red. The old `lit.shading` pairs stay as a comparePair
+cross-check. Not tested: a normal texture on a back face (the spec does not define the tangent frame there), UV seams and degenerate UVs for MikkTSpace.
 
 ## PBR material extensions (KHR_materials_*)
 

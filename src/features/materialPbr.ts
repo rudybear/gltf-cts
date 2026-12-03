@@ -2,7 +2,7 @@
  * Material_PBR (material.pbr, lit): metallicRoughnessTexture (B = metalness, G = roughness, R/A unused here),
  * its factors, normalTexture + scale.   Oracle: comparePair, evaluated by the render harness in the LIT staging
  * (fixed directional light + dim ambient, harness/page/lighting.ts); the CPU simulator below proves the designs.
- * Material_Occlusion (material.occlusion, flat ambient staging): occlusionTexture (R channel) + strength.
+ * Material_Occlusion (material.occlusion, furnace staging: a uniform white environment, i.e. pure indirect light): occlusionTexture (R channel) + strength.
  *
  * Every cell shows two 0.43 swatches that must look IDENTICAL in a correct viewer (same lighting, same
  * pipeline); a viewer that mis-reads a channel, ignores a factor/scale/strength, or ignores the
@@ -328,13 +328,14 @@ export const materialPbr: FeatureModule = registerFeature({
 export const materialOcclusion: FeatureModule = registerFeature({
   id: "material.occlusion",
   group: "Material_Occlusion",
-  summary: "comparePair under flat ambient light: occlusionTexture (R channel, linear) and occlusionTexture.strength against a baseColorFactor pre-multiplied by the effective occlusion.",
+  summary: "comparePair under the furnace staging (a uniform white environment = indirect light only; the occlusion texture dims indirect light, Specification.adoc l.2885-2889): occlusionTexture (R channel, linear) and occlusionTexture.strength against a baseColorFactor pre-multiplied by the effective occlusion.",
   axes: [{ name: "variant", values: ["a", "b"] }],
   oracle: "comparePair",
   covers: ["material.occlusionTexture", "material.occlusionTextureInfo.strength", "behaviour.srgb-color-textures"],
   coverWhere: { "material.occlusionTextureInfo.strength": { variant: ["b"] } },
   coverNotes: { "behaviour.srgb-color-textures": "linear data textures (here occlusion) must NOT be sRGB-decoded" },
   golden: true,
+  lighting: "furnace",
   mutants: occlusionMutants,
   build: (p, cell) => buildPair(occlusionDesign(p), cell),
   simulate: simulatePairs
