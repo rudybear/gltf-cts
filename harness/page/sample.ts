@@ -143,7 +143,8 @@ registerSession({
     const file = req.glb
       ? new File([Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0))], "asset.glb", { type: "model/gltf-binary" })
       : new File([source], "asset.gltf", { type: "model/gltf+json" });
-    const gltf = await loader.loadGltf([file.name, file], undefined, false);
+    // external-file assets: the renderer fetches the main file by URL and resolves relative uris against it (its own FileResolver)
+    const gltf = await loader.loadGltf(req.url ?? [file.name, file], undefined, false);
     if (!gltf?.scenes?.[gltf.scene ?? 0]) throw new Error("sample renderer loaded no scene: " + JSON.stringify(Object.keys(gltf ?? {})) + " scene=" + gltf?.scene + " scenes=" + gltf?.scenes?.length);
     state.gltf = gltf;
     // KHR_materials_variants: the renderer picks mapped materials by variant NAME (`state.variant`, "default" = none)

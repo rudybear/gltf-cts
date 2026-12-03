@@ -84,7 +84,11 @@ registerSession({
     window.harnessPicks = [];
     dt = 1 / (pending?.tickHz ?? 60);
     const fixed = { width: req.width, height: req.height, ...req.camera, assetCamera: req.assetCamera, ...(req.lighting === "lit" ? { lit: LIT } : {}), ...(req.lighting === "asset" ? { assetLightsOnly: true } : {}), ...(req.lighting === "env" || req.lighting === "furnace" ? { env: req.lighting === "env" ? ("softbox" as const) : ("furnace" as const) } : {}) };
-    if (req.glb) await preview.loadBytes(Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb", fixed, req.time);
+    if (req.url) {
+      const r = await fetch(req.url);
+      if (!r.ok) throw new Error(`${req.url}: HTTP ${r.status}`);
+      await preview.loadBytes(new Uint8Array(await r.arrayBuffer()), /\.glb$/.test(req.url) ? "glb" : "gltf", fixed, req.time, req.url.slice(0, req.url.lastIndexOf("/") + 1));
+    } else if (req.glb) await preview.loadBytes(Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb", fixed, req.time);
     else await preview.loadBytes(new TextEncoder().encode(req.gltf), "gltf", fixed, req.time);
     return pending ? { ...stepsOf(pending) } : { n: 0, ms: 0 };
   },

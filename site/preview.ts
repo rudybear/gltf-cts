@@ -53,7 +53,7 @@ export interface Preview {
   /** Load a .glb / .gltf by URL. */
   loadUrl(url: string): Promise<void>;
   /** Load a GLB (binary) or self-contained .gltf (embedded) from memory. */
-  loadBytes(bytes: Uint8Array, kind: "glb" | "gltf", fixed?: FixedView, time?: number): Promise<void>;
+  loadBytes(bytes: Uint8Array, kind: "glb" | "gltf", fixed?: FixedView, time?: number, baseUrl?: string): Promise<void>;
   /** Remove the current model (e.g. after an invalid parameter combination). */
   clear(): void;
   /** Names of the glTF cameras of the loaded model, by glTF camera index. */
@@ -249,9 +249,9 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
 
   let parser: { json: any; associations: Map<unknown, { nodes?: number }> } | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
   const raycaster = new Raycaster();
-  const parse = (data: ArrayBuffer | string): Promise<Object3D> =>
+  const parse = (data: ArrayBuffer | string, baseUrl = ""): Promise<Object3D> =>
     new Promise((ok, fail) =>
-      loaderFor(data).parse(data, "", (g) => {
+      loaderFor(data).parse(data, baseUrl, (g) => {
         parser = g.parser as unknown as typeof parser;
         lastGltf = g;
         gltfCameras = g.cameras;
@@ -265,7 +265,7 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
       const isGlb = /\.glb(\?|$)/.test(url);
-      show(await parse(isGlb ? await r.arrayBuffer() : await r.text()));
+      show(await parse(isGlb ? await r.arrayBuffer() : await r.text(), url.slice(0, url.lastIndexOf("/") + 1)));
     },
     clear() {
       if (current) scene.remove(current);
@@ -306,8 +306,8 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
       selected = index;
       if (current) draw();
     },
-    async loadBytes(bytes, kind, fixed, time) {
-      show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)), fixed);
+    async loadBytes(bytes, kind, fixed, time, baseUrl) {
+      show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes), baseUrl), fixed);
       if (hooks.afterLoad && lastGltf && current) {
         await hooks.afterLoad(lastGltf, current, () => redraw(), camera);
         redraw();

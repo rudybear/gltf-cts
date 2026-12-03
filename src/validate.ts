@@ -1,4 +1,5 @@
 /** Node-only validator wrapper around the Khronos glTF-Validator npm package. */
+import { posix } from "node:path";
 import validator from "gltf-validator";
 
 export interface Issue {
@@ -44,7 +45,7 @@ export async function validateTree(files: Map<string, Uint8Array>): Promise<Vali
   for (const [rel, bytes] of [...files].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     if (!/\.(gltf|glb)$/.test(rel)) continue;
     const dir = rel.slice(0, rel.lastIndexOf("/") + 1);
-    out.push(await validateAsset(rel, bytes, (uri) => files.get(dir + uri)));
+    out.push(await validateAsset(rel, bytes, (uri) => files.get(posix.normalize(dir + uri))));
   }
   return out;
 }
@@ -91,6 +92,15 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // skin attributes are then ignored and the mesh is drawn rigidly under the node rule (spec l.2205, l.2176).
     if (issue.code === "NODE_SKINNED_MESH_WITHOUT_SKIN" && /Skin_Winding|Mesh_Instancing/.test(asset))
       return "a mesh with skin attributes instantiated without `skin` is rigid (spec l.2205): the behaviour under test";
+    // Asset_Version / Asset_MinVersion: a higher MINOR version is the behaviour under test (Specification.adoc l.400-402, l.668-681); the validator only knows 2.0.
+    if (issue.code === "UNKNOWN_ASSET_MINOR_VERSION" && /Asset_Version|Asset_MinVersion/.test(asset)) return "a higher minor version is the behaviour under test (forward compatibility, spec l.400-402)";
+    // Json_Extras: unknown properties do not invalidate an asset (Specification.adoc l.499); that they are ignored is the behaviour under test.
+    if (issue.code === "UNEXPECTED_PROPERTY" && /Json_Extras/.test(asset)) return "unknown properties must be ignored (spec l.499): the behaviour under test";
+    // Image_UnknownFormat: an image of an unknown format MAY be present when unused (Specification.adoc l.2395); the validator cannot sniff it.
+    if ((issue.code === "IMAGE_UNRECOGNIZED_FORMAT" || issue.code === "VALUE_NOT_IN_LIST") && /Image_UnknownFormat/.test(asset)) return "an unused image of an unknown format is allowed (spec l.2395): the behaviour under test";
+    // Container_GLB_Slack: the BIN chunk MAY be larger than the buffer and other chunk types MAY follow it (Specification.adoc l.3833-3877, l.3839): the behaviour under test.
+    if ((issue.code === "BUFFER_GLB_CHUNK_TOO_BIG" || issue.code === "GLB_UNKNOWN_CHUNK_TYPE") && /Container_GLB_Slack/.test(asset))
+      return "an oversized BIN chunk / an unknown trailing chunk is allowed by the spec (l.3833-3877, l.3839): the behaviour under test";
     return undefined;
   }
   return undefined;

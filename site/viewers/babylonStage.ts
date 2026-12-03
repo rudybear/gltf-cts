@@ -86,10 +86,11 @@ export function createBabylonStage(canvas: HTMLCanvasElement): BabylonStage {
 let loadCounter = 0;
 
 /** Load a GLB (bytes) or a text .gltf (bytes, wrapped in a File: the only text source the loader accepts) into the scene. */
-export async function loadIntoScene(scene: Scene, bytes: Uint8Array, kind: "glb" | "gltf", options: { autoStartInteractivity?: boolean } = {}): Promise<AssetContainer> {
+export async function loadIntoScene(scene: Scene, bytes: Uint8Array | string, kind: "glb" | "gltf", options: { autoStartInteractivity?: boolean } = {}): Promise<AssetContainer> {
   // The file name must be unique per load: the loader names embedded images after it ("<file>#image0"), and the
   // engine's texture cache is keyed by that name, so a reused name returns the PREVIOUS asset's textures.
-  const source = kind === "glb" ? bytes : new File([bytes.slice().buffer], `model-${++loadCounter}.gltf`, { type: "model/gltf+json" });
+  // a string is a URL (assets with external files: the engine resolves the relative uris itself)
+  const source = typeof bytes === "string" ? bytes : kind === "glb" ? bytes : new File([bytes.slice().buffer], `model-${++loadCounter}.gltf`, { type: "model/gltf+json" });
   const container = await LoadAssetContainerAsync(source, scene, {
     pluginExtension: kind === "glb" ? ".glb" : ".gltf",
     // KHR_interactivity autostarts by default (the render harness relies on it); the site viewer starts the graph itself (Play / Restart)

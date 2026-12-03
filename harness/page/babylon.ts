@@ -61,7 +61,7 @@ const environment = async (kind: "softbox" | "furnace"): Promise<BaseTexture> =>
 (window as unknown as { __babylon: unknown }).__babylon = { engine, scene, imports: () => GetKHRInteractivityImportResults(scene) };
 const info = (): string => (dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
 const loadInScene = (bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loaded> => loadInSceneOf(scene, bytes, kind);
-const loadContainer = async (bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loaded> => {
+const loadContainer = async (bytes: Uint8Array | string, kind: "glb" | "gltf"): Promise<Loaded> => {
   const c = await loadIntoScene(scene, bytes, kind);
   return { meshes: c.meshes, cameras: c.cameras, animationGroups: c.animationGroups, rootNodes: c.rootNodes, dispose: () => unloadContainer(c) };
 };
@@ -90,7 +90,8 @@ registerSession({
     let container: Loaded;
     try {
       const load = req.interactivity ? loadInScene : loadContainer;
-      container = req.glb ? await load(Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb") : await load(new TextEncoder().encode(req.gltf), "gltf");
+      if (req.url) container = await loadContainer(req.url, /\.glb$/.test(req.url) ? "glb" : "gltf");
+      else container = req.glb ? await load(Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb") : await load(new TextEncoder().encode(req.gltf), "gltf");
     } catch (e) {
       if (req.interactivity) uninstallClock();
       throw e;

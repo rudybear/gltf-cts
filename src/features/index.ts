@@ -73,3 +73,16 @@ import "./khr/volume";
 import "./khr/dispersion";
 import "./khr/diffuseTransmission";
 import "./lit/normalGate";
+
+// data-level modules (audit B1): JSON forms, URIs, containers, accessors
+import "./data/jsonForms";
+import "./data/dataUrl";
+import "./data/uriFiles";
+import "./data/glbExternal";
+import "./data/overlap";
+import "./data/stride";
+import "./data/noStorage";
+import "./data/highIndex";
+import "./data/normalizedDecode";
+import "./data/unknownImage";
+import "./data/extHosts";
