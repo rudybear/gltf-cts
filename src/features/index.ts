@@ -36,6 +36,7 @@ import "./geom/skinMeshNode";
 import "./geom/skinWinding";
 import "./geom/skinMorphOrder";
 import "./geom/meshInstancing";
+import "./geom/nodeHierarchy";
 import "./camera";
 import "./anim/trs";
 import "./anim/weights";

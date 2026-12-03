@@ -112,6 +112,12 @@ export const BEHAVIOURS: SpecItem[] = [
   b("mesh-instancing-transforms", "Meshes & Primitives", "One mesh instantiated by several nodes keeps each node's own transform (l.2176)", "Instantiation"),
   b("mesh-instancing-weights", "Morph targets", "One mesh instantiated by several nodes: each node's weights override the mesh default independently; a node without weights uses the mesh default; an explicit zero overrides (l.2176, l.2221)", "Instantiation"),
   b("animation-per-instance-weights", "Animations", "A weights channel animates only the node it targets: other instances of the same mesh keep their own weights (l.2176, l.2221)", "Animations"),
+  // --- P2 geometry audit rows (G15-G41; spec line numbers are those of the vendored Specification.adoc) ---
+  b("scene-only-listed-node-trees", "Scenes & Nodes", "A scene is its root nodes and their descendants: a node that no scene references (and its subtree) is not displayed (l.786)", "Scenes"),
+  b("global-transform-shear", "Scenes & Nodes", "The global transform is the product of the local matrices: a non-uniformly scaled parent over a rotated child has shear and is not a TRS (l.878-982)", "Transformations"),
+  b("negative-determinant-chain-product", "Scenes & Nodes", "The winding follows the sign of the GLOBAL determinant: two mirrors in one node chain cancel, three flip (l.2205-2208)", "Meshes: primitives"),
+  b("zero-scale-node-draws-nothing", "Scenes & Nodes", "A node with zero scale on all axes draws nothing (viewers MAY skip it and its subtree, l.993), without disturbing sibling nodes", "Transformations", { note: "MAY: skipping is allowed, drawing the degenerate geometry has no visible area either" }),
+  b("transform-double-precision", "Scenes & Nodes", "SHOULD: local and global transforms are computed in double precision (l.982): a 1e7 / -1e7 + 0.3 translation pair composes to 0.3", "Transformations", { note: "SHOULD, not MUST" }),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

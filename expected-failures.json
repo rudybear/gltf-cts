@@ -887,6 +887,12 @@
       "where": "case=v4_t3,v4_t3t4,v4_t4t3",
       "expect": "not-green",
       "reason": "The glTF loader reads a COLOR_0 morph target with the BASE colour's component count (loadAttribute COLOR_0, @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js l.1131-1156: `babylonVertexBuffer.forEach(data.length, ...)` with size = the base buffer's 3 or 4) but the delta accessor's own element count: a VEC3 delta on a VEC4 original (the spec: the delta has alpha delta 0, l.1976-1983) is indexed with the 4-component stride of the base buffer, so the RGB deltas land on the wrong channels and the alpha is garbage: the plate is not at alpha 0.5."
+    },
+    {
+      "featureId": "node.hierarchy",
+      "where": "case=precision",
+      "expect": "red",
+      "reason": "SHOULD (spec l.982: local and global transforms SHOULD be computed in double precision), so this is a quality finding, not a conformance error. Parent translation +1e7 and child translation -1e7 + 0.3: Babylon.js stores node matrices in Float32Array (node_modules/@babylonjs/core/Engines/performanceConfigurator.js l.30 MatrixCurrentType = Float32Array, used by Matrix at Maths/math.vector.pure.js l.5421), where the spacing of floats at 1e7 is 1, so the 0.3 is lost and the plate lands 0.3 away from its X (confirmed on the render: the plate sits 0.3 to the left). three.js (double arrays) passes."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1213,6 +1219,12 @@
       "test": "Mesh_MorphNormals_01",
       "expect": "order-dependent",
       "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page."
+    },
+    {
+      "featureId": "node.hierarchy",
+      "where": "case=precision",
+      "expect": "red",
+      "reason": "SHOULD (spec l.982: matrices SHOULD be computed in double precision), so this is a quality finding, not a conformance error. The Sample Renderer composes node transforms with gl-matrix whose default array type is Float32Array (gl-matrix esm/common.js l.8 ARRAY_TYPE; gltf-viewer getLocalTransform / getWorldTransform: mat4.fromRotationTranslationScale(mat4.create(), ...) then mat4.multiply(mat4.create(), ...)), so a +1e7 / -1e7 + 0.3 translation pair loses the 0.3 (float32 spacing 1 at 1e7) and the plate lands 0.3 away from its X."
     }
   ]
 }
