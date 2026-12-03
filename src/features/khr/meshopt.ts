@@ -30,10 +30,13 @@ import { mutant } from "../geom/common";
 import { registerFeature } from "../registry";
 import type { FeatureModule, GltfJson, Params } from "../types";
 import { MESHOPT_BLOBS } from "./blobs/meshopt";
-import { addPlate, litIf, plateMaterial, POS_MAX, POS_MIN } from "./compressedCommon";
-import { INDICES, MESHOPT_STREAMS, meshoptDecoy, meshoptKey, type Look, type MeshoptStream } from "./compressedSources";
+import { addPlate, f32, litIf, plateMaterial, POS_MAX, POS_MIN } from "./compressedCommon";
+import { INDICES, MESHOPT_STREAMS, meshoptDecoy, meshoptKey, POSITIONS_ROT, uvRounded, type Look, type MeshoptStream } from "./compressedSources";
 
 export const EXT = "KHR_meshopt_compression";
+/** The v0 bitstream is binary compatible with the multi-vendor EXT_meshopt_compression (README l.208-232: renaming the extension is lossless): a control for engines that only know that one. */
+export const EXT_NAME = "EXT_meshopt_compression";
+export const extNameOf = (p: Params): string => (p.namespace === "EXT" ? EXT_NAME : EXT);
 export const QUANT = "KHR_mesh_quantization";
 
 /** What a case is made of: the vertex streams (+ the accessors they carry) and the index stream (undefined = indices stay plain). */
@@ -44,6 +47,8 @@ interface CaseDef {
   quantization?: boolean;
   /** Does the filter's raw output differ visibly when the filter is skipped? */
   filterVisible?: boolean;
+  /** The plate is stored rotated by -90 degrees and a compressed QUATERNION animation rotates its node back (positions, uv and indices stay plain). */
+  animated?: boolean;
 }
 export const CASES: Record<string, CaseDef> = {
   attributes: { look: "plain", streams: ["pos", "uv"], index: "idx16Tri" },
@@ -56,7 +61,8 @@ export const CASES: Record<string, CaseDef> = {
   oct8: { look: "plain", streams: ["pos", "uv", "nrm8Oct"], index: "idx16Tri", quantization: true },
   oct16: { look: "plain", streams: ["pos", "uv", "nrm16Oct"], index: "idx16Tri", quantization: true },
   color8: { look: "tinted", streams: ["pos", "uv", "col8"], index: "idx16Tri", filterVisible: true },
-  color16: { look: "tinted", streams: ["pos", "uv", "col16"], index: "idx16Tri" }
+  color16: { look: "tinted", streams: ["pos", "uv", "col16"], index: "idx16Tri" },
+  quaternion: { look: "plain", streams: [], animated: true, filterVisible: true }
 };
 const CASE_NAMES = Object.keys(CASES);
 const V0_CASES = new Set(["attributes", "interleaved", "tri32"]);
@@ -66,9 +72,12 @@ export const isRequired = (p: Params): boolean => p.form === "required";
 
 const streamOf = (name: string, look: Look): MeshoptStream => MESHOPT_STREAMS[name](look);
 
-const bufferViews = (json: GltfJson): GltfJson[] => json.bufferViews.filter((v: GltfJson) => v.extensions?.[EXT]);
-const isIndexView = (v: GltfJson): boolean => v.extensions[EXT].mode !== "ATTRIBUTES";
+/** The extension object of a view, whichever namespace the asset uses. */
+const extOf = (v: GltfJson): GltfJson | undefined => v.extensions?.[EXT] ?? v.extensions?.[EXT_NAME];
+const bufferViews = (json: GltfJson): GltfJson[] => json.bufferViews.filter((v: GltfJson) => extOf(v));
+const isIndexView = (v: GltfJson): boolean => extOf(v)!.mode !== "ATTRIBUTES";
 const dropExt = (which: (v: GltfJson) => boolean) => (json: GltfJson): void => { for (const v of bufferViews(json)) if (which(v)) delete v.extensions; };
+const EXT_CASES = new Set(["attributes", "interleaved", "tri32"]);
 
 export const meshoptModule: FeatureModule = registerFeature({
   id: "ext.meshopt",
@@ -77,9 +86,14 @@ export const meshoptModule: FeatureModule = registerFeature({
   axes: [
     { name: "case", values: CASE_NAMES },
     { name: "form", values: ["optional", "required"] },
-    { name: "bitstream", values: ["v1", "v0"] }
+    { name: "bitstream", values: ["v1", "v0"] },
+    { name: "namespace", values: ["KHR", "EXT"] }
   ],
-  valid: (p) => (p.bitstream === "v0" && !V0_CASES.has(String(p.case)) ? "the v0 bitstream is tested on the baseline cases only" : true),
+  valid: (p) =>
+    p.bitstream === "v0" && !V0_CASES.has(String(p.case)) ? "the v0 bitstream is tested on the baseline cases only"
+      : p.namespace === "EXT" && !(p.bitstream === "v0" && EXT_CASES.has(String(p.case))) ? "the EXT_meshopt_compression control uses the v0 bitstream on the baseline cases only"
+      : true,
+  times: (p) => (caseOf(p).animated ? [0.5] : []),
   oracle: "occlude",
   sheet: false,
   // the optional form's fallback buffer is a second buffer = a data URI in every format, which a GLB flags (DATA_URI_GLB); the required form's placeholder has no uri
@@ -93,12 +107,15 @@ export const meshoptModule: FeatureModule = registerFeature({
     "KHR_meshopt_compression/bufferView.filter=NONE", "KHR_meshopt_compression/bufferView.filter=OCTAHEDRAL", "KHR_meshopt_compression/bufferView.filter=EXPONENTIAL", "KHR_meshopt_compression/bufferView.filter=COLOR",
     "KHR_meshopt_compression/buffer.fallback",
     "KHR_meshopt_compression/behaviour.decoded-data-replaces-bufferview", "KHR_meshopt_compression/behaviour.optional-fallback", "KHR_meshopt_compression/behaviour.required-placeholder-buffer",
-    "KHR_meshopt_compression/behaviour.bitstream-v0", "KHR_meshopt_compression/behaviour.interleaved-attributes", "KHR_meshopt_compression/behaviour.mixed-compressed-and-plain"
+    "KHR_meshopt_compression/behaviour.bitstream-v0", "KHR_meshopt_compression/behaviour.interleaved-attributes", "KHR_meshopt_compression/behaviour.mixed-compressed-and-plain",
+    "KHR_meshopt_compression/bufferView.filter=QUATERNION", "KHR_meshopt_compression/behaviour.ext-namespace-compatible"
   ],
   coverWhere: {
     "KHR_meshopt_compression/bufferView.mode=TRIANGLES": { case: ["attributes", "interleaved", "tri32", "exponential", "oct8", "oct16", "color8", "color16"] },
     "KHR_meshopt_compression/bufferView.mode=INDICES": { case: ["seq16", "seq32"] },
     "KHR_meshopt_compression/bufferView.filter=OCTAHEDRAL": { case: ["oct8", "oct16"] },
+    "KHR_meshopt_compression/bufferView.filter=QUATERNION": { case: ["quaternion"] },
+    "KHR_meshopt_compression/behaviour.ext-namespace-compatible": { namespace: ["EXT"] },
     "KHR_meshopt_compression/bufferView.filter=EXPONENTIAL": { case: ["exponential"] },
     "KHR_meshopt_compression/bufferView.filter=COLOR": { case: ["color8", "color16"] },
     "KHR_meshopt_compression/buffer.fallback": { form: ["optional", "required"] },
@@ -109,6 +126,8 @@ export const meshoptModule: FeatureModule = registerFeature({
     "KHR_meshopt_compression/behaviour.mixed-compressed-and-plain": { case: ["mixed"] }
   },
   coverNotes: {
+    "KHR_meshopt_compression/behaviour.ext-namespace-compatible": "a control, not a requirement: the same v0 assets under the EXT_meshopt_compression name (README l.208-232); engines that only know the EXT name pass these and fail the KHR ones",
+    "KHR_meshopt_compression/bufferView.filter=QUATERNION": "an animation output (rotation, snorm16 VEC4, stride 8) on a plate stored rotated by -90 degrees: the +90 degree rotation decoded by the filter brings it upright; judged at t = 0.5 s",
     "KHR_meshopt_compression/bufferView.filter=COLOR": "the filter-skipped mutant bites on color8 only: the raw 12-bit YCoCg bytes of color16 read as RGB happen to stay green-dominant",
     "KHR_meshopt_compression/bufferView.filter=OCTAHEDRAL": "weak: the decoded normals only show through the lit shading and the octahedral raw bytes of a +Z normal read as the same +Z normal, so a viewer that skips the filter is not caught; ignoring the whole extension is (decoy normals face away)",
     "KHR_meshopt_compression/bufferView.filter=NONE": "the default: `filter` is omitted from the JSON in every NONE case",
@@ -140,7 +159,7 @@ export const meshoptModule: FeatureModule = registerFeature({
       id: "filter-skipped",
       description: "Viewer decodes the bitstream but does not apply the `filter` (the raw filter output is read as float positions / as vertex colours)",
       effective: (p) => !!caseOf(p).filterVisible,
-      rewrite: (j) => { for (const v of bufferViews(j)) if (v.extensions[EXT].filter) delete v.extensions[EXT].filter; }
+      rewrite: (j) => { for (const v of bufferViews(j)) delete extOf(v)!.filter; }
     }),
     mutant({
       id: "stride-from-accessor-ignored",
@@ -170,8 +189,9 @@ export const meshoptModule: FeatureModule = registerFeature({
       fallback.push({ at, bytes: decoy });
       const ext: Record<string, unknown> = { buffer: 0, byteOffset: offset, byteLength: blob.length, byteStride: stream.stride, mode: stream.mode, count: stream.count };
       if (stream.filter !== "NONE") ext.filter = stream.filter;
-      const parent: Record<string, unknown> = { buffer: FALLBACK_BUFFER, byteOffset: at, byteLength: length, extensions: { [EXT]: ext } };
-      if (stream.mode === "ATTRIBUTES") { parent.byteStride = stream.stride; parent.target = 34962; } else parent.target = 34963;
+      const parent: Record<string, unknown> = { buffer: FALLBACK_BUFFER, byteOffset: at, byteLength: length, extensions: { [extNameOf(p)]: ext } };
+      // vertex data carries byteStride and target; index data a target only; animation data neither (the schema forbids byteStride there, so the extension's own byteStride is what says it)
+      if (name === "quat") { /* animation output */ } else if (stream.mode === "ATTRIBUTES") { parent.byteStride = stream.stride; parent.target = 34962; } else parent.target = 34963;
       return { view: doc.push("bufferViews", parent), stream };
     };
     const attributes: Record<string, number> = {};
@@ -190,21 +210,32 @@ export const meshoptModule: FeatureModule = registerFeature({
       else throw new Error(`unknown stream ${name}`);
     }
     let indices: number;
+    if (def.animated) {
+      // plain geometry stored rotated by -90 degrees; the compressed QUATERNION output of the animation rotates the node by +90 degrees
+      attributes.POSITION = doc.addPositions(POSITIONS_ROT, POS_MIN, POS_MAX);
+      attributes.TEXCOORD_0 = doc.addTexCoords(uvRounded(look));
+    }
     if (def.index) {
       const { view, stream } = addCompressed(def.index);
       indices = acc({ bufferView: view, componentType: stream.stride === 2 ? 5123 : 5125, count: 6, type: "SCALAR" });
     } else indices = doc.addIndices16(INDICES);
+    const node = addPlate(cell, { attributes, indices, material: plateMaterial(cell, look, String(p.case).startsWith("oct")), mode: 4 });
+    if (def.animated) {
+      const { view } = addCompressed("quat");
+      const output = acc({ bufferView: view, componentType: 5122, normalized: true, count: 2, type: "VEC4" });
+      const input = acc({ bufferView: doc.addView(f32([0, 1])), componentType: 5126, count: 2, type: "SCALAR", min: [0], max: [1] });
+      doc.push("animations", { name: "quat", channels: [{ sampler: 0, target: { node, path: "rotation" } }], samplers: [{ input, output, interpolation: "LINEAR" }] });
+    }
     // the fallback buffer: tagged, with the decoy bytes (optional) or without uri (required placeholder)
     const bytes = new Uint8Array(fallbackLen);
     if (!required) for (const part of fallback) bytes.set(part.bytes, part.at);
-    doc.addBuffer(bytes, { placeholder: required, json: { extensions: { [EXT]: { fallback: true } } } });
-    addPlate(cell, { attributes, indices, material: plateMaterial(cell, look), mode: 4 });
+    doc.addBuffer(bytes, { placeholder: required, json: { extensions: { [extNameOf(p)]: { fallback: true } } } });
   },
   finalize(p, doc) {
     const j = doc.json;
     const def = caseOf(p);
-    j.extensionsUsed = [...new Set([...(j.extensionsUsed ?? []), ...(def.quantization ? [QUANT] : [])])];
-    const req = [...(def.quantization ? [QUANT] : []), ...(isRequired(p) ? [EXT] : [])];
+    j.extensionsUsed = [...new Set([...(j.extensionsUsed ?? []).map((e: string) => (e === EXT ? extNameOf(p) : e)), ...(def.quantization ? [QUANT] : [])])];
+    const req = [...(def.quantization ? [QUANT] : []), ...(isRequired(p) ? [extNameOf(p)] : [])];
     if (req.length) j.extensionsRequired = req;
   }
 });

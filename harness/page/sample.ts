@@ -100,7 +100,9 @@ window.harnessRender = async (req) => {
       ? gltf.nodes.findIndex((n: { camera?: number }) => n.camera === req.assetCamera)
       : gltf.nodes.findIndex((n: { name?: string }) => n.name === "harness-camera");
   if (req.assetCamera !== undefined && state.cameraNodeIndex < 0) throw new Error(`no node instantiates glTF camera ${req.assetCamera}`);
-  for (let i = 0; i < 3; i++) {
+  // Gaussian splats are depth-sorted by an asynchronous worker: give it time (about 1 s of frames) before the capture
+  const frames = (gltf.extensionsUsed ?? []).includes("KHR_gaussian_splatting") ? 60 : 3;
+  for (let i = 0; i < frames; i++) {
     view.renderFrame(state, canvas.width, canvas.height);
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
   }

@@ -65,7 +65,7 @@ export async function meshoptReference(src: GltfJson, opts: MeshoptReadOptions =
   const json = structuredClone(src);
   const bad = (m: string) => opts.problems?.push(m);
   for (const [vi, view] of (json.bufferViews as GltfJson[]).entries()) {
-    const ext = view.extensions?.KHR_meshopt_compression;
+    const ext = view.extensions?.KHR_meshopt_compression ?? view.extensions?.EXT_meshopt_compression;
     if (!ext) continue;
     const { mode, count, byteStride } = ext;
     const filter = ext.filter ?? "NONE";

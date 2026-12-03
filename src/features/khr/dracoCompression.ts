@@ -152,7 +152,9 @@ export const dracoModule: FeatureModule = registerFeature({
     const attributes: Record<string, number> = {};
     for (const sem of DRACO_PRIMITIVE_ATTRS(set)) {
       const real = dracoData(sem, look);
-      const bytes = inStream.includes(sem) ? (required ? undefined : f32(dracoDecoy(sem))) : f32(real.values);
+      // plain attributes follow the DECODED vertex order (the stream reorders vertices; README l.141); the decoy is order independent
+      const inDecodedOrder = blob.order.flatMap((src) => real.values.slice(src * real.comps, (src + 1) * real.comps));
+      const bytes = inStream.includes(sem) ? (required ? undefined : f32(dracoDecoy(sem))) : f32(inDecodedOrder);
       const acc: Record<string, unknown> = { componentType: 5126, count: 4, type: TYPE[sem], ...(sem === "POSITION" ? { min: POS_MIN, max: POS_MAX } : {}) };
       if (bytes) acc.bufferView = doc.addView(bytes, { target: 34962 });
       attributes[sem] = doc.addAccessor(acc);
@@ -160,7 +162,7 @@ export const dracoModule: FeatureModule = registerFeature({
     const indices = doc.addAccessor({ componentType: 5123, count: 6, type: "SCALAR", ...(required ? {} : { bufferView: doc.addView(u16(INDICES_CW), { target: 34963 }) }) });
     const ids: Record<string, number> = {};
     for (const sem of inStream) ids[sem] = blob.ids[sem];
-    addPlate(cell, { attributes, indices, material: plateMaterial(cell, look), mode: 4, extensions: { [EXT]: { bufferView: compressedView, attributes: ids } } });
+    addPlate(cell, { attributes, indices, material: plateMaterial(cell, look, hasSem(p, "NORMAL")), mode: 4, extensions: { [EXT]: { bufferView: compressedView, attributes: ids } } });
   },
   finalize(p, doc) {
     if (isRequired(p)) doc.json.extensionsRequired = [EXT];

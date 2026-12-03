@@ -20,7 +20,7 @@ async function modules(): Promise<{ enc: any; dec: any }> {
   return { enc: encM, dec: decM };
 }
 
-export interface DracoBlobData { b64: string; ids: Record<string, number>; bytes: Uint8Array }
+export interface DracoBlobData { b64: string; ids: Record<string, number>; bytes: Uint8Array; order: number[] }
 
 export async function encodeDraco(set: string, quant: string, ids: string): Promise<DracoBlobData> {
   const { enc: m } = await modules();
@@ -47,7 +47,15 @@ export async function encodeDraco(set: string, quant: string, ids: string): Prom
   m.destroy(e);
   m.destroy(mb);
   m.destroy(mesh);
-  return { b64: b64(bytes), ids: idOf, bytes };
+  // Draco reorders the vertices: `order[i]` = the source vertex that decoded vertex i is (plain attributes beside the stream must follow the DECODED order, README l.141)
+  const dec = await decodeDraco(bytes, idOf);
+  const src = dracoData("POSITION", look).values;
+  const order = Array.from({ length: dec.numPoints }, (_, i) => {
+    const j = [0, 1, 2, 3].find((k) => [0, 1, 2].every((a) => Math.abs(dec.attributes.POSITION[3 * i + a] - src[3 * k + a]) < 2e-3));
+    if (j === undefined) throw new Error("cannot match decoded vertex " + i);
+    return j;
+  });
+  return { b64: b64(bytes), ids: idOf, bytes, order };
 }
 
 export interface DracoDecoded { numPoints: number; numFaces: number; attributes: Record<string, number[]>; faces: number[] }
@@ -109,10 +117,10 @@ function chunk(s: string): string {
   return s;
 }
 export async function generateFiles(): Promise<Record<string, string>> {
-  const draco: string[] = [HEAD, "export interface DracoBlob {\n  /** Base64 of the Draco bitstream. */\n  b64: string;\n  /** Attribute (unique) ids by glTF semantic. */\n  ids: Record<string, number>;\n}\n", "export const DRACO_BLOBS: Record<string, DracoBlob> = {\n"];
+  const draco: string[] = [HEAD, "export interface DracoBlob {\n  /** Base64 of the Draco bitstream. */\n  b64: string;\n  /** Attribute (unique) ids by glTF semantic. */\n  ids: Record<string, number>;\n  /** Decoded vertex i is source vertex order[i] (Draco reorders vertices). */\n  order: number[];\n}\n", "export const DRACO_BLOBS: Record<string, DracoBlob> = {\n"];
   for (const c of dracoCombos()) {
     const r = await encodeDraco(c.set, c.quant, c.ids);
-    draco.push(`  ${JSON.stringify(dracoKey(c.set, c.quant, c.ids))}: { ids: ${JSON.stringify(r.ids)}, b64: ${JSON.stringify(chunk(r.b64))} },\n`);
+    draco.push(`  ${JSON.stringify(dracoKey(c.set, c.quant, c.ids))}: { ids: ${JSON.stringify(r.ids)}, order: ${JSON.stringify(r.order)}, b64: ${JSON.stringify(chunk(r.b64))} },\n`);
   }
   draco.push("};\n");
   const mo: string[] = [HEAD, "/** Base64 of the compressed bitstream of every stream (key = stream.look.vVERSION, see compressedSources.ts). */\n", "export const MESHOPT_BLOBS: Record<string, string> = {\n"];

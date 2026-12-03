@@ -69,7 +69,12 @@ describe("compressed blobs", () => {
       const n = stream.count;
       for (let i = 0; i < n; i++) {
         if (stream.filter === "EXPONENTIAL") for (let c = 0; c < stream.stride / 4; c++) expect(Math.abs(dv.getFloat32(i * stream.stride + 4 * c, true) - want[i * (stream.stride / 4) + c]), `${key} ${i}.${c}`).toBeLessThan(1e-4);
-        else if (stream.filter === "OCTAHEDRAL") {
+        else if (stream.filter === "QUATERNION") {
+          // a rotation: q and -q are the same (the encoder may store either sign); components are snorm16
+          const got = [0, 1, 2, 3].map((c) => dv.getInt16(i * 8 + 2 * c, true) / 32767);
+          const dot = got.reduce((a, g, c) => a + g * want[4 * i + c], 0);
+          expect(Math.abs(Math.abs(dot) - 1), `${key} ${i}`).toBeLessThan(1e-3);
+        } else if (stream.filter === "OCTAHEDRAL") {
           const w = stream.stride === 4 ? 127 : 32767;
           const get = (c: number) => (stream.stride === 4 ? dv.getInt8(i * 4 + c) : dv.getInt16(i * 8 + 2 * c, true)) / w;
           for (let c = 0; c < 3; c++) expect(Math.abs(get(c) - want[4 * i + c]), `${key} ${i}.${c}`).toBeLessThan(0.02);

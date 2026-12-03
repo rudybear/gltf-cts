@@ -33,6 +33,8 @@ export const NORMALS_AWAY: number[] = [0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1];
 export const COLORS3: number[] = [0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1];
 export const COLORS3_WHITE: number[] = Array.from({ length: 12 }, () => 1);
 /** Decoy positions: all four vertices on the BL-TR diagonal (same bounds, so the accessor min / max stay exact; no area, draws nothing). */
+/** The plate rotated by -90 degrees about Z (vertex (x, y) -> (y, -x)): the QUATERNION case's animation rotates the node by +90 degrees back to upright. */
+export const POSITIONS_ROT: number[] = Array.from({ length: 4 }, (_, i) => [POSITIONS[3 * i + 1], -POSITIONS[3 * i], POSITIONS[3 * i + 2]]).flat();
 export const POSITIONS_DECOY: number[] = [...P[0], ...P[2], ...P[0], ...P[2]];
 
 export const uvOf = (look: Look): number[] => cornerUvs(look === "tinted" ? CHECK_BR_WIN : CHECK_BL).flat();
@@ -133,6 +135,8 @@ export const MESHOPT_STREAMS: Record<string, (look: Look) => MeshoptStream> = {
   nrm8Oct: () => ({ name: "nrm8Oct", mode: "ATTRIBUTES", filter: "OCTAHEDRAL", stride: 4, count: 4, filterInput: { floats: vec4(NORMALS, 1), bits: 8 } }),
   nrm16Oct: () => ({ name: "nrm16Oct", mode: "ATTRIBUTES", filter: "OCTAHEDRAL", stride: 8, count: 4, filterInput: { floats: vec4(NORMALS, 1), bits: 12 } }),
   col8: () => ({ name: "col8", mode: "ATTRIBUTES", filter: "COLOR", stride: 4, count: 4, filterInput: { floats: vec4(COLORS3, 1), bits: 8 } }),
+  // two keys of the same rotation, +90 degrees about Z, as a QUATERNION-filtered snorm16 VEC4 animation output (stride 8)
+  quat: () => ({ name: "quat", mode: "ATTRIBUTES", filter: "QUATERNION", stride: 8, count: 2, filterInput: { floats: [0, 0, Math.SQRT1_2, Math.SQRT1_2, 0, 0, Math.SQRT1_2, Math.SQRT1_2], bits: 16 } }),
   col16: () => ({ name: "col16", mode: "ATTRIBUTES", filter: "COLOR", stride: 8, count: 4, filterInput: { floats: vec4(COLORS3, 1), bits: 12 } })
 };
 
@@ -163,6 +167,8 @@ export function meshoptDecoy(name: string, look: Look): Uint8Array {
     case "idx32Tri": case "idx32Seq": return u32b(INDICES_CW);
     case "nrm8Oct": return bytesOf(Int8Array.from(Array.from({ length: 4 }, () => [0, 0, -127, 0]).flat()));
     case "nrm16Oct": return bytesOf(Int16Array.from(Array.from({ length: 4 }, () => [0, 0, -32767, 0]).flat()));
+    // decoy rotation: +45 degrees about Z (the plate then stays 45 degrees off: the corners of the X plate stick out)
+    case "quat": return bytesOf(Int16Array.from(Array.from({ length: 2 }, () => [0, 0, 12540, 30274]).flat()));
     case "col8": return bytesOf(Uint8Array.from(Array.from({ length: 4 }, () => [255, 255, 255, 255]).flat()));
     case "col16": return bytesOf(Uint16Array.from(Array.from({ length: 4 }, () => [65535, 65535, 65535, 65535]).flat()));
   }
