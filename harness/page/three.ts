@@ -1,15 +1,33 @@
 /** three.js 0.180.0 renderer page: the site preview (unlit-accurate: ambient PI, no tone mapping, sRGB) with a fixed camera. */
+import { registerInteractivity, ThreeInteractivityHost } from "@gltfi/three-adapter";
 import { createPreview } from "../../site/preview";
 import { capture } from "./capture";
 import { LIT } from "./lighting";
+import type { RenderRequest } from "./types";
 import "./types";
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
-const preview = createPreview(canvas);
+/** The interactivity request of the render in flight (three.js has no KHR_interactivity: @gltfi/three-adapter runs the graph). */
+let pending: RenderRequest["interactivity"];
+let host: ThreeInteractivityHost | undefined;
+const preview = createPreview(canvas, {
+  configureLoader: (loader) => registerInteractivity(loader),
+  beforeUnload: () => { host = undefined; },
+  async afterLoad(gltf, root, redraw) {
+    if (!pending || !(gltf.parser.json as { extensions?: Record<string, unknown> }).extensions?.KHR_interactivity) return;
+    host = new ThreeInteractivityHost({ gltf: gltf.parser.json, parser: gltf.parser, scene: root });
+    host.start();
+    // deterministic time: fixed steps of 1 / tickHz up to the duration (no wall clock involved)
+    const dt = 1 / (pending.tickHz ?? 60);
+    for (let t = 0; t < pending.duration; t += dt) host.tick(dt);
+    redraw();
+  }
+});
 const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
 const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
 
 window.harnessRender = async (req) => {
+  pending = req.interactivity;
   const fixed = { width: req.width, height: req.height, ...req.camera, assetCamera: req.assetCamera, ...(req.lighting === "lit" ? { lit: LIT } : {}), ...(req.lighting === "env" || req.lighting === "furnace" ? { env: req.lighting === "env" ? ("softbox" as const) : ("furnace" as const) } : {}) };
   if (req.glb) await preview.loadBytes(Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb", fixed, req.time);
   else await preview.loadBytes(new TextEncoder().encode(req.gltf), "gltf", fixed, req.time);

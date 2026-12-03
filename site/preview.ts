@@ -3,7 +3,7 @@ import {
   AnimationMixer, LoopOnce, type AnimationClip,
   AmbientLight, Box3, DataTexture, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, LinearSRGBColorSpace, PMREMGenerator, RGBAFormat, DataUtils, type Camera, type Mesh, type PerspectiveCamera, type Texture, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ENV_HEIGHT, ENV_WIDTH, envFloats, type EnvKind } from "../src/oracle/env";
 
 /** A fixed orthographic front camera (world units) and an exact pixel size: used by the render harness. */
@@ -43,7 +43,17 @@ export interface Preview {
   setCamera(index: number | null): void;
 }
 
-export function createPreview(canvas: HTMLCanvasElement): Preview {
+/** Optional hooks (KHR_interactivity: three.js has no built-in support; the harness page / site viewer plug @gltfi/three-adapter in here). */
+export interface PreviewHooks {
+  /** Called once with the GLTFLoader (register loader plugins). */
+  configureLoader?(loader: GLTFLoader): void;
+  /** Called after a model was parsed and shown; may run asynchronous scene updates (graph ticks). The preview redraws afterwards. */
+  afterLoad?(gltf: GLTF, root: Object3D, redraw: () => void): void | Promise<void>;
+  /** Called before the current model is replaced / cleared (stop a running graph). */
+  beforeUnload?(): void;
+}
+
+export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {}): Preview {
   const renderer = new WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = NoToneMapping;
@@ -77,6 +87,8 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     return tex;
   };
   const loader = new GLTFLoader();
+  hooks.configureLoader?.(loader);
+  let lastGltf: GLTF | undefined;
   let current: Object3D | undefined;
   let mixer: AnimationMixer | undefined;
   let clips: AnimationClip[] = [];
@@ -118,6 +130,7 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
   }
 
   function show(root: Object3D, fixed?: FixedView): void {
+    hooks.beforeUnload?.();
     if (current) {
       scene.remove(current);
       dispose(current);
@@ -193,6 +206,7 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
   const parse = (data: ArrayBuffer | string): Promise<Object3D> =>
     new Promise((ok, fail) =>
       loader.parse(data, "", (g) => {
+        lastGltf = g;
         gltfCameras = g.cameras;
         clips = g.animations;
         cameraDefs = (g.parser.json as { cameras?: typeof cameraDefs }).cameras ?? [];
@@ -222,6 +236,10 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     },
     async loadBytes(bytes, kind, fixed, time) {
       show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)), fixed);
+      if (hooks.afterLoad && lastGltf && current) {
+        await hooks.afterLoad(lastGltf, current, () => redraw());
+        redraw();
+      }
       if (time !== undefined && mixer) {
         mixer.setTime(time);
         redraw();

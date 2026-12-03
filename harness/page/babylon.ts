@@ -13,6 +13,7 @@ import { envHdr } from "../../src/oracle/env";
 import { babylonCamera } from "../camera";
 import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
 import { capture } from "./capture";
+import { advance, installClock, stepsOf, uninstallClock } from "./clock";
 import { LIT, normalised } from "./lighting";
 import "./types";
 
@@ -49,6 +50,8 @@ window.harnessRender = async (req) => {
   const lit = req.lighting === "lit";
   ambient.intensity = env ? 0 : lit ? LIT.ambient : 1;
   sun.intensity = lit ? LIT.sun * Math.PI : 0; // Babylon's PBR divides a directional light's Lambert term by PI, unlike its ambient
+  // KHR_interactivity is built into the glTF loader (autoStart: the graph starts when the asset is ready); a fake clock makes ticks deterministic
+  if (req.interactivity) installClock();
   const container = req.glb
     ? await loadIntoScene(scene, Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb")
     : await loadIntoScene(scene, new TextEncoder().encode(req.gltf), "gltf");
@@ -77,10 +80,18 @@ window.harnessRender = async (req) => {
         g.goToFrame(req.time * 60);
       }
     }
+    if (req.interactivity) {
+      const { n, ms } = stepsOf(req.interactivity);
+      for (let i = 0; i < n; i++) {
+        advance(ms);
+        scene.render();
+      }
+    }
     scene.render();
     scene.render();
     return capture(canvas, dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
   } finally {
+    if (req.interactivity) uninstallClock();
     unloadContainer(container);
   }
 };

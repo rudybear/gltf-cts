@@ -5,6 +5,7 @@
 import { GltfState, GltfView } from "@khronosgroup/gltf-viewer";
 import { envHdr } from "../../src/oracle/env";
 import { capture } from "./capture";
+import { advance, installClock, stepsOf, uninstallClock } from "./clock";
 import { LIT, normalised } from "./lighting";
 import "./types";
 
@@ -100,11 +101,33 @@ window.harnessRender = async (req) => {
       ? gltf.nodes.findIndex((n: { camera?: number }) => n.camera === req.assetCamera)
       : gltf.nodes.findIndex((n: { name?: string }) => n.name === "harness-camera");
   if (req.assetCamera !== undefined && state.cameraNodeIndex < 0) throw new Error(`no node instantiates glTF camera ${req.assetCamera}`);
+  const ext = (gltf as { extensions?: { KHR_interactivity?: { graph?: number } } }).extensions?.KHR_interactivity;
+  const ticking = !!req.interactivity && !!ext;
+  if (ticking) {
+    // KHR_interactivity is built in: start graph `graph` and tick it with the fake clock (the engine reads performance.now)
+    installClock();
+    (rp as unknown as { enabledExtensions?: Record<string, boolean> }).enabledExtensions ??= {};
+    ((rp as unknown as { enabledExtensions: Record<string, boolean> }).enabledExtensions).KHR_interactivity = true;
+    const gc = state.graphController;
+    gc.initializeGraphs(state);
+    gc.loadGraph(ext!.graph ?? 0);
+    gc.playing = true; // the page drives ticks itself through renderFrame -> simulateTick (no wall-clock timer)
+    const { n, ms } = stepsOf(req.interactivity!);
+    for (let i = 0; i < n; i++) {
+      advance(ms);
+      view.renderFrame(state, canvas.width, canvas.height);
+    }
+  }
   for (let i = 0; i < 3; i++) {
     view.renderFrame(state, canvas.width, canvas.height);
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
   }
   view.renderFrame(state, canvas.width, canvas.height);
-  return capture(canvas, dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "sample renderer");
+  const out = capture(canvas, dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "sample renderer");
+  if (ticking) {
+    state.graphController.stopGraphEngine();
+    uninstallClock();
+  }
+  return out;
 };
 (window as unknown as { harnessReady: boolean }).harnessReady = true;

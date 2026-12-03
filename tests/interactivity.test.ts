@@ -36,3 +36,28 @@ describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi
     });
   }
 });
+
+/** Mutants that reproduce the reference interpreter's own (documented) deviation: in the headless run they change nothing there. */
+const MIRRORS_INTERPRETER = new Set(["clamp-assumes-ordered-bounds", "mix-offset-form"]);
+
+describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", () => {
+  for (const f of interactivityFeatures()) {
+    it(`${f.id}: every applicable mutant turns at least one cell red`, () => {
+      const problems: string[] = [];
+      let applied = 0;
+      for (const params of validPermutations(f).valid) {
+        const base = new Set(judgeAsset(f, params).outcomes.filter((o) => !o.moved || !o.passVar).map((o) => o.cell));
+        for (const m of f.mutants ?? []) {
+          if (m.appliesTo && !m.appliesTo(params)) continue;
+          applied++;
+          const res = judgeAsset(f, params, (json) => m.rewrite!(json, params));
+          const bad = res.outcomes.filter((o) => !o.moved || !o.passVar).map((o) => o.cell);
+          const newlyRed = bad.filter((c) => !base.has(c));
+          if (!newlyRed.length && !MIRRORS_INTERPRETER.has(m.id)) problems.push(`set ${params.set} ${m.id}: no cell flipped`);
+        }
+      }
+      expect(problems).toEqual([]);
+      expect(applied).toBeGreaterThan(0);
+    });
+  }
+});
