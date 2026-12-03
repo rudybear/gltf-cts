@@ -17,6 +17,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm tsx scripts/gen-ext-catalogue.ts --check
       - run: pnpm test
       - run: pnpm gltf-cts check
       - run: pnpm gltf-cts generate --out $RUNNER_TEMP/out

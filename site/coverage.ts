@@ -1,6 +1,9 @@
-/** Coverage page: glTF 2.0 core spec items x status, joined with the CI render report when it exists. */
-import { STATUSES, STATUS_LABEL, type Status } from "../src/coverage/types";
-import type { CoverageItem, CoverageReport } from "../src/coverage";
+/**
+ * Coverage page: core glTF 2.0 + every ratified / release-candidate KHR extension + KHR_interactivity in depth,
+ * joined with the CI render report when it exists.
+ */
+import { SECTIONS, SECTION_LABEL, STATUSES, STATUS_LABEL, type Section, type Status } from "../src/coverage/types";
+import type { CoverageItem, CoverageReport, ExtensionSummary } from "../src/coverage";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
   const e = Object.assign(document.createElement(tag), props);
@@ -12,6 +15,7 @@ const link = (text: string, href: string, title?: string) => el("a", { textConte
 const GLYPH: Record<Status, string> = { covered: "✓", weak: "~", partial: "½", planned: "…", none: "✗", na: "–" };
 const LETTER: Record<Status, string> = { covered: "C", weak: "W", partial: "P", planned: "L", none: "N", na: "–" };
 const chip = (s: Status) => el("span", { className: `chip s-${s}`, textContent: `${GLYPH[s]} ${STATUS_LABEL[s]}` });
+const statusChip = (s: "ratified" | "rc") => el("span", { className: `chip st-${s}`, textContent: s === "rc" ? "RC" : "ratified", title: s === "rc" ? "Release Candidate" : "Ratified by the Khronos Group" });
 
 /** Subset of the render harness report.json the page needs. */
 interface RenderReport {
@@ -26,27 +30,106 @@ let render: RenderReport | undefined;
 /** renderer -> test name -> status of the real (non-mutant) cell render */
 const real = new Map<string, Map<string, string>>();
 
-interface Filter { area: string; status: string; gaps: boolean; q: string; view: "table" | "heat" }
-const filter: Filter = { area: "", status: "", gaps: false, q: "", view: "table" };
+interface Filter { area: string; status: string; ext: string; gaps: boolean; q: string; view: "table" | "heat" }
+const filter: Filter = { area: "", status: "", ext: "", gaps: false, q: "", view: "table" };
+
+const GH = () => `${report.extSource.repo}/blob/${report.extSource.commit}`;
+const coreSpec = "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html";
+const lineOfCite = (schema: string): string => {
+  const m = /l\.(\d+)/.exec(schema);
+  return m ? `#L${m[1]}` : "";
+};
+const extRec = (id: string): ExtensionSummary | undefined => report.extensions.find((e) => e.id === id);
 
 const specUrl = (i: CoverageItem): string => {
+  if (i.extension !== "core") {
+    const e = extRec(i.extension);
+    const adocOM = /ObjectModel\.adoc/.test(i.schema);
+    if (adocOM) return `${GH()}/specification/2.0/ObjectModel.adoc${lineOfCite(i.schema)}`;
+    return e ? `${GH()}/${e.spec}${i.schema.startsWith("spec:") ? lineOfCite(i.schema) : ""}` : GH();
+  }
   const base = i.schema.replace(".schema.json", "");
-  if (i.kind === "behaviour" || !i.schema.endsWith(".schema.json")) return "https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html";
+  if (i.kind === "behaviour" || !i.schema.endsWith(".schema.json")) return coreSpec;
   const prop = i.id.split("=")[0].slice(base.length + 1).toLowerCase();
-  return `https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#reference-${base.replace(/\./g, "-").toLowerCase()}${prop && !prop.includes(".") ? `-${prop}` : ""}`;
+  return `${coreSpec}#reference-${base.replace(/\./g, "-").toLowerCase()}${prop && !prop.includes(".") ? `-${prop}` : ""}`;
 };
-const schemaUrl = (i: CoverageItem): string | undefined =>
-  i.schema.endsWith(".schema.json") ? `https://github.com/KhronosGroup/glTF/blob/${report.spec.commit}/${report.spec.path}/${i.schema}` : undefined;
+const schemaUrl = (i: CoverageItem): string | undefined => {
+  if (!i.schema.endsWith(".schema.json")) return undefined;
+  return i.extension === "core" ? `https://github.com/KhronosGroup/glTF/blob/${report.spec.commit}/${report.spec.path}/${i.schema}` : `${GH()}/${report.extSource.path}/${i.extension}/schema/${i.schema}`;
+};
+
+/** Display order inside a group: schema properties before behaviours; interactivity nodes in specification order. */
+const specLine = (schema: string): number => Number(/l\.(\d+)/.exec(schema)?.[1] ?? 0);
+let nodeLine = new Map<string, number>();
+const order = (a: CoverageItem, b: CoverageItem): number => {
+  const ra = a.kind === "behaviour" ? 1 : 0, rb = b.kind === "behaviour" ? 1 : 0;
+  if (ra !== rb) return ra - rb;
+  const la = nodeLine.get(String(a.meta?.op ?? "")) ?? 0, lb = nodeLine.get(String(b.meta?.op ?? "")) ?? 0;
+  if (la !== lb) return la - lb;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+};
 
 const modulesOf = (i: CoverageItem) => i.covers.map((c) => c.module);
 const isGap = (i: CoverageItem) => i.status !== "covered" && i.status !== "na";
 const visible = (i: CoverageItem): boolean => {
   if (filter.area && i.area !== filter.area) return false;
+  if (filter.ext && i.extension !== filter.ext) return false;
   if (filter.status && i.status !== filter.status) return false;
   if (filter.gaps && !isGap(i)) return false;
   const q = filter.q.trim().toLowerCase();
   if (q && !`${i.id} ${i.title} ${i.reason} ${modulesOf(i).join(" ")}`.toLowerCase().includes(q)) return false;
   return true;
+};
+const filtering = () => Boolean(filter.area || filter.status || filter.ext || filter.gaps || filter.q);
+
+const countsOf = (items: CoverageItem[]): Record<Status, number> => {
+  const c = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
+  for (const i of items) c[i.status]++;
+  return c;
+};
+const pctOf = (c: Record<Status, number>): number => {
+  const t = STATUSES.reduce((n, s) => n + c[s], 0) - c.na;
+  return t ? Math.round((c.covered / t) * 1000) / 10 : 0;
+};
+const miniChips = (c: Record<Status, number>) => {
+  const mini = el("span", { className: "mini" });
+  for (const st of STATUSES) if (c[st]) mini.append(el("span", { className: `chip s-${st}`, textContent: `${GLYPH[st]} ${c[st]}`, title: `${STATUS_LABEL[st]}: ${c[st]}` }));
+  return mini;
+};
+const stackBar = (c: Record<Status, number>, label: string): HTMLElement => {
+  const bar = el("div", { className: "bar", role: "img" });
+  bar.setAttribute("aria-label", `${label}: ${STATUSES.map((st) => `${c[st]} ${STATUS_LABEL[st]}`).join(", ")}`);
+  for (const st of STATUSES) if (c[st]) {
+    const seg = el("span", { title: `${STATUS_LABEL[st]}: ${c[st]}` });
+    seg.style.flex = String(c[st]);
+    seg.style.background = `var(--c-${st})`;
+    bar.append(seg);
+  }
+  return bar;
+};
+
+// ---------------------------------------------------------------- render joins
+type Support = "supported" | "partial" | "unsupported" | "no tests" | "no render data";
+const SUPPORT_LABEL: Record<Support, string> = { supported: "supported", partial: "partial", unsupported: "not supported", "no tests": "no tests", "no render data": "not rendered" };
+const renderers = (): string[] => (render ? Object.keys(render.summary) : []);
+
+/** Verdict of one renderer on the tests of modules that declare the extension in `extensionsUsed`. */
+function supportOf(e: ExtensionSummary, r: string): { s: Support; pass: number; total: number } {
+  if (!e.tests.length) return { s: "no tests", pass: 0, total: 0 };
+  const m = real.get(r);
+  let pass = 0, total = 0;
+  if (m) for (const t of e.tests) {
+    const st = m.get(t);
+    if (!st || st === "info") continue;
+    total++;
+    if (st === "pass" || st === "xpass") pass++;
+  }
+  if (!total) return { s: "no render data", pass, total };
+  return { s: pass === total ? "supported" : pass === 0 ? "unsupported" : "partial", pass, total };
+}
+const supportChip = (e: ExtensionSummary, r: string): HTMLElement => {
+  const v = supportOf(e, r);
+  return el("span", { className: `chip sup-${v.s.replace(" ", "-")}`, textContent: v.total ? `${SUPPORT_LABEL[v.s]} ${v.pass}/${v.total}` : SUPPORT_LABEL[v.s], title: `${rname(r)} on ${e.id}: ${v.total ? `${v.pass} of ${v.total} test renders pass` : SUPPORT_LABEL[v.s]}` });
 };
 
 function renderCell(i: CoverageItem, r: string): HTMLElement {
@@ -82,15 +165,18 @@ function mutantText(i: CoverageItem): string {
   return `${m.total} (${m.renderVerified} render-verified, ${m.evaluatorOnly} evaluator-only)`;
 }
 
-function itemRow(i: CoverageItem, renderers: string[]): HTMLTableRowElement {
-  const tr = el("tr", { className: i.kind === "enum" ? "enum" : "" });
+function itemRow(i: CoverageItem, rs: string[]): HTMLTableRowElement {
+  const child = i.kind === "enum" || i.kind === "overload" || i.kind === "config";
+  const tr = el("tr", { className: child ? "enum" : "" });
   tr.id = `item-${i.id}`;
-  const name = el("td", {}, el("code", { textContent: i.id }), " ", el("span", { className: "muted", textContent: i.title }));
+  const label = i.extension === "core" ? i.id : i.id.slice(i.extension.length + 1);
+  const name = el("td", {}, el("code", { textContent: label }), " ", el("span", { className: "muted", textContent: i.kind === "pointer" ? i.title.replace(/^\S+ /, "") : i.title }));
   const spec = el("div", { className: "why" }, link("spec", specUrl(i)));
   const sch = schemaUrl(i);
   if (sch) spec.append(" · ", link("schema", sch));
   if (i.required) spec.append(" · required");
   if (i.default !== undefined) spec.append(` · default ${JSON.stringify(i.default)}`);
+  if (i.kind !== "property" && i.kind !== "enum") spec.append(` · ${i.kind}`);
   name.append(spec);
   const why = i.status === "covered" ? "" : i.reason;
   const notes = i.covers.map((c) => c.note).filter(Boolean).join("; ");
@@ -102,28 +188,35 @@ function itemRow(i: CoverageItem, renderers: string[]): HTMLTableRowElement {
   }
   if (!i.covers.length) mods.append("–");
   tr.append(mods, el("td", { className: "num", textContent: i.permutations ? String(i.permutations) : "–" }), el("td", { textContent: i.oracles.join(", ") || "–" }), el("td", { textContent: mutantText(i) }));
-  for (const r of renderers) tr.append(renderCell(i, r));
+  for (const r of rs) tr.append(renderCell(i, r));
   return tr;
 }
 
-const countsOf = (items: CoverageItem[]): Record<Status, number> => {
-  const c = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
-  for (const i of items) c[i.status]++;
-  return c;
-};
+function itemTable(rows: CoverageItem[]): HTMLElement {
+  const rs = renderers();
+  const head = ["Spec item", "Status", "Covering modules", "Perms", "Oracle", "Mutants", ...rs.map(rname)];
+  const table = el("table", { className: "cov" }, el("thead", {}, ...head.map((h) => el("th", { textContent: h }))));
+  table.append(el("tbody", {}, ...rows.map((i) => itemRow(i, rs))));
+  return table;
+}
 
+// ---------------------------------------------------------------- top summary
 function summaryView(): HTMLElement {
   const s = report.summary;
   const box = el("section", {});
-  box.append(el("div", { className: "kpi" }, el("b", { textContent: `${s.coveredPct}%` }), ` of ${s.testable} testable core items are covered (self-verifying oracle + red-showing mutant); ${s.touchedPct}% are at least touched. ${s.items} items in total, ${s.byStatus.na} not visually testable.`));
-  const bar = el("div", { className: "bar", role: "img" });
-  bar.setAttribute("aria-label", STATUSES.map((st) => `${s.byStatus[st]} ${STATUS_LABEL[st]}`).join(", "));
-  for (const st of STATUSES) if (s.byStatus[st]) {
-    const seg = el("span", { title: `${STATUS_LABEL[st]}: ${s.byStatus[st]}` });
-    seg.style.flex = String(s.byStatus[st]);
-    seg.style.background = `var(--c-${st})`;
-    bar.append(seg);
+  box.append(el("div", { className: "kpi" }, el("b", { textContent: `${s.coveredPct}%` }), ` of ${s.testable} testable items (core + ${report.extensions.length} KHR extensions) are covered (self-verifying oracle + red-showing mutant); ${s.touchedPct}% are at least touched. ${s.items} items in total, ${s.byStatus.na} not visually testable.`));
+  const cards = el("div", { className: "cards" });
+  for (const sec of SECTIONS) {
+    const x = report.bySection[sec];
+    const exts = report.extensions.filter((e) => e.section === sec);
+    const c = el("a", { className: "card", href: `#sec-${sec}` },
+      el("div", { className: "muted", textContent: SECTION_LABEL[sec] }),
+      el("div", { className: "big", textContent: `${x.coveredPct}%` }),
+      el("div", { className: "muted", textContent: `${x.items} items, ${x.testable} testable${sec === "core" ? "" : `, ${exts.length} extension${exts.length === 1 ? "" : "s"}`}` }),
+      stackBar(x.byStatus, SECTION_LABEL[sec]));
+    cards.append(c);
   }
+  box.append(cards);
   const legend = el("div", { className: "legend" });
   for (const st of STATUSES) {
     const b = el("button", { type: "button", title: `show only ${STATUS_LABEL[st]}` }, chip(st), ` ${s.byStatus[st]}`);
@@ -131,17 +224,82 @@ function summaryView(): HTMLElement {
     b.onclick = () => { filter.status = filter.status === st ? "" : st; sync(); draw(); };
     legend.append(b);
   }
-  box.append(bar, legend);
+  box.append(legend);
   return box;
 }
 
+// ---------------------------------------------------------------- extension summary table and support matrix
+function extensionTable(): HTMLElement {
+  const rs = renderers();
+  const d = el("details", { className: "area", open: true, id: "ext-table" });
+  d.append(el("summary", {}, "Extension summary ", el("span", { className: "muted", textContent: `(${report.extensions.length})` })));
+  const head = ["Extension", "Status", "Items", "% covered", "Status mix", "Renderers supporting it", "Spec"];
+  const table = el("table", { className: "cov ext" }, el("thead", {}, ...head.map((h) => el("th", { textContent: h }))));
+  const body = el("tbody", {});
+  for (const e of report.extensions) {
+    const sel = filter.ext === e.id;
+    const tr = el("tr", { className: sel ? "sel" : "" });
+    const nameBtn = el("button", { type: "button", className: "linkish", textContent: e.id, title: `filter to ${e.id}` });
+    nameBtn.onclick = () => { filter.ext = sel ? "" : e.id; sync(); draw(); document.getElementById(`ext-${e.id}`)?.scrollIntoView({ block: "start" }); };
+    const counts = Object.fromEntries(STATUSES.map((st) => [st, e.byStatus[st]])) as Record<Status, number>;
+    const supports = el("td", {});
+    if (!rs.length) supports.append(el("span", { className: "muted", textContent: render ? "–" : "no render report" }));
+    else {
+      const ok = rs.filter((r) => ["supported", "partial"].includes(supportOf(e, r).s));
+      if (!e.tests.length) supports.append(el("span", { className: "muted", textContent: "no tests" }));
+      else if (!ok.length) supports.append(el("span", { className: "muted", textContent: "none yet" }));
+      for (const r of ok) supports.append(supportChip(e, r), " ");
+    }
+    tr.append(
+      el("td", {}, nameBtn, e.id === "KHR_interactivity" ? el("span", { className: "muted", textContent: " (own section)" }) : ""),
+      el("td", {}, statusChip(e.status)),
+      el("td", { className: "num", textContent: `${e.items}${e.byKind.behaviour ? ` (${e.byKind.behaviour} behaviours)` : ""}` }),
+      el("td", { className: "num", textContent: `${e.coveredPct}%` }),
+      el("td", { className: "mixcell" }, stackBar(counts, e.id)),
+      supports,
+      el("td", {}, link("spec", `${GH()}/${e.spec}`))
+    );
+    body.append(tr);
+  }
+  table.append(body);
+  d.append(table);
+  return d;
+}
+
+function supportMatrix(): HTMLElement {
+  const rs = renderers();
+  const d = el("details", { className: "area", open: true, id: "ext-matrix" });
+  d.append(el("summary", {}, "Extension support matrix ", el("span", { className: "muted", textContent: "(renderer x extension, from the render report)" })));
+  d.append(el("p", { className: "muted pad", textContent: "A cell judges the real (non-mutant) cell renders of the tests whose module lists the extension in extensionsUsed: supported = all pass, partial = some pass, not supported = none pass. \"no tests\" means the suite has no test for the extension yet." }));
+  const head = ["Extension", "Status", "Tests", ...(rs.length ? rs.map(rname) : ["Renderers"])];
+  const table = el("table", { className: "cov matrix" }, el("thead", {}, ...head.map((h) => el("th", { textContent: h }))));
+  const body = el("tbody", {});
+  for (const e of report.extensions) {
+    const tr = el("tr", {}, el("td", {}, el("code", { textContent: e.id })), el("td", {}, statusChip(e.status)), el("td", { className: "num", textContent: e.tests.length ? String(e.tests.length) : "–" }));
+    if (!rs.length) tr.append(el("td", { className: "muted", textContent: e.tests.length ? "no render report next to this page" : "no tests" }));
+    for (const r of rs) tr.append(el("td", {}, supportChip(e, r)));
+    body.append(tr);
+  }
+  table.append(body);
+  d.append(table);
+  return d;
+}
+
+// ---------------------------------------------------------------- toolbar
 function toolbar(): HTMLElement {
   const bar = el("div", { className: "toolbar" });
+  const areas = [...new Set(SECTIONS.flatMap((sec) => report.areasBySection[sec]))];
   const area = el("select", { id: "f-area", ariaLabel: "area" });
   area.add(new Option("all areas", ""));
-  for (const a of report.areas) area.add(new Option(a, a));
+  for (const a of areas) area.add(new Option(a, a));
   area.value = filter.area;
   area.onchange = () => { filter.area = area.value; sync(); draw(); };
+  const ext = el("select", { id: "f-ext", ariaLabel: "extension" });
+  ext.add(new Option("all (core + extensions)", ""));
+  ext.add(new Option("core glTF 2.0", "core"));
+  for (const e of report.extensions) ext.add(new Option(`${e.id}${e.status === "rc" ? " (RC)" : ""}`, e.id));
+  ext.value = filter.ext;
+  ext.onchange = () => { filter.ext = ext.value; sync(); draw(); };
   const status = el("select", { id: "f-status", ariaLabel: "status" });
   status.add(new Option("all statuses", ""));
   for (const st of STATUSES) status.add(new Option(STATUS_LABEL[st], st));
@@ -158,72 +316,140 @@ function toolbar(): HTMLElement {
     b.onclick = () => { filter.view = v; sync(); draw(); };
     seg.append(b);
   }
-  bar.append(seg, area, status, el("label", {}, gaps, " gaps only"), q);
+  bar.append(seg, ext, area, status, el("label", {}, gaps, " gaps only"), q);
   return bar;
 }
 
-function tableView(items: CoverageItem[]): HTMLElement {
-  const renderers = render ? Object.keys(render.summary) : [];
-  const wrap = el("div", {});
-  for (const a of report.areas) {
-    const rows = items.filter((i) => i.area === a);
-    if (!rows.length) continue;
-    const all = report.items.filter((i) => i.area === a);
-    const d = el("details", { className: "area", open: Boolean(filter.area || filter.status || filter.gaps || filter.q) || a === report.areas[0] });
-    const mini = el("span", { className: "mini" });
-    const c = countsOf(all);
-    for (const st of STATUSES) if (c[st]) mini.append(el("span", { className: `chip s-${st}`, textContent: `${GLYPH[st]} ${c[st]}`, title: `${STATUS_LABEL[st]}: ${c[st]}` }));
-    d.append(el("summary", {}, `${a} `, el("span", { className: "muted", textContent: `(${rows.length}${rows.length !== all.length ? ` of ${all.length}` : ""})` }), mini));
-    const head = ["Spec item", "Status", "Covering modules", "Perms", "Oracle", "Mutants", ...renderers.map(rname)];
-    const table = el("table", { className: "cov" }, el("thead", {}, ...head.map((h) => el("th", { textContent: h }))));
-    table.append(el("tbody", {}, ...rows.map((i) => itemRow(i, renderers))));
-    d.append(table);
+// ---------------------------------------------------------------- sections (table view)
+/** Items of a section grouped for display: core and interactivity by area, extension sections by extension. */
+function groupsOf(sec: Section, items: CoverageItem[]): { key: string; label: HTMLElement | string; all: CoverageItem[]; rows: CoverageItem[]; ext?: ExtensionSummary }[] {
+  const all = report.items.filter((i) => i.section === sec);
+  if (sec === "core" || sec === "interactivity") {
+    return report.areasBySection[sec].map((a) => ({ key: a, label: a, all: all.filter((i) => i.area === a), rows: items.filter((i) => i.section === sec && i.area === a).sort(order) }));
+  }
+  return report.extensions.filter((e) => e.section === sec).map((e) => ({
+    key: e.id,
+    label: el("span", {}, e.id, " ", statusChip(e.status), " ", el("span", { className: "muted", textContent: e.area })),
+    all: all.filter((i) => i.extension === e.id), rows: items.filter((i) => i.extension === e.id).sort(order), ext: e
+  }));
+}
+
+const SECTION_BLURB: Record<Section, string> = {
+  core: "Every property and enum value of the glTF 2.0 JSON schemas plus a hand-kept list of normative behaviours.",
+  ratified: "Extensions ratified by the Khronos Group (registry list), without KHR_interactivity. Items are schema properties, enum values and normative behaviours cited to the extension README.",
+  rc: "Extensions at Release Candidate status: spec text is stable but not yet ratified.",
+  interactivity: "Every node type with its configurations and type overloads, the normative behaviours of the specification, and every Object Model pointer template a graph can address (core and extensions)."
+};
+
+function sectionBlock(sec: Section, items: CoverageItem[]): HTMLElement {
+  const total = report.bySection[sec];
+  const groups = groupsOf(sec, items).filter((g) => g.all.length);
+  const wrap = el("details", { className: `section sec-${sec}`, open: true, id: `sec-${sec}` });
+  wrap.append(el("summary", {}, el("h2", {}, SECTION_LABEL[sec], " ", el("span", { className: "muted", textContent: `${total.coveredPct}% covered, ${total.items} items` })), miniChips(total.byStatus)));
+  wrap.append(el("p", { className: "muted pad", textContent: SECTION_BLURB[sec] }));
+  if (sec === "interactivity") wrap.append(overloadHeat());
+  for (const g of groups) {
+    if (!g.rows.length) continue;
+    const c = countsOf(g.all);
+    const d = el("details", { className: "area", open: filtering() || (sec === "core" && g.key === report.areas[0]), id: g.ext ? `ext-${g.key}` : undefined });
+    const sum = el("summary", {}, g.label, " ", el("span", { className: "muted", textContent: `(${g.rows.length}${g.rows.length !== g.all.length ? ` of ${g.all.length}` : ""}, ${pctOf(c)}% covered)` }), miniChips(c));
+    if (g.ext) sum.append(link("spec", `${GH()}/${g.ext.spec}`));
+    d.append(sum, itemTable(g.rows));
     wrap.append(d);
   }
-  if (!wrap.children.length) wrap.append(el("p", { className: "muted", textContent: "No items match the filters." }));
+  if (!wrap.querySelector("details.area")) wrap.append(el("p", { className: "muted pad", textContent: "No items match the filters." }));
   return wrap;
 }
 
-function heatView(items: CoverageItem[]): HTMLElement {
+function tableView(items: CoverageItem[]): HTMLElement {
   const wrap = el("div", {});
-  wrap.append(el("h2", { textContent: "Areas x status" }));
-  const grid = el("div", { className: "heat-grid" });
-  grid.append(el("div", { className: "h", textContent: "Area" }), ...STATUSES.map((st) => el("div", { className: "h", textContent: STATUS_LABEL[st] })));
-  const shown = new Set(items.map((i) => i.id));
-  for (const a of report.areas) {
-    const all = report.items.filter((i) => i.area === a);
-    const c = countsOf(all.filter((i) => shown.has(i.id)));
-    grid.append(el("div", { className: "rowh", textContent: `${a} (${all.length})` }));
-    for (const st of STATUSES) {
-      const n = c[st];
-      const cellEl = el("div", { className: n ? `s-${st}` : "", textContent: n ? `${GLYPH[st]} ${n}` : "" });
-      cellEl.style.opacity = n ? String(0.8 + 0.2 * Math.min(1, n / Math.max(1, all.length / 2))) : "1";
-      if (n) cellEl.title = `${a}: ${n} ${STATUS_LABEL[st]}`;
-      grid.append(cellEl);
+  for (const sec of SECTIONS) wrap.append(sectionBlock(sec, items));
+  return wrap;
+}
+
+// ---------------------------------------------------------------- overload heat map (KHR_interactivity)
+const OVERLOAD_COLS = ["float", "float2", "float3", "float4", "float2x2", "float3x3", "float4x4", "int", "bool", "ref"];
+function overloadHeat(): HTMLElement {
+  const d = el("details", { className: "area", open: true, id: "overload-heat" });
+  const nodes = report.items.filter((i) => i.section === "interactivity" && i.kind === "node" && (i.children ?? []).some((c) => c.includes("#")));
+  const byId = new Map(report.items.map((i) => [i.id, i]));
+  const ovs = nodes.flatMap((n) => (n.children ?? []).filter((c) => c.includes("#")).map((c) => byId.get(c)!));
+  d.append(el("summary", {}, "Type overload heat map ", el("span", { className: "muted", textContent: `(${nodes.length} polymorphic nodes, ${ovs.length} overloads, ${pctOf(countsOf(ovs))}% covered)` }), miniChips(countsOf(ovs))));
+  d.append(el("p", { className: "muted pad", textContent: "One square per node x type overload (math nodes are polymorphic over bool / int / float / float2-4 / float2x2-4x4). Blank = the spec defines no such overload. Click a square for details." }));
+  const grid = el("div", { className: "ovl-grid" });
+  grid.append(el("div", { className: "h", textContent: "Node" }), ...OVERLOAD_COLS.map((t) => el("div", { className: "h", textContent: t })));
+  const detail = el("div", { className: "detail", hidden: true });
+  const show = (i: CoverageItem) => {
+    detail.hidden = false;
+    detail.replaceChildren(chip(i.status), " ", el("code", { textContent: i.id.slice(i.extension.length + 1) }), ` ${i.title}`, el("div", { className: "why", textContent: i.status === "covered" ? `covered by ${modulesOf(i).join(", ")}` : i.reason }));
+  };
+  let lastArea = "";
+  const areaRank = new Map(report.areasBySection.interactivity.map((a, k) => [a, k]));
+  nodes.sort((a, b) => (areaRank.get(a.area) ?? 99) - (areaRank.get(b.area) ?? 99) || (nodeLine.get(String(a.meta?.op)) ?? 0) - (nodeLine.get(String(b.meta?.op)) ?? 0));
+  for (const n of nodes.filter((x) => visibleNodeOverloads(x, byId))) {
+    if (n.area !== lastArea) { lastArea = n.area; grid.append(el("div", { className: "grp", textContent: n.area })); }
+    grid.append(el("div", { className: "rowh" }, el("code", { textContent: n.id.slice(n.extension.length + 6) })));
+    for (const t of OVERLOAD_COLS) {
+      const o = byId.get(`${n.id}#${t}`);
+      if (!o) { grid.append(el("div", { className: "none" })); continue; }
+      const b = el("button", { type: "button", className: `sq s-${o.status}`, textContent: LETTER[o.status], title: `${o.id.slice(o.extension.length + 1)}: ${STATUS_LABEL[o.status]}` });
+      b.setAttribute("aria-label", `${n.id.slice(o.extension.length + 6)} on ${t}, ${STATUS_LABEL[o.status]}`);
+      b.onclick = () => show(o);
+      grid.append(el("div", { className: "cellsq" }, b));
     }
   }
-  wrap.append(grid, el("h2", { textContent: "Items" }), el("p", { className: "muted", textContent: "One square per item: colour and letter give the status (C covered, W weak, P partial, L planned, N not covered, – n/a). Hover, focus or click a square for details." }));
+  d.append(grid, detail);
+  return d;
+}
+const visibleNodeOverloads = (n: CoverageItem, byId: Map<string, CoverageItem>): boolean => {
+  if (filter.ext && filter.ext !== n.extension) return false;
+  return (n.children ?? []).filter((c) => c.includes("#")).some((c) => visible(byId.get(c)!)) || (!filtering());
+};
+
+// ---------------------------------------------------------------- heat view
+function heatView(items: CoverageItem[]): HTMLElement {
+  const wrap = el("div", {});
+  const shown = new Set(items.map((i) => i.id));
   const detail = el("div", { className: "detail", hidden: true });
   detail.setAttribute("aria-live", "polite");
   const show = (i: CoverageItem) => {
     detail.hidden = false;
     detail.replaceChildren(chip(i.status), " ", el("code", { textContent: i.id }), ` ${i.title}`, el("div", { className: "why", textContent: i.status === "covered" ? `covered by ${modulesOf(i).join(", ")}; ${mutantText(i)}` : i.reason }), el("div", {}, link("show in table", `#item-${i.id}`), " · ", link("spec", specUrl(i))));
-    detail.querySelector<HTMLAnchorElement>("a")!.onclick = (e) => { e.preventDefault(); filter.view = "table"; filter.q = i.id; filter.area = ""; filter.status = ""; filter.gaps = false; sync(); draw(); };
+    detail.querySelector<HTMLAnchorElement>("a")!.onclick = (e) => { e.preventDefault(); filter.view = "table"; filter.q = i.id; filter.area = ""; filter.ext = ""; filter.status = ""; filter.gaps = false; sync(); draw(); };
   };
-  for (const a of report.areas) {
-    const rows = items.filter((i) => i.area === a);
-    if (!rows.length) continue;
-    wrap.append(el("h3", { textContent: `${a} (${rows.length})` }));
-    const sq = el("div", { className: "squares" });
-    for (const i of rows) {
-      const b = el("button", { type: "button", className: `sq s-${i.status}`, textContent: LETTER[i.status], title: `${i.id}: ${STATUS_LABEL[i.status]}` });
-      b.setAttribute("aria-label", `${i.id}, ${STATUS_LABEL[i.status]}`);
-      b.onclick = () => show(i);
-      b.onfocus = () => show(i);
-      b.onmouseenter = () => show(i);
-      sq.append(b);
+  for (const sec of SECTIONS) {
+    const groups = groupsOf(sec, items).filter((g) => g.all.length);
+    wrap.append(el("h2", { id: `sec-${sec}`, textContent: `${SECTION_LABEL[sec]}: ${sec === "ratified" || sec === "rc" ? "extensions" : "areas"} x status` }));
+    const grid = el("div", { className: "heat-grid" });
+    grid.append(el("div", { className: "h", textContent: sec === "ratified" || sec === "rc" ? "Extension" : "Area" }), ...STATUSES.map((st) => el("div", { className: "h", textContent: STATUS_LABEL[st] })));
+    for (const g of groups) {
+      const c = countsOf(g.all.filter((i) => shown.has(i.id)));
+      grid.append(el("div", { className: "rowh", textContent: `${g.ext ? g.key : g.key} (${g.all.length})` }));
+      for (const st of STATUSES) {
+        const n = c[st];
+        const cellEl = el("div", { className: n ? `s-${st}` : "", textContent: n ? `${GLYPH[st]} ${n}` : "" });
+        cellEl.style.opacity = n ? String(0.8 + 0.2 * Math.min(1, n / Math.max(1, g.all.length / 2))) : "1";
+        if (n) cellEl.title = `${g.key}: ${n} ${STATUS_LABEL[st]}`;
+        grid.append(cellEl);
+      }
     }
-    wrap.append(sq);
+    wrap.append(grid);
+    if (sec === "interactivity") wrap.append(overloadHeat());
+    wrap.append(el("p", { className: "muted", textContent: "One square per item: colour and letter give the status (C covered, W weak, P partial, L planned, N not covered, – n/a). Hover, focus or click a square for details." }));
+    for (const g of groups) {
+      if (!g.rows.length) continue;
+      wrap.append(el("h3", { textContent: `${g.key} (${g.rows.length})` }));
+      const sq = el("div", { className: "squares" });
+      for (const i of g.rows) {
+        const b = el("button", { type: "button", className: `sq s-${i.status}`, textContent: LETTER[i.status], title: `${i.id}: ${STATUS_LABEL[i.status]}` });
+        b.setAttribute("aria-label", `${i.id}, ${STATUS_LABEL[i.status]}`);
+        b.onclick = () => show(i);
+        b.onfocus = () => show(i);
+        b.onmouseenter = () => show(i);
+        sq.append(b);
+      }
+      wrap.append(sq);
+    }
   }
   wrap.append(detail);
   return wrap;
@@ -233,6 +459,7 @@ function sync(): void {
   const p = new URLSearchParams();
   if (filter.view !== "table") p.set("view", filter.view);
   if (filter.area) p.set("area", filter.area);
+  if (filter.ext) p.set("ext", filter.ext);
   if (filter.status) p.set("status", filter.status);
   if (filter.gaps) p.set("gaps", "1");
   if (filter.q) p.set("q", filter.q);
@@ -243,7 +470,11 @@ const root = document.getElementById("cov")!;
 function draw(): void {
   const items = report.items.filter(visible);
   const focus = document.activeElement?.id;
-  root.replaceChildren(summaryView(), toolbar(), el("p", { className: "muted", textContent: `${items.length} of ${report.items.length} items shown${render ? "; renderer columns: passing real cell renders over the tests that exercise the item" : "; no render report next to this page, so no renderer columns"}.` }), filter.view === "heat" ? heatView(items) : tableView(items));
+  root.replaceChildren(
+    summaryView(), extensionTable(), supportMatrix(), toolbar(),
+    el("p", { className: "muted", textContent: `${items.length} of ${report.items.length} items shown${render ? "; renderer columns: passing real cell renders over the tests that exercise the item" : "; no render report next to this page, so no renderer columns"}.` }),
+    filter.view === "heat" ? heatView(items) : tableView(items)
+  );
   if (focus) document.getElementById(focus)?.focus();
 }
 
@@ -251,6 +482,7 @@ async function main(): Promise<void> {
   const p = new URLSearchParams(location.search);
   filter.view = p.get("view") === "heat" ? "heat" : "table";
   filter.area = p.get("area") ?? "";
+  filter.ext = p.get("ext") ?? "";
   filter.status = p.get("status") ?? "";
   filter.gaps = p.get("gaps") === "1";
   filter.q = p.get("q") ?? "";
@@ -263,6 +495,8 @@ async function main(): Promise<void> {
     m.set(r.test, r.status);
   }
   report = await fetch("api/coverage.json").then((r) => r.json() as Promise<CoverageReport>);
+  nodeLine = new Map(report.items.filter((i) => i.kind === "node").map((i) => [String(i.meta?.op), specLine(i.schema)]));
   draw();
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
 main().catch((e) => { root.textContent = `Failed to load coverage: ${e}`; });

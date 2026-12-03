@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import path from "node:path";
 import { describeFeature, generateSuite, queryFromParams, type Query } from "./core";
-import { buildCoverage, coverageMarkdown } from "./coverage";
+import { buildCoverage, coverageMarkdown, filterReport } from "./coverage";
 import { listFeatures } from "./features/registry";
 import { detectScreenshots, diffCount, diffTree, isScreenshot, readTree, writeTree } from "./node/disk";
 import { QueryError } from "./permute";
@@ -15,7 +15,9 @@ const USAGE = `gltf-cts <command>
   generate [options]                     write the test tree
   check [--out DIR] [options]            determinism self-check (generate twice in memory);
                                          with --out also verify the tree on disk (stale/missing/extra)
-  coverage [--format md|json]            glTF 2.0 core spec-coverage matrix (items x status)
+  coverage [--extension core|KHR_x] [--format md|json]
+                                         spec-coverage matrix: core glTF 2.0 + every KHR extension (items x status);
+                                         --extension restricts it to one (e.g. KHR_texture_transform, KHR_interactivity)
   validate [DIR]                         run gltf-validator on every .gltf/.glb (default Output)
   serve [--port 8090] [--host 127.0.0.1] on-demand HTTP server
 
@@ -121,7 +123,12 @@ async function main(): Promise<number> {
         const fmt = a.flags.get("format")?.[0] ?? "md";
         if (fmt !== "md" && fmt !== "json") throw new QueryError(`unknown format "${fmt}"`, { formats: ["md", "json"] });
         // wait for the flush: process.exit() right after an async pipe write would truncate large output
-        await new Promise<void>((done) => process.stdout.write(fmt === "json" ? JSON.stringify(buildCoverage(), null, 2) + "\n" : coverageMarkdown() + "\n", () => done()));
+        const ext = a.flags.get("extension")?.[0];
+        let report = buildCoverage();
+        if (ext) {
+          try { report = filterReport(report, ext); } catch (e) { throw new QueryError((e as Error).message, { extensions: ["core", ...report.extensions.map((x) => x.id)] }); }
+        }
+        await new Promise<void>((done) => process.stdout.write(fmt === "json" ? JSON.stringify(report, null, 2) + "\n" : coverageMarkdown(report) + "\n", () => done()));
         return 0;
       }
       case "validate": return await cmdValidate(a);
