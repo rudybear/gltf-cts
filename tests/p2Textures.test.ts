@@ -69,3 +69,10 @@ describe("Material_DefaultDark (material.defaultDark)", () => {
     expect(valid.length).toBe(1);
   });
 });
+
+describe("Material_Shared (material.shared)", () => {
+  it("correct reading green; both variant-reuse mutants show red", () => {
+    const { valid } = proveModule("material.shared");
+    expect(valid.length).toBe(4);
+  });
+});

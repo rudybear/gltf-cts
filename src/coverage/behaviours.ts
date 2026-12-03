@@ -124,6 +124,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("metallic-factor-times-texture", "Materials", "The metallic value is metallicFactor times the texture's blue channel (l.2682)", "Metallic-roughness material"),
   b("metallic-default-one", "Materials", "metallicFactor defaults to 1: a pbrMetallicRoughness without it is a metal (no diffuse term) (l.2682)", "Metallic-roughness material"),
   b("default-material-metallic", "Materials", "The default material (a primitive without material) is a metal: metallicFactor 1, roughnessFactor 1, so it has no diffuse term (l.2970)", "Default material"),
+  b("shared-material-attribute-sets", "Materials", "One material used by primitives with different attribute sets (with / without NORMAL, TEXCOORD_1, COLOR_0, morph targets) shades each primitive from its own data, not from the first primitive's shader variant (l.1601)", "Meshes: primitives"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
