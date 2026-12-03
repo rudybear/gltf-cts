@@ -40,6 +40,7 @@ import "./geom/nodeHierarchy";
 import "./geom/meshPrimitives";
 import "./geom/stripWinding";
 import "./geom/skinWeights";
+import "./geom/skinJoints";
 import "./camera";
 import "./anim/trs";
 import "./anim/weights";

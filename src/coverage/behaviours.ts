@@ -130,6 +130,8 @@ export const BEHAVIOURS: SpecItem[] = [
   b("skin-second-joint-set-may", "Skins", "MAY: up to eight influences per vertex through JOINTS_1 / WEIGHTS_1; a client may support only the first set (l.2028-2062, l.2095), so a failure is a capability finding", "Skinned mesh primitive attributes", { note: "MAY, not MUST: a client may support a single set of up to four weights and joints" }),
   b("skin-zero-weight-components", "Skins", "Joint components with zero weight do not contribute whatever their joint index, also when they sit between non-zero ones (l.2040, l.2062)", "Skinned mesh primitive attributes"),
   b("skin-ibm-extra-elements", "Skins", "The inverseBindMatrices accessor may have more elements than there are joints: the first joints.length elements are the joints' (l.2131)", "Skins"),
+  b("skin-joints-arbitrary-order", "Skins", "`skin.joints` is an arbitrary list (any order, JOINTS_n numbers its entries): joints may be listed child first and have non-joint nodes between them (l.2107, l.2154-2162)", "Skins"),
+  b("skin-shared-meshes", "Skins", "One skin may serve several meshes (several nodes with different meshes): each mesh deforms with the same joint matrices and its own skin attributes (l.2176)", "Instantiation"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
