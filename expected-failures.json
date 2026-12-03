@@ -59,6 +59,22 @@
       "where": "transform=all",
       "expect": "red",
       "reason": "GLTFLoader (KHR_texture_transform) hands offset / rotation / scale to Texture.offset / .rotation / .repeat, and three.js builds its uv matrix as translation * scale * rotation (Matrix3.setUvTransform), not translation * rotation * scale as the extension specifies. With rotation and a NON-uniform scale the two orders differ, so the quad samples red X tiles. Pure rotation, pure scale and offset cases pass."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "where": "weight=full,texture",
+      "expect": "fail",
+      "reason": "three.js r180 GLTFLoader (examples/jsm/loaders/GLTFLoader.js) has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "mutant": "default-one",
+      "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a default-0 swatch) renders exactly like the real asset and is not distinguishable. three.js r180 GLTFLoader (examples/jsm/loaders/GLTFLoader.js) has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "mutant": "factor-ignored",
+      "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a factor-0 swatch) renders exactly like the real asset and is not distinguishable. three.js r180 GLTFLoader (examples/jsm/loaders/GLTFLoader.js) has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -82,6 +98,22 @@
       "featureId": "material.occlusion",
       "expect": "red",
       "reason": "Babylon's PBR material applies occlusionTexture only to indirect (environment / irradiance) light. The staging has no environment texture and its uniform ambient is a HemisphericLight, which Babylon treats as a direct light, so the occlusion texture has no visible effect while the reference swatch (baseColorFactor pre-multiplied by the occlusion) is dimmed. Not an asset bug: the Sample Renderer (uniform IBL) and three.js (AmbientLight) show the occlusion."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "where": "weight=full,texture",
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) has no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "mutant": "default-one",
+      "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a default-0 swatch) renders exactly like the real asset and is not distinguishable. Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) has no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "mutant": "factor-ignored",
+      "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a factor-0 swatch) renders exactly like the real asset and is not distinguishable. Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) has no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
