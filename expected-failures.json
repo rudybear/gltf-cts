@@ -108,6 +108,12 @@
       "featureId": "khr.animationPointer.visibility",
       "expect": "red",
       "reason": "three.js r180 GLTFLoader has neither KHR_animation_pointer nor KHR_node_visibility: the plates are never toggled and the visible:false of the plates is ignored; the red X decoy plate (visible at rest, hidden only by the pointer channel) stays on top."
+    },
+    {
+      "featureId": "ext.nodeVisibility",
+      "test": "*",
+      "expect": "fail",
+      "reason": "three.js 0.180 GLTFLoader has no KHR_node_visibility support (no plugin in the loader, nothing in site/preview.ts): every node is drawn, the red X decoys of the hidden nodes cover the check. Babylon.js and the Khronos Sample Renderer honour the extension."
     }
   ],
   "Babylon.js 9.38.1": [
