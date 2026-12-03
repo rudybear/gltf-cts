@@ -16,11 +16,25 @@ import { identity, mul, rotation, scaling, translation, type Mat4 } from "./mat4
 export type Interp = "STEP" | "LINEAR" | "CUBICSPLINE";
 export type AnimPath = "translation" | "rotation" | "scale" | "weights";
 
+/**
+ * Slerp bugs, one per branch of the spec's steps (l.3430-3445):
+ * negateAtZero (negates when d <= 0, so orthogonal keys take the other way round), noClamp (d unclamped, the near-parallel
+ * guard only covers d just below 1: d >= 1 reaches acos / 0 over 0), noLerpFallback (no near-parallel switch to lerp),
+ * lerpNoNegate (the near-parallel lerp uses v_k+1 as stored although step 2 negated it).
+ */
+export type SlerpBug = "negateAtZero" | "noClamp" | "noLerpFallback" | "lerpNoNegate";
+
 export interface AnimOptions {
   /** Animations that play (default: all). */
   animations?: number[];
   /** Rotation LINEAR interpolation: spec slerp, normalised lerp, lerp of XYZ Euler angles, or slerp without the shortest-path flip. */
-  rotation?: "slerp" | "nlerp" | "euler" | "noShortest";
+  rotation?: "slerp" | "nlerp" | "euler" | "noShortest" | SlerpBug;
+  /**
+   * CUBICSPLINE rotation (l.3499: components interpolated, result renormalised, NO shortest-path negation):
+   * "shortest" negates v_k+1 and its in-tangent when the dot product of the keys is negative (a slerp habit),
+   * "noNormalize" leaves the Hermite result unnormalised.
+   */
+  cubicRotation?: "spec" | "shortest" | "noNormalize";
   /** Time outside [first, last] key: spec = hold the end value; "rest" = the property is left at its rest value. */
   clamp?: "spec" | "rest";
   /** Viewer rebases every channel so its first key sits at time 0 (samples at t + t_first). */
@@ -65,13 +79,17 @@ export function slerp(v0: number[], v1: number[], t: number, mode: NonNullable<A
   }
   let d = dot(v0, v1);
   let b = v1;
-  if (d < 0 && mode !== "noShortest") {
+  if (mode !== "noShortest" && (mode === "negateAtZero" ? d <= 0 : d < 0)) {
     d = -d;
     b = v1.map((x) => -x);
   }
   if (mode === "nlerp") return norm4(v0.map((x, i) => (1 - t) * x + t * b[i]));
-  d = Math.max(-1, Math.min(1, d));
-  if (1 - d <= 1e-6) return norm4(v0.map((x, i) => (1 - t) * x + t * b[i]));
+  if (mode !== "noClamp") d = Math.max(-1, Math.min(1, d));
+  const guard = mode === "noLerpFallback" ? false : mode === "noClamp" ? d < 1 && 1 - d <= 1e-6 : 1 - d <= 1e-6;
+  if (guard) {
+    const c = mode === "lerpNoNegate" ? v1 : b;
+    return norm4(v0.map((x, i) => (1 - t) * x + t * c[i]));
+  }
   const a = Math.acos(d);
   const s = Math.sin(a);
   return v0.map((x, i) => (Math.sin(a * (1 - t)) / s) * x + (Math.sin(a * t) / s) * b[i]);
@@ -126,10 +144,15 @@ export function sampleChannel(ch: ChannelData, tIn: number, o: AnimOptions = {})
     return v0.map((x, i) => (1 - u) * x + u * v1[i]);
   }
   const b0 = get(k, 2); // outgoing tangent of key k
-  const a1 = get(k + 1, 0); // incoming tangent of key k+1
+  let a1 = get(k + 1, 0); // incoming tangent of key k+1
+  let v1c = v1;
+  if (path === "rotation" && o.cubicRotation === "shortest" && dot(v0, v1) < 0) {
+    v1c = v1.map((x) => -x);
+    a1 = a1.map((x) => -x);
+  }
   const [h00, h10, h01, h11] = [2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u, -2 * u ** 3 + 3 * u ** 2, u ** 3 - u ** 2];
-  const r = v0.map((x, i) => h00 * x + h10 * b0[i] * td + h01 * v1[i] + h11 * a1[i] * td);
-  if (path === "rotation") return perElement((_a, _b, j) => norm4(r.slice(j * 4, j * 4 + 4)));
+  const r = v0.map((x, i) => h00 * x + h10 * b0[i] * td + h01 * v1c[i] + h11 * a1[i] * td);
+  if (path === "rotation" && o.cubicRotation !== "noNormalize") return perElement((_a, _b, j) => norm4(r.slice(j * 4, j * 4 + 4)));
   return r;
 }
 

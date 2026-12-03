@@ -121,8 +121,8 @@ export function patchCubic(j: J, how: "asLinear" | "zeroTangents" | "unscaled"):
   bin.commit();
 }
 
-/** Resample every channel with an evaluator running `o` and rewrite it as dense LINEAR float keys. */
-export function bake(j: J, o: AnimOptions): void {
+/** Resample every channel with an evaluator running `o` and rewrite it as dense LINEAR float keys (`skipReference`: leave the X reference channels alone). */
+export function bake(j: J, o: AnimOptions, skipReference = false): void {
   const bufs = loadBuffers(j);
   const read = (i: number) => readAccessor(j, bufs, i);
   const bin = new Bin(j);
@@ -132,6 +132,8 @@ export function bake(j: J, o: AnimOptions): void {
     const chans = animationChannels(j, read, ai);
     // animationChannels skips nothing in our documents, so indexes line up with a.channels
     chans.forEach(({ node, data }, ci) => {
+      // skipReference: the bug is confined to the check side (the dense reference keys sit so close together that a missing near-parallel guard hides the X)
+      if (skipReference && String(j.nodes[node].name ?? "").startsWith("x.")) return;
       const times = new Set<number>(data.times.map(Math.fround));
       for (let k = 0; k <= Math.floor(end * 60 + 1e-9); k++) times.add(Math.fround(k / 60));
       times.add(Math.fround(end));
