@@ -16,6 +16,9 @@ const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T> =>
 export const RENDER_TIMEOUT_MS = 90_000;
 export const COLD_RENDER_TIMEOUT_MS = 240_000;
 
+/** Page errors that mean a wasm module trapped or aborted: the render will never complete. */
+const WASM_TRAP = /RuntimeError|unreachable|Aborted\(|memory access out of bounds|wasm/i;
+
 /** Extra attempts after a hang or crash of the renderer page. */
 export const MAX_RETRIES = 2;
 
@@ -80,8 +83,22 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
   const once = async (req: RenderRequest) => {
     const limit = fresh ? COLD_RENDER_TIMEOUT_MS : RENDER_TIMEOUT_MS;
     fresh = false;
-    // scheduled input needs the stepping protocol; without a clock (`interactivity` absent) the events run after a plain render (pick-recorder proof of concept)
-    const r = (await withTimeout(req.input?.length && req.interactivity ? scripted(page, req) : page.evaluate((q: RenderRequest) => window.harnessRender!(q), req), limit)) as RenderResult;
+    // A wasm trap inside a decoder (e.g. a corrupted Draco/meshopt/KTX2 mutant in the Sample Renderer) often leaves the
+    // render promise pending forever; fail fast on the page error instead of waiting out the whole timeout.
+    let onTrap: ((e: Error) => void) | undefined;
+    const trapped = new Promise<never>((_, rej) => {
+      onTrap = (e: Error) => { if (WASM_TRAP.test(String(e))) rej(new Error(`renderer crashed: ${String(e).slice(0, 200)}`)); };
+      page.on("pageerror", onTrap);
+    });
+    let r: RenderResult;
+    try {
+      // scheduled input needs the stepping protocol; without a clock (`interactivity` absent) the events run after a plain render (pick-recorder proof of concept)
+      const job = req.input?.length && req.interactivity ? scripted(page, req) : page.evaluate((q: RenderRequest) => window.harnessRender!(q), req);
+      r = (await withTimeout(Promise.race([job, trapped]), limit)) as RenderResult;
+    } finally {
+      if (onTrap) page.off("pageerror", onTrap);
+      trapped.catch(() => undefined);
+    }
     const out = { png: Buffer.from(r.png.split(",")[1], "base64"), rgba: Buffer.from(r.rgba, "base64"), info: r.info };
     if (!req.input?.length) return out;
     if (!req.interactivity) {
