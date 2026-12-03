@@ -17,9 +17,14 @@
  * channel, min and max swapped, iridescenceIor ignored (dropped), texCoord ignored.
  */
 import { registerFeature } from "../registry";
-import { cover, dropExtension, dropProperty, ignoreTexCoord, khrModule, mapTexture, dq, setProperty, slot, type Design, type Mat } from "./common";
+import { cover, DIELECTRIC, dropExtension, dropProperty, ignoreTexCoord, khrModule, mapTexture, dq, setProperty, slot, type Design, type Mat } from "./common";
+import type { GltfJson } from "../types";
 
 const EXT = "KHR_materials_iridescence";
+const IOR = "KHR_materials_ior";
+const SPEC = "KHR_materials_specular";
+const DBASE: Mat["base"] = { ...DIELECTRIC, roughnessFactor: 0.15 };
+const dmat = (ext?: Record<string, Record<string, unknown>>): Mat => ({ base: DBASE, ...(ext ? { ext } : {}) });
 const BASE: Mat["base"] = { baseColorFactor: [0.1, 0.1, 0.1, 1], metallicFactor: 1, roughnessFactor: 0.15 };
 const mat = (ir?: Record<string, unknown>): Mat => ({ base: BASE, ...(ir ? { ext: { [EXT]: ir } } : {}) });
 const pair = (kind: Design["kind"], ref: Mat, test: Mat): Design => ({ kind, shape: "sphere", region: "hot", ref, test });
@@ -31,10 +36,19 @@ export const iridescence = registerFeature(khrModule({
   id: "khr.iridescence",
   group: "Material_Iridescence",
   summary: "KHR_materials_iridescence under the softbox environment: factor (x texture R), film thickness (min/max x texture G, min above max), film IOR, texCoord, as pairs against equivalent factors or the plain material.",
-  extensions: [EXT],
+  extensions: [EXT, IOR, SPEC],
   lighting: "env",
   props: {
     presence: { variants: ["a"], design: () => pair("differ", mat(), mat({ iridescenceFactor: 1 })) },
+    // l.115-153: the thin film replaces the Fresnel of the DIELECTRIC as well (the cells above are metal)
+    dielectric: { variants: ["a"], design: () => pair("differ", dmat(), dmat({ [EXT]: { iridescenceFactor: 1, ...T } })) },
+    // l.155-157: the film sits on the base IOR (KHR_materials_ior) and the dielectric term follows KHR_materials_specular
+    base: {
+      variants: ["a", "b"],
+      design: (v) => v === "a"
+        ? pair("differ", dmat({ [EXT]: { iridescenceFactor: 1, ...T } }), dmat({ [EXT]: { iridescenceFactor: 1, ...T }, [IOR]: { ior: 2.4 } }))
+        : pair("differ", dmat({ [EXT]: { iridescenceFactor: 1, ...T } }), dmat({ [EXT]: { iridescenceFactor: 1, ...T }, [SPEC]: { specularColorFactor: [0, 0, 0] } }))
+    },
     zero: { variants: ["a"], design: () => pair("same", mat(), mat({ iridescenceFactor: 0, iridescenceTexture: slot("irid_full", px(255, 255, 255), px(255, 255, 255)) })) },
     factor: {
       variants: ["a"],
@@ -56,7 +70,8 @@ export const iridescence = registerFeature(khrModule({
   },
   covers: [
     ...cover(EXT, "iridescenceFactor", "iridescenceTexture", "iridescenceIor", "iridescenceThicknessMinimum", "iridescenceThicknessMaximum", "iridescenceThicknessTexture"),
-    `${EXT}/behaviour.zero-factor-no-effect`, `${EXT}/behaviour.intensity-factor-times-texture-r`, `${EXT}/behaviour.thickness-interpolated-min-max`, `${EXT}/behaviour.thinfilm-ior-independent`
+    `${EXT}/behaviour.zero-factor-no-effect`, `${EXT}/behaviour.intensity-factor-times-texture-r`, `${EXT}/behaviour.thickness-interpolated-min-max`, `${EXT}/behaviour.thinfilm-ior-independent`,
+    `${EXT}/behaviour.no-thickness-texture-uses-maximum`, `${EXT}/behaviour.replaces-metal-and-dielectric-fresnel`, `${EXT}/behaviour.uses-ior-and-specular`
   ],
   coverWhere: {
     [`${EXT}/iridescenceFactor`]: { property: ["presence", "zero", "factor", "ior"] },
@@ -68,10 +83,24 @@ export const iridescence = registerFeature(khrModule({
     [`${EXT}/behaviour.zero-factor-no-effect`]: { property: ["zero"] },
     [`${EXT}/behaviour.intensity-factor-times-texture-r`]: { property: ["factor"] },
     [`${EXT}/behaviour.thickness-interpolated-min-max`]: { property: ["thickness"] },
-    [`${EXT}/behaviour.thinfilm-ior-independent`]: { property: ["ior"] }
+    [`${EXT}/behaviour.thinfilm-ior-independent`]: { property: ["ior"] },
+    [`${EXT}/behaviour.no-thickness-texture-uses-maximum`]: { property: ["thickness"] },
+    [`${EXT}/behaviour.replaces-metal-and-dielectric-fresnel`]: { property: ["presence", "dielectric"] },
+    [`${EXT}/behaviour.uses-ior-and-specular`]: { property: ["base"] }
+  },
+  coverNotes: {
+    [`${EXT}/behaviour.no-thickness-texture-uses-maximum`]: "the reference swatch has no thickness texture (min 100 default, max 175): it must equal the textured swatch whose mix is 175 nm",
+    [`${EXT}/behaviour.uses-ior-and-specular`]: "mustDiffer: the iridescent dielectric must react to a base ior / specularFactor; the Belcour-Barla dependence is not measured"
   },
   mutants: [
-    { id: "ignores-extension", description: "KHR_materials_iridescence ignored", covers: [`${EXT}/iridescenceFactor`], rewrite: dropExtension(EXT), appliesTo: (p) => p.property === "presence" },
+    { id: "ignores-extension", description: "KHR_materials_iridescence ignored", covers: [`${EXT}/iridescenceFactor`, `${EXT}/behaviour.replaces-metal-and-dielectric-fresnel`], rewrite: dropExtension(EXT), appliesTo: (p) => p.property === "presence" },
+    { id: "ignores-extension-dielectric", description: "KHR_materials_iridescence ignored on a dielectric (the film only replaces the metal Fresnel)", covers: [`${EXT}/behaviour.replaces-metal-and-dielectric-fresnel`], rewrite: dropExtension(EXT), appliesTo: (p) => p.property === "dielectric" },
+    { id: "film-ignores-base-ior", description: "the film ignores KHR_materials_ior of the base", covers: [`${EXT}/behaviour.uses-ior-and-specular`], rewrite: (j: GltfJson) => { for (const m of j.materials ?? []) if (m.extensions) delete m.extensions[IOR]; }, appliesTo: (p) => p.property === "base" && p.variant === "a" },
+    { id: "film-ignores-specular", description: "the iridescent dielectric ignores KHR_materials_specular", covers: [`${EXT}/behaviour.uses-ior-and-specular`], rewrite: (j: GltfJson) => { for (const m of j.materials ?? []) if (m.extensions) delete m.extensions[SPEC]; }, appliesTo: (p) => p.property === "base" && p.variant === "b" },
+    {
+      id: "no-texture-uses-minimum", description: "without an iridescenceThicknessTexture the film gets the MINIMUM thickness instead of the maximum", covers: [`${EXT}/behaviour.no-thickness-texture-uses-maximum`],
+      rewrite: (j: GltfJson) => { for (const m of j.materials ?? []) { const e = m.extensions?.[EXT]; if (e && !e.iridescenceThicknessTexture) e.iridescenceThicknessMaximum = e.iridescenceThicknessMinimum ?? 100; } }, appliesTo: (p) => p.property === "thickness"
+    },
     { id: "ignores-iridescenceFactor", description: "iridescenceFactor ignored (treated as 1)", covers: [`${EXT}/iridescenceFactor`, `${EXT}/behaviour.zero-factor-no-effect`, `${EXT}/behaviour.intensity-factor-times-texture-r`], rewrite: setProperty(EXT, "iridescenceFactor", 1), appliesTo: (p) => p.property === "zero" || p.property === "factor" },
     { id: "ignores-iridescenceTexture", description: "iridescenceTexture ignored", covers: [`${EXT}/iridescenceTexture`, `${EXT}/behaviour.intensity-factor-times-texture-r`], rewrite: dropProperty(EXT, "iridescenceTexture"), appliesTo: (p) => p.property === "factor" },
     { id: "iridescence-reads-G", description: "iridescenceTexture read from the G channel instead of R", covers: [`${EXT}/iridescenceTexture`], rewrite: mapTexture(EXT, "iridescenceTexture", (t) => [t[1], t[1], t[1], t[3]]), appliesTo: (p) => p.property === "factor" },

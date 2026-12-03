@@ -24,6 +24,7 @@
  * extension (three.js, Babylon.js) fail the pair. Bright vs dark is a binary decision, so a viewer that applies the retro lobe with a wrong magnitude (e.g. half
  * weight in a non-saturating configuration) would still pass; magnitudes of the blend are not verified.
  *
+ * afterSpecular (dielectric only): factor 1 together with KHR_materials_specular specularFactor 0 - the specular BRDF it replaces is what the retro lobe acts on (l.126), so the swatch stays dark (refDark); mutant specular-ignored shows the highlight.
  * Axes: weight (full: factor 1; default: extension object without factor = 0; zero: factor 0; texture: factor 1 and a 2x1 mask, R = 0 / 255 per half, G
  * inverted so that reading the wrong channel is detectable) x base (metal: white, metallic 1; dielectric: black, F0 = 0.04 specular only) x tilt (30 deg
  * toward +X; 55 deg toward (-0.6, 0.8)). 16 cells.
@@ -42,8 +43,9 @@ import { NEAREST_CLAMP } from "./uvCommon";
 
 export const EXT = "KHR_materials_retroreflection";
 const LIGHTS = "KHR_lights_punctual";
+const SPEC = "KHR_materials_specular";
 
-const WEIGHTS = ["full", "default", "zero", "texture"] as const;
+const WEIGHTS = ["full", "default", "zero", "texture", "afterSpecular"] as const;
 type Weight = (typeof WEIGHTS)[number];
 const BASES = ["metal", "dielectric"] as const;
 const TILTS: Record<string, { deg: number; dir: [number, number] }> = { "30": { deg: 30, dir: [1, 0] }, "55": { deg: 55, dir: [-0.6, 0.8] } };
@@ -55,11 +57,13 @@ const SW_Y = 0.05;
 const X = { ref: -0.235, test: 0.235 };
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
-export type ViewerId = "correct" | "ignores-extension" | "default-one" | "factor-ignored" | "texture-ignored" | "texture-green";
+export type ViewerId = "correct" | "ignores-extension" | "default-one" | "factor-ignored" | "texture-ignored" | "texture-green" | "specular-ignored";
 
 /** w (retroreflection weight) a viewer computes for one half of the swatch (0 = left, 1 = right; both equal unless the mask is used). */
 export function weightOf(weight: Weight, half: 0 | 1, viewer: ViewerId): number {
   if (viewer === "ignores-extension") return 0;
+  // afterSpecular: factor 1 on a dielectric whose specular BRDF KHR_materials_specular (specularFactor 0) has replaced: retro acts on THAT BRDF (l.126), so the swatch stays dark; a viewer that retro-reflects the unmodified BRDF shows the saturated highlight
+  if (weight === "afterSpecular") return viewer === "specular-ignored" ? 1 : 0;
   let factor = weight === "default" ? 0 : weight === "zero" ? 0 : 1;
   if (weight === "default" && viewer === "default-one") factor = 1;
   if (viewer === "factor-ignored" && weight === "zero") factor = 1; // an explicit factor is what is ignored (an absent one is the default-one mutant)
@@ -120,13 +124,13 @@ export function build(p: Params, cell: CellBuilder): void {
   const n = normalOf(String(p.tilt));
   const scene = cell.scene;
   const ext: Record<string, unknown> = {};
-  if (weight === "full" || weight === "texture") ext.retroreflectionFactor = 1;
+  if (weight === "full" || weight === "texture" || weight === "afterSpecular") ext.retroreflectionFactor = 1;
   if (weight === "zero") ext.retroreflectionFactor = 0;
   if (weight === "texture") {
     const img = scene.image("retro_mask", maskImage());
     ext.retroreflectionTexture = { index: scene.texture(img, scene.sampler(NEAREST_CLAMP)) };
   }
-  const testMat = scene.doc.push("materials", { ...baseMaterial("retro", base), extensions: { [EXT]: ext } });
+  const testMat = scene.doc.push("materials", { ...baseMaterial("retro", base), extensions: { [EXT]: ext, ...(weight === "afterSpecular" ? { [SPEC]: { specularFactor: 0 } } : {}) } });
   const refMat = scene.doc.push("materials", baseMaterial("core", base));
   const hh = 0.2;
   const refY = [SW_Y + 0.115, SW_Y - 0.115];
@@ -180,6 +184,10 @@ const spec: { id: ViewerId; description: string; covers: string[]; rewrite(j: Gl
   { id: "factor-ignored", description: "retroreflectionFactor is ignored (weight 1 whenever the extension is present)", covers: [`${EXT}/retroreflectionFactor`], rewrite: (j) => { const e = extOf(j); if (e.retroreflectionFactor === 0) e.retroreflectionFactor = 1; } },
   { id: "texture-ignored", description: "retroreflectionTexture is ignored: w = retroreflectionFactor everywhere", covers: [`${EXT}/retroreflectionTexture`], rewrite: (j) => { delete extOf(j).retroreflectionTexture; } },
   {
+    id: "specular-ignored", description: "the retro lobe is applied to the unmodified dielectric BRDF: KHR_materials_specular (specularFactor 0) is ignored", covers: [`${EXT}/behaviour.applied-after-other-brdf-extensions`],
+    rewrite: (j) => { const m = j.materials.find((x: any) => x.name === "retro"); delete m.extensions[SPEC]; } // eslint-disable-line @typescript-eslint/no-explicit-any
+  },
+  {
     id: "texture-green", description: "retroreflectionTexture is read from the G channel instead of R", covers: [`${EXT}/retroreflectionTexture`, `${EXT}/behaviour.factor-times-texture-r`],
     rewrite: (j) => {
       const i = j.images.findIndex((x: any) => x.name === "retro_mask"); // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -195,7 +203,8 @@ const applies: Record<ViewerId, (p: Params) => boolean> = {
   "default-one": (p) => p.weight === "default",
   "factor-ignored": (p) => p.weight === "zero",
   "texture-ignored": (p) => p.weight === "texture",
-  "texture-green": (p) => p.weight === "texture"
+  "texture-green": (p) => p.weight === "texture",
+  "specular-ignored": (p) => p.weight === "afterSpecular"
 };
 const mutants: Mutant[] = spec.map((s) => ({
   id: s.id,
@@ -215,21 +224,27 @@ export const retroreflectionModule: FeatureModule = registerFeature({
     { name: "base", values: [...BASES] },
     { name: "tilt", values: Object.keys(TILTS) }
   ],
+  valid: (p) => (p.weight === "afterSpecular" && p.base !== "dielectric" ? "the specular layer only changes the dielectric BRDF" : true),
   oracle: "comparePair",
   lighting: "asset",
   sheet: false, // the Sample Renderer takes V from the camera position even for the orthographic camera: off-centre swatches of a sheet are no longer headlit and the roughness 0.2 lobe is too narrow for that (single cells pass)
-  extensionsUsed: [EXT, LIGHTS],
+  extensionsUsed: [EXT, LIGHTS, SPEC],
   covers: [
     `${EXT}/retroreflectionFactor`, `${EXT}/retroreflectionTexture`,
-    `${EXT}/behaviour.view-reflected-about-normal`, `${EXT}/behaviour.factor-times-texture-r`
+    `${EXT}/behaviour.view-reflected-about-normal`, `${EXT}/behaviour.factor-times-texture-r`,
+    `${EXT}/behaviour.weight-blends-brdfs`, `${EXT}/behaviour.applied-after-other-brdf-extensions`
   ],
   coverWhere: {
     [`${EXT}/retroreflectionFactor`]: { weight: ["full", "zero", "default"] },
     [`${EXT}/retroreflectionTexture`]: { weight: ["texture"] },
     [`${EXT}/behaviour.view-reflected-about-normal`]: { weight: ["full", "texture"] },
-    [`${EXT}/behaviour.factor-times-texture-r`]: { weight: ["texture", "default"] }
+    [`${EXT}/behaviour.factor-times-texture-r`]: { weight: ["texture", "default"] },
+    [`${EXT}/behaviour.weight-blends-brdfs`]: { weight: ["full", "zero", "texture"] },
+    [`${EXT}/behaviour.applied-after-other-brdf-extensions`]: { weight: ["afterSpecular"] }
   },
   coverNotes: {
+    [`${EXT}/behaviour.weight-blends-brdfs`]: "weak: the endpoints w = 0 and w = 1 are checked for both the metal and the dielectric BRDF, not the linear blend in between",
+    [`${EXT}/behaviour.applied-after-other-brdf-extensions`]: "weak: comparePair against a core dark swatch; only KHR_materials_specular (specularFactor 0 on a dielectric) is combined, not anisotropy or iridescence",
     [`${EXT}/behaviour.view-reflected-about-normal`]: "weak: comparePair of a bent-normal swatch against core renders (bright vs dark under a headlight); the blend magnitude between 0 and 1 is not verified",
     [`${EXT}/retroreflectionFactor`]: "weak: only the endpoints 0, 1 and the default are checked (a saturated bright / dark decision)"
   },

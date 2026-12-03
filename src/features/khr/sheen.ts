@@ -20,9 +20,11 @@
  * Engine note: the Khronos Sample Renderer needs a sheen-E LUT image the npm package does not ship; the harness passes a flat 0.2 one.
  */
 import { registerFeature } from "../registry";
-import { cover, DIELECTRIC, dq, dropExtension, dropProperty, ignoreTexCoord, khrModule, lin3, mapTexture, setProperty, slot, texelOf, type Design, type Mat } from "./common";
+import { cover, DIELECTRIC, dropExtension as dropExt, dq, dropExtension, dropProperty, ignoreTexCoord, khrModule, lin3, mapTexture, setProperty, slot, texelOf, type Design, type Mat } from "./common";
+import type { GltfJson } from "../types";
 
 const EXT = "KHR_materials_sheen";
+const COAT = "KHR_materials_clearcoat";
 const BASE: Mat["base"] = { ...DIELECTRIC, baseColorFactor: [0.03, 0.03, 0.05, 1], roughnessFactor: 1 };
 const mat = (sh?: Record<string, unknown>): Mat => ({ base: BASE, ...(sh ? { ext: { [EXT]: sh } } : {}) });
 const pair = (kind: Design["kind"], ref: Mat, test: Mat): Design => ({ kind, shape: "sphere", region: "rim", ref, test });
@@ -34,10 +36,16 @@ export const sheen = registerFeature(khrModule({
   id: "khr.sheen",
   group: "Material_Sheen",
   summary: "KHR_materials_sheen under the procedural softbox environment: colour (factor x sRGB texture), roughness (alpha channel), texCoord, as pairs against equivalent factors or against the plain material.",
-  extensions: [EXT],
+  extensions: [EXT, COAT],
   lighting: "env",
   props: {
     presence: { variants: ["a"], design: () => pair("differ", mat(), mat({ sheenColorFactor: [0.5, 0.8, 1], sheenRoughnessFactor: 0.5 })) },
+    // l.71: a clearcoat sits ABOVE the sheen, so the sheen still shows through it: coat + sheen must differ from the coat alone
+    coat: {
+      variants: ["a"],
+      design: () => pair("differ", { base: BASE, ext: { [COAT]: { clearcoatFactor: 1, clearcoatRoughnessFactor: 0 } } },
+        { base: BASE, ext: { [COAT]: { clearcoatFactor: 1, clearcoatRoughnessFactor: 0 }, [EXT]: { sheenColorFactor: [1, 1, 1], sheenRoughnessFactor: 0.8 } } })
+    },
     zero: { variants: ["a"], design: () => pair("same", mat(), mat({ sheenColorFactor: [0, 0, 0], sheenRoughnessFactor: 1, sheenColorTexture: slot("sheen_white", [255, 255, 255, 255], [255, 255, 255, 255]) })) },
     color: {
       variants: ["a", "b"],
@@ -66,7 +74,8 @@ export const sheen = registerFeature(khrModule({
   },
   covers: [
     ...cover(EXT, "sheenColorFactor", "sheenColorTexture", "sheenRoughnessFactor", "sheenRoughnessTexture"),
-    `${EXT}/behaviour.default-black-no-effect`, `${EXT}/behaviour.color-factor-times-texture-rgb`, `${EXT}/behaviour.roughness-factor-times-texture-a`
+    `${EXT}/behaviour.default-black-no-effect`, `${EXT}/behaviour.color-factor-times-texture-rgb`, `${EXT}/behaviour.roughness-factor-times-texture-a`,
+    `${EXT}/behaviour.layered-under-clearcoat`
   ],
   coverWhere: {
     [`${EXT}/sheenColorFactor`]: { property: ["presence", "zero", "color"] },
@@ -75,10 +84,13 @@ export const sheen = registerFeature(khrModule({
     [`${EXT}/sheenRoughnessTexture`]: { property: ["roughness", "texCoord"] },
     [`${EXT}/behaviour.default-black-no-effect`]: { property: ["zero"] },
     [`${EXT}/behaviour.color-factor-times-texture-rgb`]: { property: ["color"] },
-    [`${EXT}/behaviour.roughness-factor-times-texture-a`]: { property: ["roughness"] }
+    [`${EXT}/behaviour.roughness-factor-times-texture-a`]: { property: ["roughness"] },
+    [`${EXT}/behaviour.layered-under-clearcoat`]: { property: ["coat"] }
   },
+  coverNotes: { [`${EXT}/behaviour.layered-under-clearcoat`]: "mustDiffer: the sheen must still show under a clearcoat; the layer order itself (attenuation by the coat) is not measured" },
   mutants: [
     { id: "ignores-extension", description: "KHR_materials_sheen ignored", covers: [`${EXT}/sheenColorFactor`], rewrite: dropExtension(EXT), appliesTo: (p) => p.property === "presence" },
+    { id: "sheen-dropped-under-coat", description: "a viewer drops the sheen layer when a clearcoat is present", covers: [`${EXT}/behaviour.layered-under-clearcoat`], rewrite: (j: GltfJson) => { dropExt(EXT)(j); }, appliesTo: (p) => p.property === "coat" },
     { id: "ignores-sheenColorFactor", description: "sheenColorFactor ignored (treated as 1,1,1)", covers: [`${EXT}/sheenColorFactor`, `${EXT}/behaviour.default-black-no-effect`, `${EXT}/behaviour.color-factor-times-texture-rgb`], rewrite: setProperty(EXT, "sheenColorFactor", [1, 1, 1]), appliesTo: (p) => p.property === "zero" || (p.property === "color" && p.variant === "b") },
     { id: "ignores-sheenColorTexture", description: "sheenColorTexture ignored", covers: [`${EXT}/sheenColorTexture`, `${EXT}/behaviour.color-factor-times-texture-rgb`], rewrite: dropProperty(EXT, "sheenColorTexture"), appliesTo: (p) => p.property === "color" || (p.property === "texCoord" && p.variant === "a") },
     { id: "sheenColor-swaps-R-B", description: "sheenColorTexture read with R and B swapped", covers: [`${EXT}/sheenColorTexture`], rewrite: mapTexture(EXT, "sheenColorTexture", (t) => [t[2], t[1], t[0], t[3]]), appliesTo: (p) => p.property === "color" && p.variant === "a" },

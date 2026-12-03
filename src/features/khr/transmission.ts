@@ -15,6 +15,8 @@
  *   tint    a  same  baseColor (0.4, 1, 0.6) with factor 1 vs the backdrop multiplied by that colour (l.116).
  *   metal   a  same  metallicFactor 1 with factor 1 vs the same metal without the extension (l.137-139: metals block transmission).
  *   zero    a  same  the extension present with no properties (default 0, l.96) vs no extension: opaque.
+ *   alpha   a  same    a tinted transmissive plate with MASK alpha 0 vs a white transmissive plate (l.130-131).   ior  a  differ  ior 1 vs ior 100 (l.173).
+ *   rough   a  differ  roughness 0 vs 1 over a narrow stripe (l.123). The specular reflection staying put under transmission (l.153-175) is in ext.materialCombos.
  * Status: self-checking by construction (an opaque look-alike), but comparePair, hence "weak" in the matrix. Roughness blur (l.123) and the
  * microfacet BTDF (l.141-231) are not covered.
  */
@@ -23,6 +25,14 @@ import { addBackdrop, cover, dropExtension, dropProperty, ignoreTexCoord, khrMod
 import type { GltfJson } from "../types";
 
 const EXT = "KHR_materials_transmission";
+const IOR = "KHR_materials_ior";
+const STRIPE_GREY: [number, number, number] = [0.3, 0.3, 0.35];
+/** A narrow green stripe (width 0.03) on grey: a blurred view of it mixes the stripe with the grey. */
+const stripeBackdrop = (cell: Parameters<NonNullable<Design["backdrop"]>>[0], x: number): void => {
+  addBackdrop(cell, "backdrop_left", [x - 0.12, Y0], [0.21, 0.45], STRIPE_GREY);
+  addBackdrop(cell, "backdrop_stripe", [x, Y0], [0.03, 0.45], BD);
+  addBackdrop(cell, "backdrop_right", [x + 0.12, Y0], [0.21, 0.45], STRIPE_GREY);
+};
 export const BD: [number, number, number] = [0.2, 0.75, 0.25]; // backdrop albedo (linear): reads green
 const backdrop = (cell: Parameters<NonNullable<Design["backdrop"]>>[0], x: number): void => addBackdrop(cell, "backdrop", [x, Y0], [0.45, 0.45], BD);
 const plain = (rgb: readonly number[]): Mat => ({ base: { baseColorFactor: [r6(rgb[0]), r6(rgb[1]), r6(rgb[2]), 1], metallicFactor: 0, roughnessFactor: 0 } });
@@ -35,7 +45,7 @@ export const transmission = registerFeature(khrModule({
   group: "Material_Transmission",
   summary: "KHR_materials_transmission in front of an opaque backdrop: factor, texture (R), texCoord, baseColor tint, metals blocking transmission and the default 0, each against an opaque plate of the equivalent albedo.",
   lighting: "furnace",
-  extensions: [EXT],
+  extensions: [EXT, IOR],
   props: {
     factor: {
       variants: ["a", "b"],
@@ -48,12 +58,28 @@ export const transmission = registerFeature(khrModule({
       variants: ["a"],
       design: () => pair(trans(undefined, { metallicFactor: 1, roughnessFactor: 1 }), trans({ transmissionFactor: 1 }, { metallicFactor: 1, roughnessFactor: 1 }))
     },
-    zero: { variants: ["a"], design: () => pair(trans(), trans({})) }
+    zero: { variants: ["a"], design: () => pair(trans(), trans({})) },
+    // l.130-131: alphaMode stays coverage, independent of transmission. A tinted transmissive plate whose alpha is 0 under MASK is discarded: the backdrop shows UNtinted, like a white transmissive plate
+    alpha: {
+      variants: ["a"],
+      design: () => pair(trans({ transmissionFactor: 1 }), trans({ transmissionFactor: 1 }, { baseColorFactor: [1, 0.2, 1, 0], alphaMode: "MASK", alphaCutoff: 0.5 }))
+    },
+    // l.173: the Fresnel term of the reflection / transmission split comes from the IOR: ior 1 (F0 0) transmits, ior 100 (F0 0.96) mirrors the white environment
+    ior: {
+      variants: ["a"],
+      design: () => ({ kind: "differ", shape: "plate", region: "whole", ref: trans({ transmissionFactor: 1 }, {}), test: { ...trans({ transmissionFactor: 1 }), ext: { [EXT]: { transmissionFactor: 1 }, [IOR]: { ior: 100 } } }, backdrop })
+    },
+    // l.123, l.173: roughness blurs the transmitted view: a sharp stripe is diluted by roughness 1
+    rough: {
+      variants: ["a"],
+      design: () => ({ kind: "differ", shape: "plate", region: "stripe", ref: trans({ transmissionFactor: 1 }), test: trans({ transmissionFactor: 1 }, { roughnessFactor: 1 }), backdrop: stripeBackdrop })
+    },
   },
   covers: [
     ...cover(EXT, "transmissionFactor", "transmissionTexture"),
     `${EXT}/behaviour.default-zero-opaque`, `${EXT}/behaviour.fraction-of-non-specular-light`, `${EXT}/behaviour.factor-times-texture-r`,
-    `${EXT}/behaviour.base-color-tints-transmitted-light`, `${EXT}/behaviour.metallic-blocks-transmission`
+    `${EXT}/behaviour.base-color-tints-transmitted-light`, `${EXT}/behaviour.metallic-blocks-transmission`,
+    `${EXT}/behaviour.alpha-mode-independent`, `${EXT}/behaviour.ior-affects-fresnel-split`, `${EXT}/behaviour.roughness-blurs-transmission`
   ],
   coverWhere: {
     [`${EXT}/transmissionFactor`]: { property: ["factor", "texture", "tint", "metal", "zero"] },
@@ -62,10 +88,20 @@ export const transmission = registerFeature(khrModule({
     [`${EXT}/behaviour.fraction-of-non-specular-light`]: { property: ["factor"] },
     [`${EXT}/behaviour.factor-times-texture-r`]: { property: ["texture"] },
     [`${EXT}/behaviour.base-color-tints-transmitted-light`]: { property: ["tint"] },
-    [`${EXT}/behaviour.metallic-blocks-transmission`]: { property: ["metal"] }
+    [`${EXT}/behaviour.metallic-blocks-transmission`]: { property: ["metal"] },
+    [`${EXT}/behaviour.alpha-mode-independent`]: { property: ["alpha"] },
+    [`${EXT}/behaviour.ior-affects-fresnel-split`]: { property: ["ior"] },
+    [`${EXT}/behaviour.roughness-blurs-transmission`]: { property: ["rough"] }
+  },
+  coverNotes: {
+    [`${EXT}/behaviour.ior-affects-fresnel-split`]: "mustDiffer: ior 100 turns the plate into a mirror, ior 1 transmits; the split itself is not measured",
+    [`${EXT}/behaviour.roughness-blurs-transmission`]: "mustDiffer: the roughness 1 plate dilutes a sharp stripe; the blur lobe is not measured"
   },
   mutants: [
     { id: "ignores-extension", description: "KHR_materials_transmission ignored (opaque plate)", covers: [`${EXT}/transmissionFactor`, `${EXT}/behaviour.fraction-of-non-specular-light`], rewrite: dropExtension(EXT), appliesTo: (p) => p.property === "factor" || p.property === "tint" },
+    { id: "alpha-ignored-with-transmission", description: "alphaMode / alpha ignored on a transmissive material (the tinted plate stays drawn)", covers: [`${EXT}/behaviour.alpha-mode-independent`], rewrite: (j: GltfJson) => { for (const m of j.materials ?? []) if (m.name === "test") { delete m.alphaMode; delete m.alphaCutoff; } }, appliesTo: (p) => p.property === "alpha" },
+    { id: "ignores-ior-in-split", description: "KHR_materials_ior ignored by the reflection / transmission split (default 1.5)", covers: [`${EXT}/behaviour.ior-affects-fresnel-split`], rewrite: (j: GltfJson) => { for (const m of j.materials ?? []) if (m.extensions) delete m.extensions[IOR]; }, appliesTo: (p) => p.property === "ior" },
+    { id: "roughness-ignored-by-transmission", description: "roughness does not blur the transmitted view", covers: [`${EXT}/behaviour.roughness-blurs-transmission`], rewrite: (j: GltfJson) => { for (const m of j.materials ?? []) if (m.name === "test") m.pbrMetallicRoughness.roughnessFactor = 0; }, appliesTo: (p) => p.property === "rough" },
     { id: "ignores-transmissionFactor", description: "transmissionFactor ignored (treated as 1)", covers: [`${EXT}/transmissionFactor`, `${EXT}/behaviour.default-zero-opaque`, `${EXT}/behaviour.fraction-of-non-specular-light`], rewrite: setProperty(EXT, "transmissionFactor", 1), appliesTo: (p) => (p.property === "factor" && p.variant === "a") || p.property === "zero" },
     { id: "ignores-transmissionTexture", description: "transmissionTexture ignored", covers: [`${EXT}/transmissionTexture`, `${EXT}/behaviour.factor-times-texture-r`], rewrite: dropProperty(EXT, "transmissionTexture"), appliesTo: (p) => p.property === "texture" },
     { id: "transmission-reads-G", description: "transmissionTexture read from the G channel instead of R", covers: [`${EXT}/transmissionTexture`, `${EXT}/behaviour.factor-times-texture-r`], rewrite: mapTexture(EXT, "transmissionTexture", (t) => [t[1], t[1], t[1], t[3]]), appliesTo: (p) => p.property === "texture" },
