@@ -121,6 +121,8 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | Babylon.js 9.38 | `camera.aspectRatio` is never read (allowed when it differs from the viewport) |
 | Babylon.js 9.38 | The occlusion texture affects only environment light, so it is invisible without an environment |
 | Khronos Sample Renderer 1.2.0 | After the last STEP keyframe it shows the second-to-last value instead of holding the last one |
+| three.js r180, Babylon.js 9.38 | Only `EXT_meshopt_compression` is implemented: a `KHR_meshopt_compression` asset is read from its parent bufferViews (the decoy, or no data in the required form); their bundled meshopt decoder (0.22) also cannot decode the v1 bitstream. The same v0 assets renamed to EXT decode fine (the `namespace=EXT` control) |
+| Babylon.js 9.38 | KHR_draco_mesh_compression: primitive attributes that are NOT listed in the extension's `attributes` (here a plain TEXCOORD_0) are never loaded; the spec says they are processed as usual (README l.133) |
 
 One earlier "finding" turned out to be our own bug. The Sample Renderer crashed on morph targets whose base mesh
 was all zeros: valid glTF, but degenerate triangles broke its tangent generation. The assets now use a
@@ -372,6 +374,26 @@ Pointer channels (`target.path = "pointer"`, no `node`, `extensions.KHR_animatio
 `tests/khrAnimationPointer.test.ts` proves correct = green and every declared mutant red (node, texture) or not green (material, visibility; an
 Object Model applier writes the sampled values into the JSON, then the static evaluator judges it). three.js r180 GLTFLoader has no KHR_animation_pointer
 (nor KHR_node_visibility): every pointer test is an expected red in `expected-failures.json`.
+
+## Compression extensions (`ext.dracoCompression`, `ext.meshopt`)
+
+`src/features/khr/dracoCompression.ts` (KHR_draco_mesh_compression, 28 assets) and `src/features/khr/meshopt.ts` (KHR_meshopt_compression, a release candidate; 36 assets). Occlusion family: the green check plate
+(4 vertices, 2 triangles) exists ONLY inside the compressed data, the red X plate is plain. A viewer that cannot decode, ignores the extension or decodes the wrong attribute shows the X.
+
+- **Optional form** (`form=decoy` / `optional`): the core accessors / the fallback buffer view hold a deliberate DECOY (positions collapsed on a diagonal with the same min / max, clockwise indices, the X tile's UVs, normals facing away,
+  a white vertex colour on the orange tile). The spec's non-normative advice is equivalent fallback data; a decoy is still valid glTF and is the only way to prove which data the viewer used.
+- **Required form** (`form=required`): no fallback at all (Draco: accessors without bufferView, `extensionsRequired`; meshopt: a placeholder buffer without uri tagged `fallback: true`, `extensionsRequired`). A viewer without the decoder must
+  refuse; the harness sees "no green", the same outcome as a red X.
+- Draco axes: attrs in the stream (POSITION only with plain UVs / + TEXCOORD_0 / + NORMAL / + COLOR_0 / all), quantization 14-12-10 vs 8 bits, attribute ids in encoder order or REVERSED. Plain attributes beside the stream follow the DECODED vertex
+  order (Draco reorders vertices, README l.141). NORMAL permutations use the lit staging (baseColorFactor 0.4 keeps the dark decoy out of the green class).
+- meshopt axes: case (separate / interleaved views, u32 triangles, INDICES mode u16 / u32, mixed compressed + plain views, EXPONENTIAL positions, OCTAHEDRAL int8 / int16 normals with KHR_mesh_quantization, COLOR filter u8 / u16, QUATERNION animation output),
+  form, bitstream v1 / v0, and a control namespace: the same v0 baseline assets under the multi-vendor `EXT_meshopt_compression` name (README l.208-232).
+- Encoders are NOT in the core: `scripts/gen-compressed.ts` (draco3d 1.5.9, meshoptimizer 1.3.0, pinned devDependencies) writes `src/features/khr/blobs/{draco,meshopt}.ts`; `pnpm gen:compressed --check` and `tests/compressedBlobs.test.ts` verify the committed bytes are what
+  the encoders produce today (byte-identical, twice per process and across runs: both are deterministic wasm encoders) and that every blob decodes to the expected geometry with the real decoders.
+- `tests/khrCompression.test.ts`: reference viewers (tests/compressedViewer.ts) apply the specs' loading rules with the real decoders and hand the decoded plain glTF to the CPU scene evaluator: correct = green, every mutant (ignores the extension, one attribute
+  not decoded, attribute ids swapped / assumed in semantic order, index views not decoded, filter skipped, interleaved stride ignored) not green. Decoders for the browsers are local: three.js DRACOLoader + MeshoptDecoder (`/draco/`), Babylon.js's own
+  `assets/Draco` + `assets/meshopt` (`/babylon-draco/`, `/babylon-meshopt/`), the Sample Renderer's `libs/draco_decoder_gltf.js` (it bundles its meshopt decoder).
+- The validator knows neither extension (INFO UNSUPPORTED_EXTENSION, 0 errors, 0 warnings); the tests check the meshopt validity rules (l.79-89, 127-157) themselves.
 
 ## Material and texture modules (M1-mat)
 
