@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A newer push to the same ref supersedes an in-flight run (the render matrix is ~24 jobs).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -66,7 +71,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       # Exit code 1 (unexpected failures) is decided by the merge job, which sees every shard.
-      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/${{ matrix.of }} --out reports/render || [ $? -eq 1 ]
+      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/${{ matrix.of }} --goldens reports/render/goldens --out reports/render || [ $? -eq 1 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with:
