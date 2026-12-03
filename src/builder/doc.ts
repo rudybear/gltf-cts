@@ -45,13 +45,15 @@ export interface GlbOptions {
 export interface DocImage {
   name: string;
   bytes: Uint8Array;
-  mimeType: "image/png" | "image/jpeg";
+  mimeType: "image/png" | "image/jpeg" | "image/ktx2";
   /**
    * Force how the image is referenced: "uri" (separate file; only honoured in the `glTF` folder
    * layout), "bufferView", or "dataUri" (not honoured inside a GLB). Where a forced source cannot be
    * honoured, or when unset, the container default applies.
    */
   source?: "uri" | "bufferView" | "dataUri";
+  /** Extension objects to put on the glTF `images[]` entry (e.g. KHR_xmp_json_ld). */
+  extensions?: Record<string, unknown>;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -142,17 +144,18 @@ export class Doc {
 
     if (this.images.length) {
       json.images = this.images.map((img) => {
+        const withExt = (o: Record<string, unknown>) => (img.extensions ? { ...o, extensions: structuredClone(img.extensions) } : o);
         // "uri" needs the glTF folder layout; a data URI inside a GLB is discouraged (validator warning)
         const src = (img.source === "uri" && format !== "glTF") || (img.source === "dataUri" && format === "glTF-Binary") ? undefined : img.source;
         if (src === "bufferView" || (!src && format === "glTF-Binary")) {
           const byteOffset = w.add(img.bytes);
           (json.bufferViews ??= []).push({ buffer: 0, byteOffset, byteLength: img.bytes.length });
-          return { name: img.name, bufferView: json.bufferViews.length - 1, mimeType: img.mimeType };
+          return withExt({ name: img.name, bufferView: json.bufferViews.length - 1, mimeType: img.mimeType });
         }
-        if (src === "dataUri" || (!src && format === "glTF-Embedded")) return { name: img.name, uri: dataUri(img.bytes, img.mimeType) };
-        const file = `${img.name}.${img.mimeType === "image/png" ? "png" : "jpg"}`;
+        if (src === "dataUri" || (!src && format === "glTF-Embedded")) return withExt({ name: img.name, uri: dataUri(img.bytes, img.mimeType) });
+        const file = `${img.name}.${img.mimeType === "image/png" ? "png" : img.mimeType === "image/ktx2" ? "ktx2" : "jpg"}`;
         sidecars.push([file, img.bytes]);
-        return { name: img.name, uri: file };
+        return withExt({ name: img.name, uri: file });
       });
     }
     let bin = w.bytes();
