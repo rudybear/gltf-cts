@@ -26,7 +26,8 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
   - **Data:** buffer layouts, accessor component types (signed and unsigned, normalized), sparse accessors (with
     and without base data, byte offsets), MAT2/MAT3/MAT4 accessors, GLB container padding.
   - **Geometry:** all seven primitive modes, node transforms (matrix/TRS, hierarchy, negative scale), the default
-    scene, static morph targets (POSITION, TEXCOORD, COLOR, NORMAL, TANGENT, signed deltas) and skinning.
+    scene, morph targets (static and animated weights; every attribute; initialised from a single target, partial targets, colour clamping and
+    VEC3 / VEC4 alpha, several TEXCOORD sets, the normals rules; weights 0.5, 2 and -1: see [Morph targets](#morph-targets-issue-301)) and skinning.
   - **Materials:** base colour, alpha modes, double-sided, emissive, metallic-roughness, normal and occlusion maps,
     the default material, sRGB vs linear textures.
   - **Lighting, textures:** flat normals, tangent generation, back-face normal flipping; image formats and
@@ -47,11 +48,11 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
   - The graphs are written with the [gltf-interactivity](https://github.com/rudybear/gltf-interactivity) toolchain
     (`interactivity/tests/*.ts`, compiled by `pnpm interactivity:compile`). See [docs/interactivity.md](docs/interactivity.md).
 
-Coverage is **80.1% of 1212 testable items covered and 99.8% at least touched**:
+Coverage is **80.9% of 1223 testable items covered and 99.8% at least touched**:
 
 | Section | Covered |
 | --- | ---: |
-| Core | 78.4% |
+| Core | 83.6% |
 | Ratified KHR | 55.7% |
 | Release candidates | 77.4% |
 | KHR_interactivity | 87.7% |
@@ -60,6 +61,7 @@ See [Coverage](#coverage). Planned follow-ups: glTF 2.1 and negative (invalid) c
 
 Every asset passes the Khronos glTF-Validator with 0 errors. The only accepted issues are deliberate:
 - the tangent-generation cells omit TANGENT;
+- the Mesh_MorphNormals `tangentsIgnored` cell carries a TANGENT without NORMAL on purpose (the spec says it is ignored);
 - the validator has no Gaussian splatting or KTX2 support;
 - interactivity assets carry extension pointers.
 
@@ -190,6 +192,12 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | Sample Renderer 1.2.0 | Missing tangents are generated from TEXCOORD_0 only, not from the texture coordinate set of the normal texture (`normalTexture.texCoord = 1`) |
 | Sample Renderer 1.2.0 | Without NORMAL the UV derivative that builds the tangent frame is replaced by a default when it is shorter than 1e-2 per pixel, so a normal-mapped plate with more than ~100 px per UV unit gets the wrong tangent frame |
 | three.js r180, Babylon.js 9.38, Sample Renderer 1.2.0 | A JPEG's Exif orientation tag is honoured (all three decode through the browser: `createImageBitmap` without `imageOrientation: "none"`, an `<img>` element): the texture arrives rotated / mirrored. Embedded ICC, gAMA and cHRM data ARE ignored (`colorSpaceConversion: "none"`, `UNPACK_COLORSPACE_CONVERSION_WEBGL`) |
+| three.js r180 | A morph target that omits POSITION / NORMAL / COLOR_0 gets the BASE attribute as its morph attribute, but `morphTargetsRelative` makes it a delta: weight 1 on a NORMAL-only target adds the base positions again (GLTFLoader.addMorphTargets). A TANGENT attribute on a primitive without NORMAL is used although the spec says it is ignored (`useDerivativeTangents`, GLTFLoader l.3520) |
+| Babylon.js 9.38 | The bounding box of a morphed mesh is that of its unmorphed vertices, so a mesh whose BASE positions lie outside the view is culled although the morphed ones are inside (`refreshBoundingInfo` applyMorph defaults to false) |
+| Babylon.js 9.38 | A `COLOR_0` morph target is read with the base colour's component count: a VEC4 delta on a VEC3 original fails to load (DataView offset), a VEC3 delta on a VEC4 original shifts the channels (glTFLoader.pure.js l.1131-1156) |
+| Sample Renderer 1.2.0 | An all-zero POSITION base (degenerate triangles) traps its wasm MikkTSpace (`unreachable`): tangents are generated for every primitive with NORMAL and a TEXCOORD, used or not. VEC4 deltas on an original VEC3 COLOR_0 lose their alpha (`getTargetColor0(...).xyz`) |
+| Sample Renderer 1.2.0 | The shader cache hashes a shader's defines by XOR-ing their string hashes, so two primitives that list the same morphed attributes in a different key order (different layer offsets) share one program and read swapped morph layers; the same weak hash makes other cells order-dependent within one page session |
+| Sample Renderer 1.2.0 | A primitive whose morph targets are ALL empty objects (`{}`, valid: "an empty morph target object does not modify any vertex attribute values", l.1836) throws `Cannot read properties of undefined (reading 'count')` (`attributes[0]` of an empty key set, gltf-viewer.module.js l.74340-74345); the mutants that delete the only delta of a cell cannot be rendered there (reported as skipped) |
 
 **KHR_interactivity engines** (Babylon.js FlowGraph, the Sample Renderer's interpreter, three.js with
 @gltfi/three-adapter): 
@@ -210,9 +218,9 @@ spec registry and the Object Model table. Five deviations remain in @gltfi/runti
 unsupported operations run `out`, absent-array lengths, matrix-only node translation, escaped template ids); they are listed in
 `KNOWN_INTERPRETER_DEVIATIONS` and docs/interactivity-notes.md, and three.js inherits them through the adapter.
 
-One earlier "finding" turned out to be our own bug. The Sample Renderer crashed on morph targets whose base mesh
-was all zeros: valid glTF, but degenerate triangles broke its tangent generation. The assets now use a
-non-degenerate base.
+The Sample Renderer crash on morph targets whose base mesh was all zeros was first filed as our own bug (valid glTF, but degenerate triangles break its
+tangent generation) and `mesh.morphStatic` uses a non-degenerate base. KhronosGroup/glTF-Sample-Assets issue #301 says the opposite: lexaknyazev
+calls viewers that glitch on an all-zero POSITION base buggy, so `mesh.morphInit` keeps that base on purpose and the trap is listed above as an engine finding.
 
 ## Quick start
 
@@ -406,6 +414,36 @@ covers it when the feature is read correctly. Headers of `src/features/geom/*.ts
 | Skin_Winding (`skin.winding`) | single-sided skinned plate: winding from the determinant of `skin.skeleton` or of the joints' lowest common ancestor, never from the mesh node (l.2254-2257, Sample-Assets #312: node / joint negative scale); skin attributes on a node without `skin` are rigid (l.2205) | 22 |
 | Skin_MorphOrder (`skin.morphOrder`) | skinned + morphed plate: the delta is applied before skinning (l.2005); joint rotated / scaled, 1 or 2 joints, weights on mesh or node | 12 |
 | Mesh_Instancing (`mesh.instancing`) | one mesh, two nodes: different transforms, per-node weights over the mesh default (explicit zero too), skinned vs rigid, two skins (l.2176, l.2221) | 6 |
+| Mesh_MorphInit (`mesh.morphInit`) | all-zero POSITION / TEXCOORD_0 / COLOR_0 originals and ONE target with the real values; weights on mesh / node / both; w = 1, 0.5 (delta x2), 2 (delta x0.5), -1 (delta x-1); one extra cell whose degenerate base point lies outside the camera view | 37 |
+| Mesh_MorphInitLit (`mesh.morphInitLit`, lit) | the same for NORMAL / TANGENT (unit-length nonsense originals), green only when the shading normal faces the sun | 24 |
+| Mesh_MorphPartial (`mesh.morphPartial`, lit) | target 0 only POSITION, target 1 only NORMAL, weight states [0,0] [0,1] [1,0] [1,1], and the same with explicit zero accessors (fallback) | 8 |
+| Mesh_MorphColorClamp (`mesh.morphColorClamp`) | clamp(original + sum w t) with negative weights, read through alpha (MASK / BLEND) or the red channel | 4 |
+| Mesh_MorphTexCoords (`mesh.morphTexCoords`) | TEXCOORD_0 only / TEXCOORD_1 only / both (opposite deltas), base colour texture on set 0, emissive texture on set 1, 4 weight cases | 12 |
+| Mesh_MorphNormals (`mesh.morphNormals`, lit) | POSITION+NORMAL both applied, POSITION-only keeps normals, NORMAL-only keeps positions, no normals = flat normals at every state, TANGENT without NORMAL ignored | 5 |
+| Mesh_MorphColorAlpha (`mesh.morphColorAlpha`) | COLOR_0 VEC3 / VEC4 mixing: VEC3 original = alpha 1, VEC3 delta = alpha delta 0, targets [4] [3,4] [4,3] on both original types | 8 |
+
+## Morph targets (issue 301)
+
+KhronosGroup/glTF-Sample-Assets issue #301 ("More advanced morph target tests", javagl and lexaknyazev) lists the morph cases that the earlier modules
+(`mesh.morphStatic`, `mesh.morphAttributes`, `animation.weights`, the comparePair `mesh.morphLit`) did not cover. Each is a self-verifying module; the headers of
+`src/features/geom/morph*.ts` carry the designs and the spec lines (Specification.adoc at `895b1e2a5e`: "Applying Morph Data" l.1961-1998).
+
+| Issue case | Module (`id`) |
+| --- | --- |
+| 1 / 2 initialise from a single target, original zeros (nonsense unit NORMAL / TANGENT), weights on mesh / node / both, doubled delta with w 0.5, w 2 and w -1 | `mesh.morphInit` (POSITION, TEXCOORD_0, COLOR_0), `mesh.morphInitLit` (NORMAL, TANGENT) |
+| 3 partial targets and the fallback with explicit zero accessors | `mesh.morphPartial` |
+| 4 colour clamping after the sum | `mesh.morphColorClamp` |
+| 5 TEXCOORD_0 / TEXCOORD_1 / both | `mesh.morphTexCoords` |
+| 6 normals (a) both deltas, (b) POSITION only, (c) NORMAL only, (d) no normals, (e) tangents without normals | `mesh.morphNormals` |
+| 7 COLOR_0 VEC3 / VEC4 mixing and alpha | `mesh.morphColorAlpha` |
+
+How they are made self-verifying:
+- **Weights.** Every "initialise" cell reaches the same final value with delta x1 / w 1, delta x2 / w 0.5, delta x0.5 / w 2 and delta x-1 / w -1, so a viewer that clamps weights to [0, 1], snaps them to {0, 1} or ignores the sign shows the wrong state. The all-zero POSITION base is deliberate (lexaknyazev: viewers that glitch on it have a bug); `mesh.morphStatic` keeps its non-degenerate base.
+- **The lit plate** (`morphKit.ts`). A wrong normal only changes shading, which cannot flip a colour class under the harness's lit staging (sun plus ambient). The plate therefore carries an `occlusionTexture` of 0 (it removes the ambient only, so a normal facing away leaves the surface black), a green base (0, 1, 0.1) and a dark-red X emissive glyph; the sample points sit on the strokes. A plate shaded with the right normal reads green, with a wrong one it reads RED. Every case is built so that the right normal faces the fixed sun (n.l about 0.9) and the wrong one is perpendicular to it (the tangent cases use a normal map whose z is 0 on a plane tilted 64 degrees, so that rotating the tangent turns the world normal around the plane normal). Engines that ignore the occlusion texture for ambient light (Babylon.js) show the wrong state dim instead of red: still not green, judged as a weak catch.
+- **Alpha and colour.** A colour or alpha value is read through red / green reveal pairs (a plate over opaque backdrops): the cross-fade of `morphColorAlpha` is green only at alpha 0.5 (alpha 0 reveals a red backdrop under the left half, alpha 1 a red plate over the right half), and `morphColorClamp` turns the value into alpha (MASK / BLEND) because a clamp error can only make a colour larger.
+- **Mutants** are JSON rewrites (ignore the target, the node or mesh weights, clamp / snap / negate the weights, drop POSITION or NORMAL deltas, drop partial targets, read tangents without normals, ...). The colour-arithmetic bugs (clamp the sum or each term before adding the original, VEC3 delta given alpha 1, VEC3 original given alpha 0, VEC4 alpha dropped, element type taken from the first target) are BAKED by `bakeColor0`: the asset is rewritten as a static colour holding what the wrong viewer computes.
+- **Oracle proof.** `src/oracle/morphRender.ts` is a small CPU reference renderer that follows the spec's morph arithmetic (weights, VEC3 / VEC4 colour, flat normals recomputed from the morphed positions, intact normals, tangent generation, BLEND / MASK compositing, the lit staging). `tests/morph301.test.ts` proves with it that every cell is all-green with no red anywhere and that each mutant is not green (and shows red, except the listed `SOFT` cells where the wrong state is only dim or mixed).
+- **Not covered here:** the animated variant of the partial-target states (the four states are static cells), colour values that are not clamped at all (invisible: the output clamps anyway) and issue #308 (the 32+ morphed tangent-space combinations). #308 fits the same pieces: one `mesh.morphTangentSpace` module whose axes are NORMAL / TANGENT present or absent in the primitive and in each target, with or without a normal texture, using `litPlateMaterial` and the `N_PERP` / `T_C` frame of `morphKit.ts`.
 
 ## Animation groups (lockstep oracle)
 

@@ -324,6 +324,75 @@
       "mutant": "*",
       "expect": "red",
       "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "mesh.morphInit",
+      "where": "attribute=TEXCOORD_0;weightsOn=mesh",
+      "expect": "red",
+      "reason": "GLTFLoader.addMorphTargets (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.2409-2482) only builds morph attributes for POSITION, NORMAL and COLOR_0 targets; TEXCOORD_n morph targets (valid core glTF 2.0, Specification.adoc l.1939 says clients MAY support them) are silently ignored: the base UVs (0, 0) stay on the X tile and the X shows."
+    },
+    {
+      "featureId": "mesh.morphInit",
+      "where": "attribute=TEXCOORD_0;weightsOn=node,both",
+      "expect": "load-error",
+      "reason": "Same limitation: the geometry has no morph targets, but the loader still assigns node.weights to o.morphTargetInfluences (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.4247), which is undefined: TypeError 'Cannot set properties of undefined (setting '0')': the asset fails to load (the Mesh_MorphInit sheet contains these cells)."
+    },
+    {
+      "featureId": "mesh.morphInit",
+      "where": "attribute=COLOR_0",
+      "expect": "load-error",
+      "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (the colour-only target of the all-zero COLOR_0 cells)."
+    },
+    {
+      "featureId": "mesh.morphInitLit",
+      "where": "attribute=NORMAL",
+      "expect": "load-error",
+      "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (NORMAL-only target)."
+    },
+    {
+      "featureId": "mesh.morphInitLit",
+      "where": "attribute=TANGENT;weightsOn=mesh",
+      "expect": "red",
+      "reason": "GLTFLoader.addMorphTargets (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.2409-2482) handles POSITION, NORMAL and COLOR_0 targets only: TANGENT morph targets are ignored, so the plate keeps its nonsense base tangent and shades dark (RED strokes). The spec says clients SHOULD support TANGENT morphing (l.1939)."
+    },
+    {
+      "featureId": "mesh.morphInitLit",
+      "where": "attribute=TANGENT;weightsOn=node,both",
+      "expect": "load-error",
+      "reason": "TANGENT morph targets are ignored (see weightsOn=mesh), so there are no morph targets on the geometry and assigning node.weights throws (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.4247): TypeError 'Cannot set properties of undefined (setting '0')'."
+    },
+    {
+      "featureId": "mesh.morphPartial",
+      "where": "variant=partial;state=w01,w11",
+      "expect": "red",
+      "reason": "GLTFLoader.addMorphTargets (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.2439-2441): when ANY target has POSITION, a target that omits it gets the BASE position attribute as its morph attribute, and geometry.morphTargetsRelative = true (l.2482) makes three add it as a DELTA. Weight 1 on the NORMAL-only target therefore adds the base positions again and throws the plate out of its place (the same for NORMAL l.2447-2450 and COLOR_0 l.2455-2458). The spec: a missing semantic means zero deltas (Specification.adoc l.1836-1841). The fallback variant (explicit zero accessors) renders correctly, which isolates the cause."
+    },
+    {
+      "featureId": "mesh.morphColorClamp",
+      "expect": "load-error",
+      "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (the COLOR_0-only targets of every cell)."
+    },
+    {
+      "featureId": "mesh.morphTexCoords",
+      "expect": "red",
+      "reason": "GLTFLoader.addMorphTargets (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.2409-2482) only builds morph attributes for POSITION, NORMAL and COLOR_0 targets; TEXCOORD_n morph targets (valid core glTF 2.0, Specification.adoc l.1939 says clients MAY support them) are silently ignored (both sets): the base UV0 stays on the BAD tile and TEXCOORD_1 on the ON tile."
+    },
+    {
+      "featureId": "mesh.morphNormals",
+      "where": "case=normalOnly",
+      "expect": "load-error",
+      "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (NORMAL-only target)."
+    },
+    {
+      "featureId": "mesh.morphNormals",
+      "where": "case=tangentsIgnored",
+      "expect": "not-green",
+      "reason": "GLTFLoader.loadMesh sets `useDerivativeTangents = geometry.attributes.tangent === undefined` (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.3520): a TANGENT attribute on a primitive WITHOUT NORMAL is used as a vertex tangent (with flat shading) although the spec says provided tangents are ignored when normals are absent (Specification.adoc l.1801) and the tangent space must be generated. The garbage tangent turns the normal-mapped normal away from the sun: the plate is not green."
+    },
+    {
+      "featureId": "mesh.morphColorAlpha",
+      "expect": "load-error",
+      "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (the COLOR_0-only targets of every cell)."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -800,6 +869,24 @@
       "mutant": "*",
       "expect": "red",
       "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "mesh.morphInit",
+      "where": "attribute=POSITION_OFFSET",
+      "expect": "red",
+      "reason": "Babylon.js frustum-culls a morphed mesh by the bounding info of its UNMORPHED vertices: Mesh.refreshBoundingInfo defaults to applyMorph = false (node_modules/@babylonjs/core/Meshes/mesh.pure.js l.1248) and the glTF loader never asks for it (no applyMorph in @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js). The base primitive of this cell is a single point 0.9 left of the cell, outside the camera view, so the mesh is culled although its morphed positions cover the view: nothing is drawn and the X shows. The same asset with the base point inside the view (attribute=POSITION) passes."
+    },
+    {
+      "featureId": "mesh.morphColorAlpha",
+      "where": "case=v3_t4,v3_t3t4,v3_t4t3",
+      "expect": "load-error",
+      "reason": "The glTF loader reads a COLOR_0 morph target with the BASE colour's component count (loadAttribute COLOR_0, @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js l.1131-1156: `babylonVertexBuffer.forEach(data.length, ...)` with size = the base buffer's 3 or 4) but the delta accessor's own element count: a VEC4 delta on a VEC3 original (the spec: the original has alpha 1, l.1971-1973) walks past the end of the 3-component base buffer: RuntimeError 'Offset is outside the bounds of the DataView', the asset does not load."
+    },
+    {
+      "featureId": "mesh.morphColorAlpha",
+      "where": "case=v4_t3,v4_t3t4,v4_t4t3",
+      "expect": "not-green",
+      "reason": "The glTF loader reads a COLOR_0 morph target with the BASE colour's component count (loadAttribute COLOR_0, @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js l.1131-1156: `babylonVertexBuffer.forEach(data.length, ...)` with size = the base buffer's 3 or 4) but the delta accessor's own element count: a VEC3 delta on a VEC4 original (the spec: the delta has alpha delta 0, l.1976-1983) is indexed with the 4-component stride of the base buffer, so the RGB deltas land on the wrong channels and the alpha is garbage: the plate is not at alpha 0.5."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1095,6 +1182,37 @@
       "mutant": "*",
       "expect": "red",
       "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "mesh.morphInit",
+      "where": "attribute=POSITION,POSITION_OFFSET",
+      "expect": "load-error",
+      "reason": "An all-zero POSITION base (all four vertices (0,0,0): a legal, fully degenerate primitive, Specification.adoc l.1799 only says SHOULD NOT) makes the Sample Renderer's wasm MikkTSpace trap with RuntimeError 'unreachable': Primitive.initGl generates tangents for EVERY primitive that has NORMAL and a TEXCOORD and no TANGENT, whether or not the material uses a normal texture (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js l.74167-74170, generateTangents l.74852-74876), and zero-area triangles abort the generator. The same cells with a non-degenerate base (mesh.morphStatic) render. The asset is intentionally degenerate (issue #301, lexaknyazev: viewers that glitch on it have a bug)."
+    },
+    {
+      "featureId": "mesh.morphColorAlpha",
+      "where": "case=v3_t4,v3_t3t4,v3_t4t3",
+      "expect": "not-green",
+      "reason": "The Sample Renderer's primitive vertex shader reads a VEC3 vertex colour morph as `v_Color = clamp(v_Color + getTargetColor0(gl_VertexID).xyz, 0.0, 1.0)` (dist/gltf-viewer.module.js l.68784, HAS_COLOR_0_VEC3 branch): the alpha of VEC4 deltas is dropped, so an original VEC3 colour (alpha 1) is never made translucent. The spec applies VEC4 deltas to a VEC3 original as if it were VEC4 (Specification.adoc l.1971-1973). The plate stays at alpha 1."
+    },
+    {
+      "featureId": "mesh.morphNormals",
+      "where": "case=keyOrder",
+      "expect": "not-green",
+      "reason": "Two primitives whose morph targets list the same attributes in a different key order (legal: a target is a flat key-value store, Specification.adoc l.1832) get different texture-layer offsets (HAS_MORPH_TARGET_x / MORPH_TARGET_x_OFFSET follow key order, dist/gltf-viewer.module.js l.74340-74354) but the same compiled shader: ShaderCache.selectShader hashes the defines by XOR-ing their string hashes (l.68638), which is order- and offset-insensitive for swapped values (hash('MORPH_TARGET_NORMAL_OFFSET 0') ^ hash('MORPH_TARGET_POSITION_OFFSET 1') === the swapped pair). The second primitive reuses the first one's program and reads its POSITION deltas from the NORMAL layer and vice versa."
+    },
+    {
+      "featureId": "mesh.morphNormals",
+      "where": "case=keyOrder",
+      "mutant": "swaps-morph-layers-by-key-order",
+      "expect": "missed",
+      "reason": "The mutant is the very bug under test (the second primitive reads its layers swapped); the Sample Renderer already does that for the unmodified asset (see the real-render entry), so rewriting the asset does not change its picture."
+    },
+    {
+      "featureId": "mesh.morphNormals",
+      "test": "Mesh_MorphNormals_01",
+      "expect": "order-dependent",
+      "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page."
     }
   ]
 }
