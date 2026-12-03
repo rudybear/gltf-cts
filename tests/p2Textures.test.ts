@@ -121,3 +121,10 @@ describe("Texture_ImageMime (texture.imageMime)", () => {
     expect(valid.length).toBe(6);
   });
 });
+
+describe("Texture_WrapExtra (sampler.wrapExtra)", () => {
+  it("correct reading green; every wrong wrap mode lands on a red tile somewhere", () => {
+    const { valid } = proveModule("sampler.wrapExtra");
+    expect(valid.length).toBe(36);
+  });
+});

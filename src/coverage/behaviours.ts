@@ -132,6 +132,8 @@ export const BEHAVIOURS: SpecItem[] = [
   b("jpeg-grey-expansion", "Textures/Images/Samplers", "A JPEG with one image component (Y) gives R = G = B = Y (l.2514)", "Images, JPEG Support"),
   b("jpeg-progressive", "Textures/Images/Samplers", "JPEG start-of-frame markers SOF0, SOF1 and SOF2 are allowed: a progressive JPEG (SOF2) decodes (l.2520)", "Images, JPEG Support"),
   b("image-media-type-sniffed", "Textures/Images/Samplers", "SHOULD (l.2438): when the media type is needed and not given by mimeType, it is derived from the first bytes of the resource (PNG signature, JPEG FF D8 FF), not from a data URI header or a file extension", "Images"),
+  b("wrap-negative-coordinates", "Textures/Images/Samplers", "Wrap modes at NEGATIVE texture coordinates: REPEAT maps -0.4 to 0.6, MIRRORED_REPEAT treats it as 0.4, CLAMP_TO_EDGE clamps to the first texel (l.2594-2611)", "Samplers (Wrapping)"),
+  b("npot-texture-wrap", "Textures/Images/Samplers", "Non-power-of-two textures keep their wrap modes (repeat, mirrored repeat) and mipmaps: a viewer that resizes them must not change the sampled content (l.2636-2647)", "Samplers (Non-power-of-two Textures)"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

@@ -83,3 +83,4 @@ import "./materialShared";
 import "./samplerMinFilter";
 import "./textureSharing";
 import "./textureImageForms";
+import "./samplerWrapExtra";
