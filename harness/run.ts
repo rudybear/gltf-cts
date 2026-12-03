@@ -182,7 +182,7 @@ async function renderOne(
   const cam = fitCamera(t.bounds);
   // Camera tests render THROUGH the asset's own camera at the viewport the oracle assumes; every other test through the fixed front camera.
   const viaAsset = t.assetCamera !== undefined && !!t.viewport;
-  const size = viaAsset ? t.viewport! : imageSize(cam, t.layout === "sheet" ? SHEET_WIDTH : CELL_WIDTH);
+  const size = viaAsset ? t.viewport! : imageSize(cam, t.pixelWidth ?? (t.layout === "sheet" ? SHEET_WIDTH : CELL_WIDTH));
   // animated markers carry one frame (box + sample points) per sample time
   const markers = time === undefined ? t.markers : t.markers.map((m) => markerAt(m, time));
   const zTop = Math.max(0, t.bounds.max[2], ...t.markers.flatMap((m) => [m.box.max[2], ...(m.timed ?? []).map((f) => f.box.max[2])]));
@@ -196,7 +196,7 @@ async function renderOne(
     payload = { gltf: JSON.stringify(doc) };
   }
   try {
-    const out = await page.render({ ...payload, width: size.width, height: size.height, camera: cam, ...lighting, ...(viaAsset ? { assetCamera: t.assetCamera } : {}), ...(time !== undefined ? { time } : {}) }, { retry: !base.mutant });
+    const out = await page.render({ ...payload, width: size.width, height: size.height, camera: cam, ...lighting, ...(t.interactivity ? { interactivity: t.interactivity } : {}), ...(viaAsset ? { assetCamera: t.assetCamera } : {}), ...(time !== undefined ? { time } : {}) }, { retry: !base.mutant });
     infos[rid] = out.info;
     base.retries = out.retries || undefined;
     const px: Pixels = { width: size.width, height: size.height, data: out.rgba };

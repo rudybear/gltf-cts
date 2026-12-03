@@ -90,6 +90,19 @@ export interface FeatureModule {
    * container (chunk layout, padding). Mutants of such a module use `rewriteGlb`.
    */
   container?: "glb";
+  /** Backplate size of the cell (default 1 x 1): grid-style assets (interactivity) use a larger plate. */
+  cellSize?(p: Params): [number, number];
+  /** Render width in pixels of the single-cell asset (default 400). */
+  pixelWidth?: number;
+  /**
+   * KHR_interactivity assets: the render harness starts the graph, advances time in fixed ticks up to `duration` seconds
+   * (default tick rate 60 Hz), then captures. Also recorded in the manifest.
+   */
+  interactivity?(p: Params): { duration: number; tickHz?: number };
+  /** Extra files next to the asset (relative to the output root), e.g. the corpus-style test-Json of interactivity assets. */
+  extraFiles?(p: Params, name: string, doc: Doc): Record<string, Uint8Array>;
+  /** Tags written to the root test-index.json (default ["testing", "core"]). */
+  tags?(p: Params): string[];
   /** Place the test object and its markers into the cell. */
   build(p: Params, cell: CellBuilder): void;
   /** Formats that cannot carry this permutation (e.g. a second buffer is a data URI, which GLB flags with a warning). */

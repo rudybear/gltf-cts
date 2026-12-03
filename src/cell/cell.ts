@@ -89,18 +89,21 @@ export class CellBuilder {
     readonly scene: SceneBuilder,
     readonly name: string,
     readonly labelLines: string[],
-    readonly origin: [number, number] = [0, 0]
+    readonly origin: [number, number] = [0, 0],
+    /** Backplate size (default CELL_SIZE x CELL_SIZE); grid-style tests (interactivity) use a larger plate. */
+    readonly size: [number, number] = [CELL_SIZE, CELL_SIZE]
   ) {
-    const half = CELL_SIZE / 2;
+    const half = size[1] / 2;
+    const halfW = size[0] / 2;
     const plateMat = scene.material({ name: "backplate", baseColorFactor: PLATE_COLOR });
-    const plate = scene.quadMesh("backplate", CELL_SIZE, CELL_SIZE, plateMat);
+    const plate = scene.quadMesh("backplate", size[0], size[1], plateMat);
     this.children.push(scene.node({ name: "backplate", mesh: plate }));
     this.bounds = {
-      min: [origin[0] - half, origin[1] - half, 0],
-      max: [origin[0] + half, origin[1] + half, 0]
+      min: [origin[0] - halfW, origin[1] - half, 0],
+      max: [origin[0] + halfW, origin[1] + half, 0]
     };
 
-    const lbl = addLabelQuad(scene, "label", labelLines, CELL_SIZE, LABEL_MAX_H);
+    const lbl = addLabelQuad(scene, "label", labelLines, size[0], LABEL_MAX_H);
     const ly = -half - LABEL_GAP - lbl.h / 2;
     scene.doc.json.nodes[lbl.node].translation = [0, Math.round(ly * 1e4) / 1e4, 0];
     this.children.push(lbl.node);
