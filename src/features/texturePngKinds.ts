@@ -197,7 +197,7 @@ export const texturePngKinds: FeatureModule = registerFeature({
     "behaviour.png-grey-alpha": where((k) => k.ct === 4),
     "behaviour.png-trns-alpha": where((k) => k.alpha && (k.ct === 3 || k.ct === 0 || k.ct === 2)),
     "behaviour.png-bit-depths": where((k) => k.bd !== 8),
-    "behaviour.png-all-colour-types": "implicit",
+    "behaviour.png-all-colour-types": { kind: NAMES },
     "image.mimeType=image/png": "implicit",
     "material.alphaMode=MASK": where((k) => k.alpha)
   },
