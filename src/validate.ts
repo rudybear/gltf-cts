@@ -60,10 +60,6 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // semantics ("KHR_gaussian_splatting:ROTATION", ...: spec l.123-132).
     if (issue.code === "MESH_PRIMITIVE_INVALID_ATTRIBUTE" && /KHR_gaussian_splatting/.test(asset) && /\/attributes\/KHR_gaussian_splatting:/.test(issue.pointer ?? ""))
       return "validator does not know KHR_gaussian_splatting attribute semantics";
-    // KHR_mesh_quantization normalLong cells: a quantized NORMAL that is deliberately NOT unit length (length ~1.5), to test that the viewer renormalizes it
-    // (KHR_mesh_quantization README l.53: quantized vectors are not unit length). The validator treats a non-unit normal as an error.
-    if (issue.code === "ACCESSOR_VECTOR3_NON_UNIT" && /KHR_mesh_quantization/.test(asset) && /\/attributes\/NORMAL$/.test(issue.pointer ?? "") && /unit length: 1\.[45]/.test(issue.message ?? ""))
-      return "the over-long quantized normal is the behaviour under test (the viewer must renormalize)";
     return undefined;
   }
   if (issue.severity === 1) {
