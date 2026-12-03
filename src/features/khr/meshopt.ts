@@ -25,13 +25,13 @@
  * rules to the asset JSON (a reference viewer), then evaluates the plain result with the CPU scene evaluator.
  * Encoder: meshoptimizer 1.3.0 in scripts/gen-compressed.ts (deterministic); the committed bytes live in src/features/khr/blobs/meshopt.ts.
  */
-import { fromB64 } from "../../builder/bytes";
+import { dataUri, fromB64 } from "../../builder/bytes";
 import { mutant } from "../geom/common";
 import { registerFeature } from "../registry";
 import type { FeatureModule, GltfJson, Params } from "../types";
 import { MESHOPT_BLOBS } from "./blobs/meshopt";
 import { addPlate, f32, litIf, plateMaterial, POS_MAX, POS_MIN } from "./compressedCommon";
-import { INDICES, MESHOPT_STREAMS, meshoptDecoy, meshoptKey, POSITIONS_ROT, uvRounded, type Look, type MeshoptStream } from "./compressedSources";
+import { INDICES, MESHOPT_STREAMS, meshoptDecoy, meshoptKey, meshoptTruth, POSITIONS_ROT, uvRounded, type Look, type MeshoptStream } from "./compressedSources";
 
 export const EXT = "KHR_meshopt_compression";
 /** The v0 bitstream is binary compatible with the multi-vendor EXT_meshopt_compression (README l.208-232: renaming the extension is lossless): a control for engines that only know that one. */
@@ -69,6 +69,10 @@ const V0_CASES = new Set(["attributes", "interleaved", "tri32"]);
 const caseOf = (p: Params): CaseDef => CASES[String(p.case)];
 export const versionOf = (p: Params): 0 | 1 => (p.bitstream === "v0" ? 0 : 1);
 export const isRequired = (p: Params): boolean => p.form === "required";
+/** form=fallback: like optional, but the parent views hold the REAL decompressed data (a valid equivalent fallback, README l.127-157). */
+export const isFallback = (p: Params): boolean => p.form === "fallback";
+/** Cases without a filter, whose decompressed bytes the fallback can hold exactly. */
+const FALLBACK_CASES = new Set(["attributes", "interleaved", "seq16", "mixed"]);
 
 const streamOf = (name: string, look: Look): MeshoptStream => MESHOPT_STREAMS[name](look);
 
@@ -85,12 +89,13 @@ export const meshoptModule: FeatureModule = registerFeature({
   summary: "KHR_meshopt_compression: the ✓ plate exists only in meshopt-compressed buffer views (modes, filters, bitstream versions, optional fallback buffer vs required placeholder); a viewer that does not decode shows the red X.",
   axes: [
     { name: "case", values: CASE_NAMES },
-    { name: "form", values: ["optional", "required"] },
+    { name: "form", values: ["optional", "required", "fallback"] },
     { name: "bitstream", values: ["v1", "v0"] },
     { name: "namespace", values: ["KHR", "EXT"] }
   ],
   valid: (p) =>
-    p.bitstream === "v0" && !V0_CASES.has(String(p.case)) ? "the v0 bitstream is tested on the baseline cases only"
+    p.form === "fallback" && (!FALLBACK_CASES.has(String(p.case)) || p.bitstream !== "v1" || p.namespace !== "KHR") ? "the real-fallback form is tested on unfiltered baseline cases, v1 bitstream, KHR namespace"
+      : p.bitstream === "v0" && !V0_CASES.has(String(p.case)) ? "the v0 bitstream is tested on the baseline cases only"
       : p.namespace === "EXT" && !(p.bitstream === "v0" && EXT_CASES.has(String(p.case))) ? "the EXT_meshopt_compression control uses the v0 bitstream on the baseline cases only"
       : true,
   times: (p) => (caseOf(p).animated ? [0.5] : []),
@@ -108,7 +113,8 @@ export const meshoptModule: FeatureModule = registerFeature({
     "KHR_meshopt_compression/fallback",
     "KHR_meshopt_compression/behaviour.operates-on-bufferviews", "KHR_meshopt_compression/behaviour.placeholder-buffer-no-uri",
     "KHR_meshopt_compression/behaviour.bitstream-version-header", "KHR_meshopt_compression/behaviour.modes-attributes-triangles-indices",
-    "KHR_meshopt_compression/filter=QUATERNION"
+    "KHR_meshopt_compression/filter=QUATERNION", "KHR_meshopt_compression/behaviour.decoder-absent-uses-fallback", "KHR_meshopt_compression/behaviour.filter-decoding",
+    "KHR_meshopt_compression/behaviour.composes-with-quantization"
   ],
   coverWhere: {
     "KHR_meshopt_compression/mode=TRIANGLES": { case: ["attributes", "interleaved", "tri32", "exponential", "oct8", "oct16", "color8", "color16"] },
@@ -120,12 +126,18 @@ export const meshoptModule: FeatureModule = registerFeature({
     "KHR_meshopt_compression/fallback": { form: ["optional", "required"] },
     "KHR_meshopt_compression/behaviour.placeholder-buffer-no-uri": { form: ["required"] },
     "KHR_meshopt_compression/behaviour.bitstream-version-header": { bitstream: ["v0"] },
-    "KHR_meshopt_compression/behaviour.modes-attributes-triangles-indices": { case: ["interleaved", "mixed"] }
+    "KHR_meshopt_compression/behaviour.modes-attributes-triangles-indices": { case: ["interleaved", "mixed"] },
+    "KHR_meshopt_compression/behaviour.decoder-absent-uses-fallback": { form: ["fallback"] },
+    "KHR_meshopt_compression/behaviour.filter-decoding": { case: ["exponential", "color8", "quaternion"] },
+    "KHR_meshopt_compression/behaviour.composes-with-quantization": { case: ["oct8", "oct16"] }
   },
   coverNotes: {
     "KHR_meshopt_compression/filter=QUATERNION": "an animation output (rotation, snorm16 VEC4, stride 8) on a plate stored rotated by -90 degrees: the +90 degree rotation decoded by the filter brings it upright; judged at t = 0.5 s",
     "KHR_meshopt_compression/filter=COLOR": "the filter-skipped mutant bites on color8 only: the raw 12-bit YCoCg bytes of color16 read as RGB happen to stay green-dominant",
     "KHR_meshopt_compression/filter=OCTAHEDRAL": "weak: the decoded normals only show through the lit shading and the octahedral raw bytes of a +Z normal read as the same +Z normal, so a viewer that skips the filter is not caught; ignoring the whole extension is (decoy normals face away)",
+    "KHR_meshopt_compression/behaviour.decoder-absent-uses-fallback": "form=fallback: the parent views hold the real plate; a viewer without the decoder must show it from them, one that reads them as empty shows the red X (a viewer WITH the decoder passes either way)",
+    "KHR_meshopt_compression/behaviour.filter-decoding": "EXPONENTIAL positions, COLOR vertex colours and the QUATERNION animation output only look right when the filter is applied after the bitstream decoder (README l.119); mutant filter-skipped",
+    "KHR_meshopt_compression/behaviour.composes-with-quantization": "OCTAHEDRAL int8 / int16 normals need KHR_mesh_quantization (required) next to the extension (README l.174); the decoy normals face away, so a viewer that ignores the extension is dark; skipping only the filter is not caught here (see filter=OCTAHEDRAL)",
     "KHR_meshopt_compression/filter=NONE": "the default: `filter` is omitted from the JSON in every NONE case",
     "KHR_meshopt_compression/buffer": "implicit: the compressed bytes sit in buffer 0 (GLB BIN chunk), the fallback in buffer 1",
     "KHR_meshopt_compression/byteOffset": "implicit: every stream but the first sits at a non-zero offset",
@@ -136,19 +148,19 @@ export const meshoptModule: FeatureModule = registerFeature({
     mutant({
       id: "ignores-extension",
       description: "Viewer ignores KHR_meshopt_compression on every view and reads the parent views (the decoy in the optional form, the placeholder buffer without data in the required one)",
-      effective: () => true,
+      effective: (p) => !isFallback(p),
       rewrite: dropExt(() => true)
     }),
     mutant({
       id: "vertex-views-not-decoded",
       description: "Viewer decodes the index view but reads the vertex views from the parent bufferView (decoy positions on the diagonal / no data)",
-      effective: () => true,
+      effective: (p) => !isFallback(p),
       rewrite: dropExt((v) => !isIndexView(v))
     }),
     mutant({
       id: "index-view-not-decoded",
       description: "Viewer decodes the vertex views but reads the index view from the parent bufferView (clockwise decoy indices: culled / no data)",
-      effective: (p) => caseOf(p).index !== undefined,
+      effective: (p) => !isFallback(p) && caseOf(p).index !== undefined,
       rewrite: dropExt(isIndexView)
     }),
     mutant({
@@ -157,10 +169,20 @@ export const meshoptModule: FeatureModule = registerFeature({
       effective: (p) => !!caseOf(p).filterVisible,
       rewrite: (j) => { for (const v of bufferViews(j)) delete extOf(v)!.filter; }
     }),
+    { ...mutant({
+      id: "fallback-data-not-used",
+      description: "Viewer without the decoder ignores the extension but does not use the parent views' fallback data either (reads the fallback buffer as zeros): the plate collapses and the red X shows",
+      effective: (p) => isFallback(p),
+      rewrite: (j) => {
+        dropExt(() => true)(j);
+        const buf = j.buffers[1];
+        buf.uri = dataUri(new Uint8Array(buf.byteLength));
+      }
+    }), covers: ["KHR_meshopt_compression/behaviour.decoder-absent-uses-fallback"] },
     mutant({
       id: "stride-from-accessor-ignored",
       description: "Viewer treats the interleaved stride-20 view as two tightly packed streams: ignores the view's byteStride and reads POSITION at stride 12",
-      effective: (p) => p.case === "interleaved",
+      effective: (p) => !isFallback(p) && p.case === "interleaved",
       rewrite: (j) => { for (const v of j.bufferViews) if (v.byteStride === 20) delete v.byteStride; }
     })
   ],
@@ -182,7 +204,7 @@ export const meshoptModule: FeatureModule = registerFeature({
       const decoy = meshoptDecoy(name, look);
       const at = Math.ceil(fallbackLen / 4) * 4;
       fallbackLen = at + length;
-      fallback.push({ at, bytes: decoy });
+      fallback.push({ at, bytes: isFallback(p) ? (meshoptTruth(name, look) as Uint8Array) : decoy });
       const ext: Record<string, unknown> = { buffer: 0, byteOffset: offset, byteLength: blob.length, byteStride: stream.stride, mode: stream.mode, count: stream.count };
       if (stream.filter !== "NONE") ext.filter = stream.filter;
       const parent: Record<string, unknown> = { buffer: FALLBACK_BUFFER, byteOffset: at, byteLength: length, extensions: { [extNameOf(p)]: ext } };

@@ -317,7 +317,7 @@ export function litFromAttribute(attr: "normal" | "tangent", row: number[]): num
 
 /* ---- mutants ---- */
 type Viewer =
-  | "ignores-normalized" | "treats-as-normalized" | "signed-read-as-unsigned" | "unsigned-read-as-signed" | "ignores-dequantization" | "ignores-stride-padding" | "ignores-attribute";
+  | "ignores-normalized" | "treats-as-normalized" | "signed-read-as-unsigned" | "unsigned-read-as-signed" | "ignores-dequantization" | "ignores-stride-padding" | "ignores-attribute" | "morph-delta-outside-node-transform";
 
 const q = (p: Params): QType => QTYPES[p.type as QT];
 const attrOf = (p: Params): Attr => p.attr as Attr;
@@ -343,6 +343,13 @@ const wire: Record<Viewer, (json: GltfJson, p: Params) => void> = {
     else if (attrOf(p) === "texcoord") for (const m of j.materials) { const bt = m.pbrMetallicRoughness?.baseColorTexture; if (bt?.extensions) { delete bt.extensions[EXT_TT]; if (!Object.keys(bt.extensions).length) delete bt.extensions; } }
     else for (const n of j.nodes) if (n.name === "check.plate") { delete n.scale; n.translation = [0, 0, n.translation[2]]; }
   },
+  // the delta is added AFTER the node transform instead of in the base positions' space (README l.86): world = s * base + delta, expressed as weight 1 / s
+  "morph-delta-outside-node-transform": (j, p) => {
+    if (attrOf(p) !== "morph") return;
+    const node = (j.nodes as GltfJson[]).find((n) => n.name === "check.plate")!;
+    const mesh = j.meshes[node.mesh];
+    mesh.weights = (mesh.weights as number[]).map((w) => w / node.scale[0]);
+  },
   "ignores-stride-padding": (j) => quantizedAccessors(j).forEach((i) => delete j.bufferViews[j.accessors[i].bufferView].byteStride),
   "ignores-attribute": (j, p) => {
     const key = attrOf(p) === "normal" ? "NORMAL" : "TANGENT";
@@ -362,16 +369,18 @@ function effective(id: Viewer, p: Params): boolean {
     case "ignores-dequantization": return a === "position" || a === "skin" || a === "morph" || (a === "texcoord" && p.xform === "dequant");
     case "ignores-stride-padding": return a === "texcoord" ? t.size === 1 : geo; // the lit swatches use one constant vector: a garbled stride is below the pair tolerance
     case "ignores-attribute": return a === "normal" || a === "tangent";
+    case "morph-delta-outside-node-transform": return a === "morph";
   }
 }
 
 const SPEC: { id: Viewer; description: string; covers: string[] }[] = [
-  { id: "ignores-normalized", description: "accessor.normalized is ignored: normalized integers are read as raw integers (positions / UVs / deltas are 127x .. 65535x too big)", covers: ["KHR_mesh_quantization/behaviour.normalized-int-decoding"] },
+  { id: "ignores-normalized", description: "accessor.normalized is ignored: normalized integers are read as raw integers (positions / UVs / deltas are 127x .. 65535x too big)", covers: ["KHR_mesh_quantization/behaviour.normalized-int-decoding", "KHR_mesh_quantization/behaviour.morph-target-types"] },
   { id: "treats-as-normalized", description: "non-normalized integers are treated as normalized (value / 127 .. 65535): the quantized range collapses", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
-  { id: "signed-read-as-unsigned", description: "BYTE / SHORT data is read as UNSIGNED_BYTE / UNSIGNED_SHORT (negative values wrap)", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
+  { id: "signed-read-as-unsigned", description: "BYTE / SHORT data is read as UNSIGNED_BYTE / UNSIGNED_SHORT (negative values wrap)", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types", "KHR_mesh_quantization/behaviour.morph-target-types"] },
   { id: "unsigned-read-as-signed", description: "UNSIGNED_BYTE / UNSIGNED_SHORT data is read as BYTE / SHORT (large values turn negative)", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
   { id: "ignores-dequantization", description: "the dequantization transform is dropped: node scale + translation (position, morph), inverseBindMatrices (skin) or KHR_texture_transform (texcoord) are ignored", covers: ["KHR_mesh_quantization/behaviour.position-dequant-node-transform", "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind", "KHR_mesh_quantization/behaviour.texcoord-dequant-via-texture-transform"] },
   { id: "ignores-stride-padding", description: "elements are read tightly packed although each element is padded to 4 bytes (BYTE VEC3 stride 4, SHORT VEC3 stride 8)", covers: ["KHR_mesh_quantization/behaviour.four-byte-element-alignment"] },
+  { id: "morph-delta-outside-node-transform", description: "the morph target deltas are applied after the node's dequantization transform instead of in the space of the base positions (the same transform, README l.86): the delta is not scaled by the node", covers: ["KHR_mesh_quantization/behaviour.morph-deltas-same-transform"] },
   { id: "ignores-attribute", description: "a quantized NORMAL / TANGENT attribute is ignored (flat +Z normal / tangents generated from the UVs)", covers: ["KHR_mesh_quantization/behaviour.normal-tangent-normalized-types"] }
 ];
 export const mutants: Mutant[] = SPEC.map((s) => ({
@@ -410,7 +419,7 @@ export const meshQuantizationModule: FeatureModule = registerFeature({
     "KHR_mesh_quantization/behaviour.morph-target-types", "KHR_mesh_quantization/behaviour.must-be-required",
     "KHR_mesh_quantization/behaviour.position-dequant-node-transform", "KHR_mesh_quantization/behaviour.texcoord-dequant-via-texture-transform",
     "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind", "KHR_mesh_quantization/behaviour.normalized-int-decoding",
-    "KHR_mesh_quantization/behaviour.four-byte-element-alignment"
+    "KHR_mesh_quantization/behaviour.four-byte-element-alignment", "KHR_mesh_quantization/behaviour.morph-deltas-same-transform"
   ],
   coverWhere: {
     "KHR_mesh_quantization/behaviour.position-integer-types": { attr: ["position", "skin"] },
@@ -422,6 +431,7 @@ export const meshQuantizationModule: FeatureModule = registerFeature({
     "KHR_mesh_quantization/behaviour.texcoord-dequant-via-texture-transform": { attr: ["texcoord"], xform: ["dequant"] },
     "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind": { attr: ["skin"] },
     "KHR_mesh_quantization/behaviour.normalized-int-decoding": { type: ["i8n", "i16n", "u8n", "u16n"] },
+    "KHR_mesh_quantization/behaviour.morph-deltas-same-transform": { attr: ["morph"] },
     "KHR_mesh_quantization/behaviour.four-byte-element-alignment": [{ attr: ["position", "skin", "morph"] }, { attr: ["texcoord"], type: ["i8", "i8n", "u8", "u8n"] }]
   },
   coverNotes: {

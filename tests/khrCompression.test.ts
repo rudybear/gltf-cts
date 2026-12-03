@@ -84,7 +84,9 @@ for (const [id, reference] of suites) {
         m.rewrite!(clone, p);
         let fails: string[];
         try { fails = verdict(await reference(clone), markers); } catch { fails = ["unreadable"]; }
-        expect(fails.length, JSON.stringify(p)).toBeGreaterThan(0);
+        // the real-fallback form (draco / meshopt `form=fallback`): the core data IS the plate, so ignoring the extension still shows the check
+        if (p.form === "fallback") expect(fails, JSON.stringify(p)).toEqual([]);
+        else expect(fails.length, JSON.stringify(p)).toBeGreaterThan(0);
       }
     });
 

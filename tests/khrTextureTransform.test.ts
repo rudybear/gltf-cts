@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildCellAsset, getFeature, planTests, validPermutations, type Params } from "../src";
-import { checkAtlas, materialNamed, meshNamed, readFloats, sampleRepeat, TILE_SAMPLES, atQuad, type GltfJson, type V2 } from "../src/features/khr/uvCommon";
+import { checkAtlas, materialNamed, meshNamed, readFloats, TILE_SAMPLES, atQuad, type GltfJson, type V2 } from "../src/features/khr/uvCommon";
 import { colours, designOf, TRANSFORMS, viewerMap, type TT, type ViewerId } from "../src/features/khr/textureTransform";
 import { classifyColour } from "../src/raster/markers";
+import { sampleNearest, type WrapName } from "../src/oracle/uvselect";
 
 const f = getFeature("ext.textureTransform")!;
 const { valid } = validPermutations(f);
@@ -25,19 +26,21 @@ function readAsset(json: GltfJson) {
   const tt: TT = { offset: ext?.offset ?? [0, 0], rotation: ext?.rotation ?? 0, scale: ext?.scale ?? [1, 1] };
   const tile = Number(/tt_atlas_(\d)/.exec(json.images[json.textures[info.index].source].name)![1]);
   const img = checkAtlas(tile);
+  const sm = json.samplers?.[json.textures[info.index].sampler];
+  const wrap: WrapName = sm?.wrapS === 33648 ? "MIRRORED_REPEAT" : sm?.wrapS === 33071 ? "CLAMP_TO_EDGE" : "REPEAT";
   return TILE_SAMPLES.map((p) => {
     const [u, v] = atQuad(corners, p.s, p.t);
     // spec l.27-45 with the rotation convention of the spec example (see the module header)
     const c = Math.cos(tt.rotation), s = Math.sin(tt.rotation);
     const x = tt.scale[0] * u, y = tt.scale[1] * v;
     const uv = ext ? [c * x + s * y + tt.offset[0], -s * x + c * y + tt.offset[1]] : [u, v];
-    return classifyColour(sampleRepeat(img, uv[0], uv[1]));
+    return classifyColour(sampleNearest(img, uv[0], uv[1], wrap, wrap));
   });
 }
 
 describe("KHR_texture_transform (ext.textureTransform)", () => {
   it("has the full cartesian set and lists the extension", () => {
-    expect(valid).toHaveLength(Object.keys(TRANSFORMS).length * 4);
+    expect(valid).toHaveLength(Object.keys(TRANSFORMS).length * 4 + 4); // + the MIRRORED_REPEAT cells
     for (const p of valid.slice(0, 3)) expect(asset(p).extensionsUsed).toContain("KHR_texture_transform");
   });
   it("the spec example (README l.72-89) maps the unit square onto the lower-left quadrant", () => {

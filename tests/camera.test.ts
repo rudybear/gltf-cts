@@ -7,7 +7,7 @@ import { assetStats, judgeMutant, judgeReal, type Pixels } from "../harness/clas
 import { fitCamera } from "../harness/camera";
 import type { MarkerMeta } from "../src/oracle/types";
 
-const CAMERA_IDS = ["camera.perspective", "camera.orthographic", "camera.clipping", "camera.pose", "camera.multiple"];
+const CAMERA_IDS = ["camera.perspective", "camera.orthographic", "camera.clipping", "camera.pose", "camera.multiple", "ext.nodeVisibilityCamera"];
 const dec = new TextDecoder();
 
 function asset(f: FeatureModule, p: Params) {
@@ -61,7 +61,7 @@ for (const id of CAMERA_IDS) {
             bitten.set(m.id, (bitten.get(m.id) ?? 0) + 1);
             const isRed = showsRed(clone, a.assetCamera, a.viewport, geomImage, m.evalOptions);
             if (isRed) red.set(m.id, (red.get(m.id) ?? 0) + 1);
-            else expect(NOT_GREEN_ONLY.has(m.id) || m.id.startsWith("yfov") || m.id.startsWith("aspect") || id === "camera.pose", `${m.id} shows no red on ${JSON.stringify(p)}`).toBe(true);
+            else expect(NOT_GREEN_ONLY.has(m.id) || m.id.startsWith("yfov") || m.id.startsWith("aspect") || id === "camera.pose" || id === "ext.nodeVisibilityCamera", `${m.id} shows no red on ${JSON.stringify(p)}`).toBe(true);
           } else expect(fails, `${m.id} is declared ineffective on ${JSON.stringify(p)}`).toEqual([]);
         }
         expect(bitten.get(m.id) ?? 0, `${m.id} bites somewhere`).toBeGreaterThan(0);

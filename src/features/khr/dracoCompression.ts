@@ -33,13 +33,15 @@ import { registerFeature } from "../registry";
 import type { FeatureModule, GltfJson, Params } from "../types";
 import { DRACO_BLOBS } from "./blobs/draco";
 import { addPlate, f32, litIf, platePrimitive, plateMaterial, POS_MAX, POS_MIN, u16 } from "./compressedCommon";
-import { DRACO_PRIMITIVE_ATTRS, DRACO_SETS, INDICES_CW, dracoCombos, dracoData, dracoDecoy, dracoKey, dracoLook, type DracoSemantic } from "./compressedSources";
+import { DRACO_PRIMITIVE_ATTRS, DRACO_SETS, INDICES, INDICES_CW, dracoCombos, dracoData, dracoDecoy, dracoKey, dracoLook, type DracoSemantic } from "./compressedSources";
 
 export const EXT = "KHR_draco_mesh_compression";
 const SETS = Object.keys(DRACO_SETS);
 const hasSem = (p: Params, sem: DracoSemantic): boolean => DRACO_SETS[String(p.attrs)].includes(sem);
 const blobOf = (p: Params) => DRACO_BLOBS[dracoKey(String(p.attrs), String(p.quant), String(p.ids))];
 export const isRequired = (p: Params): boolean => p.form === "required";
+/** form=fallback: the optional form with a REAL uncompressed fallback (the accessors hold the decoded data; README l.139-141). */
+export const isFallback = (p: Params): boolean => p.form === "fallback";
 
 const TYPE: Record<DracoSemantic, string> = { POSITION: "VEC3", NORMAL: "VEC3", TEXCOORD_0: "VEC2", COLOR_0: "VEC3" };
 
@@ -59,9 +61,11 @@ export const dracoModule: FeatureModule = registerFeature({
     { name: "attrs", values: SETS, describe: (v) => ({ pos: "POSITION in the stream (UV plain)", posUv: "POSITION + TEXCOORD_0", posNormalUv: "POSITION + NORMAL + TEXCOORD_0", posUvColor: "POSITION + TEXCOORD_0 + COLOR_0", all: "all four attributes" })[String(v)] ?? String(v) },
     { name: "quant", values: ["fine", "coarse"] },
     { name: "ids", values: ["encoder", "reversed"] },
-    { name: "form", values: ["decoy", "required"] }
+    { name: "form", values: ["decoy", "required", "fallback"] }
   ],
-  valid: (p) => (validCombos.has(`${p.attrs}|${p.quant}|${p.ids}`) ? (p.ids === "reversed" && p.quant === "coarse" ? "reversed ids are tested with the fine quantization only" : true) : "a single attribute has only one id order"),
+  valid: (p) =>
+    p.form === "fallback" && (p.quant !== "fine" || p.ids !== "encoder") ? "the real-fallback form is tested with the fine quantization and the encoder's ids only"
+      : validCombos.has(`${p.attrs}|${p.quant}|${p.ids}`) ? (p.ids === "reversed" && p.quant === "coarse" ? "reversed ids are tested with the fine quantization only" : true) : "a single attribute has only one id order",
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [EXT],
@@ -71,12 +75,14 @@ export const dracoModule: FeatureModule = registerFeature({
     "KHR_draco_mesh_compression/behaviour.decode-before-accessors", "KHR_draco_mesh_compression/behaviour.attribute-id-mapping",
     "KHR_draco_mesh_compression/behaviour.extra-attributes-loaded-normally", "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode",
     "KHR_draco_mesh_compression/behaviour.required-when-no-uncompressed-fallback", "KHR_draco_mesh_compression/behaviour.required-primitive-only-draco-data",
-    "KHR_draco_mesh_compression/behaviour.mode-triangles-or-strip"
+    "KHR_draco_mesh_compression/behaviour.mode-triangles-or-strip", "KHR_draco_mesh_compression/behaviour.unsupported-optional-uses-fallback", "KHR_draco_mesh_compression/behaviour.accessors-match-decoded-data"
   ],
   coverWhere: {
     "KHR_draco_mesh_compression/behaviour.attribute-id-mapping": { ids: ["reversed"] },
     "KHR_draco_mesh_compression/behaviour.extra-attributes-loaded-normally": { attrs: ["pos"] },
     "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode": { form: ["decoy"] },
+    "KHR_draco_mesh_compression/behaviour.unsupported-optional-uses-fallback": { form: ["fallback"] },
+    "KHR_draco_mesh_compression/behaviour.accessors-match-decoded-data": "implicit",
     "KHR_draco_mesh_compression/behaviour.required-when-no-uncompressed-fallback": { form: ["required"] },
     "KHR_draco_mesh_compression/behaviour.required-primitive-only-draco-data": { form: ["required"] }
   },
@@ -84,49 +90,61 @@ export const dracoModule: FeatureModule = registerFeature({
     "KHR_draco_mesh_compression/attributes": "POSITION is always compressed; NORMAL / TEXCOORD_0 / COLOR_0 are compressed in the multi-attribute permutations. Decoded normals are only visible through the lit shading (front-facing normals = lit green, the decoy's normals face away): weak, a viewer that drops NORMAL and uses the flat geometric normal still shows green",
     "KHR_draco_mesh_compression/behaviour.mode-triangles-or-strip": "TRIANGLES only: the generator cannot encode a TRIANGLE_STRIP with a defined face order (see the README engine findings)",
     "KHR_draco_mesh_compression/behaviour.required-when-no-uncompressed-fallback": "a viewer without the decoder must refuse: the harness sees no green (the asset fails to load), not a distinct 'refused' outcome",
-    "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode": "the fallback accessors are a deliberate DECOY (the spec's non-normative advice is equivalent data): proves which data the viewer used"
+    "KHR_draco_mesh_compression/behaviour.unsupported-optional-uses-fallback": "form=fallback: the core accessors hold the real (decoded) plate; a viewer without a Draco decoder must show it from them, one that drops the accessor data shows the red X",
+    "KHR_draco_mesh_compression/behaviour.accessors-match-decoded-data": "weak: the fallback form's accessors carry the plate the stream decodes to; only the no-decoder path reads them, no mutant isolates a mismatch between the two",
+    "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode": "the fallback accessors of form=decoy are a deliberate DECOY (the spec's non-normative advice is equivalent data): proves which data the viewer used"
   },
   mutants: [
     mutant({
       id: "ignores-extension",
       description: "Viewer ignores KHR_draco_mesh_compression and reads the core accessors (the decoy; for the required form the accessors have no data at all)",
-      effective: () => true,
+      effective: (p) => !isFallback(p),
       rewrite: (j) => { delete platePrimitive(j).extensions[EXT]; }
     }),
     mutant({
       id: "position-not-decoded",
       description: "Viewer decodes the stream but takes POSITION from the accessor instead (decoy positions on the diagonal / absent data)",
-      effective: () => true,
+      effective: (p) => !isFallback(p),
       rewrite: dropFromExtension("POSITION")
     }),
     mutant({
       id: "uv-not-decoded",
       description: "Viewer takes TEXCOORD_0 from the accessor instead of the stream (the decoy points at an X tile / absent data samples texel (0,0))",
-      effective: (p) => hasSem(p, "TEXCOORD_0"),
+      effective: (p) => !isFallback(p) && hasSem(p, "TEXCOORD_0"),
       rewrite: dropFromExtension("TEXCOORD_0")
     }),
     mutant({
       id: "normal-not-decoded",
       description: "Viewer takes NORMAL from the accessor instead of the stream (decoy normals facing away / absent data: the lit plate goes dark)",
-      effective: (p) => hasSem(p, "NORMAL"),
+      effective: (p) => !isFallback(p) && hasSem(p, "NORMAL"),
       rewrite: dropFromExtension("NORMAL")
     }),
     mutant({
       id: "color-not-decoded",
       description: "Viewer takes COLOR_0 from the accessor instead of the stream (white / absent vertex colour: the orange tile is not tinted green)",
-      effective: (p) => hasSem(p, "COLOR_0"),
+      effective: (p) => !isFallback(p) && hasSem(p, "COLOR_0"),
       rewrite: dropFromExtension("COLOR_0")
     }),
     mutant({
       id: "attribute-ids-swapped",
       description: "Viewer looks POSITION up under the id of another three-component attribute (NORMAL, else COLOR_0) and that attribute under POSITION's id",
-      effective: (p) => swapPartner(p) !== undefined,
+      effective: (p) => !isFallback(p) && swapPartner(p) !== undefined,
       rewrite: (j, p) => {
         const a = platePrimitive(j).extensions[EXT].attributes;
         const o = swapPartner(p)!;
         [a.POSITION, a[o]] = [a[o], a.POSITION];
       }
     }),
+    { ...mutant({
+      id: "fallback-data-not-used",
+      description: "Viewer without a Draco decoder ignores the extension but does not use the core accessors' data either (reads them as zeros): the plate collapses and the red X shows",
+      effective: (p) => isFallback(p),
+      rewrite: (j) => {
+        const prim = platePrimitive(j);
+        delete prim.extensions[EXT];
+        for (const id of [...Object.values<number>(prim.attributes), prim.indices]) delete j.accessors[id].bufferView;
+      }
+    }), covers: ["KHR_draco_mesh_compression/behaviour.unsupported-optional-uses-fallback"] },
     mutant({
       id: "assumes-ids-in-semantic-order",
       description: "Viewer ignores the `attributes` map and assumes id N is the N-th attribute in POSITION, NORMAL, TEXCOORD_0, COLOR_0 order",
@@ -151,12 +169,14 @@ export const dracoModule: FeatureModule = registerFeature({
       const real = dracoData(sem, look);
       // plain attributes follow the DECODED vertex order (the stream reorders vertices; README l.141); the decoy is order independent
       const inDecodedOrder = blob.order.flatMap((src) => real.values.slice(src * real.comps, (src + 1) * real.comps));
-      const bytes = inStream.includes(sem) ? (required ? undefined : f32(dracoDecoy(sem))) : f32(inDecodedOrder);
+      const bytes = inStream.includes(sem) && !isFallback(p) ? (required ? undefined : f32(dracoDecoy(sem))) : f32(inDecodedOrder);
       const acc: Record<string, unknown> = { componentType: 5126, count: 4, type: TYPE[sem], ...(sem === "POSITION" ? { min: POS_MIN, max: POS_MAX } : {}) };
       if (bytes) acc.bufferView = doc.addView(bytes, { target: 34962 });
       attributes[sem] = doc.addAccessor(acc);
     }
-    const indices = doc.addAccessor({ componentType: 5123, count: 6, type: "SCALAR", ...(required ? {} : { bufferView: doc.addView(u16(INDICES_CW), { target: 34963 }) }) });
+    // fallback form: the same triangles over the decoded vertex order (decoded vertex i is source vertex order[i])
+    const fallbackIndices = INDICES.map((i) => blob.order.indexOf(i));
+    const indices = doc.addAccessor({ componentType: 5123, count: 6, type: "SCALAR", ...(required ? {} : { bufferView: doc.addView(u16(isFallback(p) ? fallbackIndices : INDICES_CW), { target: 34963 }) }) });
     const ids: Record<string, number> = {};
     for (const sem of inStream) ids[sem] = blob.ids[sem];
     addPlate(cell, { attributes, indices, material: plateMaterial(cell, look, hasSem(p, "NORMAL")), mode: 4, extensions: { [EXT]: { bufferView: compressedView, attributes: ids } } });

@@ -311,7 +311,9 @@ for (const id of ["khr.animationPointer.material", "khr.animationPointer.visibil
           expect(c.target.node).toBeUndefined();
           const seg = c.target.extensions.KHR_animation_pointer.pointer.split("/").slice(1);
           let o = json;
-          for (const k of seg) { expect(o?.[k], `${JSON.stringify(p)} ${seg.join("/")}`).not.toBeUndefined(); o = o[k]; }
+          // README l.43-45: the parent object must exist; the property itself may be implied by its default (the `...Default` properties)
+          const defaulted = String(p.property).endsWith("Default");
+          seg.forEach((k: string, i: number) => { if (defaulted && i === seg.length - 1) { expect(o?.[k], `${JSON.stringify(p)} ${seg.join("/")} is omitted`).toBeUndefined(); return; } expect(o?.[k], `${JSON.stringify(p)} ${seg.join("/")}`).not.toBeUndefined(); o = o[k]; });
         }
       }
     });
@@ -330,7 +332,7 @@ for (const id of ["khr.animationPointer.material", "khr.animationPointer.visibil
         delete clone.animations;
         const { classes } = staticLook(clone, markers, 0);
         expect(classes.filter((c) => c !== "green").length, JSON.stringify(p)).toBeGreaterThan(0);
-        if (!String(p.property).startsWith("emissiveStrength")) expect(classes.filter((c) => c === "red").length, `${JSON.stringify(p)} falls back to red`).toBeGreaterThan(0);
+        if (!String(p.property).startsWith("emissiveStrength") && !String(p.property).endsWith("Default")) expect(classes.filter((c) => c === "red").length, `${JSON.stringify(p)} falls back to red`).toBeGreaterThan(0);
       }
     });
     it("mutants: non-green where effective, green where declared ineffective", () => {

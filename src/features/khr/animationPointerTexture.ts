@@ -135,7 +135,7 @@ export const animationPointerTexture: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [POINTER_EXT, TT_EXT],
-  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`],
+  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`, `${POINTER_EXT}/behaviour.pointer-path-no-node`],
   coverWhere: {
     [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["snorm8", "snorm16"] }
   },

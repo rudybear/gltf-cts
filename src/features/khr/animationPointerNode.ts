@@ -122,12 +122,14 @@ export const animationPointerNode: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [POINTER_EXT],
-  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.node-trs-equivalence`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`],
+  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.node-trs-equivalence`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`, `${POINTER_EXT}/behaviour.pointer-path-no-node`, `${POINTER_EXT}/behaviour.output-accessor-type-matches`],
   coverWhere: {
+    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "implicit",
     [`${POINTER_EXT}/behaviour.node-trs-equivalence`]: { path: ["translation", "rotation", "scale"] },
     [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["snorm8", "unorm16"] }
   },
   coverNotes: {
+    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "weak: translation / scale use VEC3, rotation VEC4, weights SCALAR accessors (README l.70-86); no mutant isolates the accessor type",
     [`${POINTER_EXT}/behaviour.unsupported-channels-ignored`]: "a viewer without the extension ignores the node-less pointer channels (README l.112-113): the check plate stays at its displaced rest pose and the X shows"
   },
   times: () => segmentTimes(KEY_TIMES, DURATION),

@@ -2,6 +2,7 @@
 import "./textureTransform";
 import "./meshQuantization";
 import "./nodeVisibility";
+import "./nodeVisibilityCamera";
 import "./unlit";
 import "./emissiveStrength";
 import "./variants";

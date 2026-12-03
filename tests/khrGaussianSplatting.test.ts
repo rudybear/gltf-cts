@@ -52,13 +52,16 @@ function readColours(j: Record<string, any>) {
       T *= 1 - alpha;
     }
     const rgb = [205 / 255, 30 / 255, 30 / 255];
-    return classifyColour(c.map((v, k) => Math.round((v + T * rgb[k]) * 255)));
+    // the colour space of the splat data: the blended result is converted to the display afterwards (README l.60-62)
+    const lin = prim(j).extensions[EXT].colorSpace === "lin_rec709_display";
+    const enc = (v: number) => { const x = Math.max(0, Math.min(1, v)); return x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055; };
+    return classifyColour(c.map((v, k) => Math.round(((lin ? enc(v) : v) + T * rgb[k]) * 255)));
   });
 }
 
 describe("KHR_gaussian_splatting (ext.gaussianSplatting)", () => {
-  it("16 cells, extension listed, primitive is POINTS with the ellipse kernel", () => {
-    expect(valid).toHaveLength(16);
+  it("20 cells (16 grid / bars + layered, negative and two colourspace), extension listed, primitive is POINTS with the ellipse kernel", () => {
+    expect(valid).toHaveLength(20);
     for (const p of valid) {
       const j = asset(p);
       expect(j.extensionsUsed).toContain(EXT);
