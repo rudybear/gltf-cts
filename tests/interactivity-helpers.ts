@@ -40,10 +40,11 @@ export function judgeAsset(f: FeatureModule, params: Params, mutate?: (json: any
   const dur = f.interactivity!(params).duration;
   const res = runHeadless(json, dur);
   const outcomes = markers.map((m) => {
-    const { cell, pointer } = m.sim as { cell: string; pointer: string };
+    const { cell, pointer, value } = m.sim as { cell: string; pointer: string; value?: unknown };
     const w = res.writes.get(pointer);
     // the written value must be the one that reveals the check: translation z in front of the backplate, alpha 1, visible, offset (0,0)
-    const moved = w !== undefined && (pointer.endsWith("/translation") ? (w as number[])[2] > 0.015 : pointer.endsWith("baseColorFactor") ? (w as number[])[3] === 1 : pointer.endsWith("/visible") ? w === true : (w as number[])[0] === 0);
+    const same = (a: unknown, b: unknown): boolean => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => same(x, b[i])) : typeof a === "number" && typeof b === "number" ? Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)) : a === b);
+    const moved = value !== undefined ? w !== undefined && same(w, value) : w !== undefined && (pointer.endsWith("/translation") ? (w as number[])[2] > 0.015 : pointer.endsWith("baseColorFactor") ? (w as number[])[3] === 1 : pointer.endsWith("/visible") ? w === true : (w as number[])[0] === 0);
     const passVar = (res.vars.get(`TestResult_HasPassed_${cell}`) as boolean[] | undefined)?.[0] === true;
     const rows: boolean[] = [];
     for (let k = 0; ; k++) {

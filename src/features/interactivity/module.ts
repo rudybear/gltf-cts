@@ -18,6 +18,10 @@ export interface GridModuleSpec {
   cells: () => CellDef[];
   mutants?: (setCells: (p: Params) => CellDef[]) => Mutant[];
   extraExtensions?: string[];
+  /** Render staging (see FeatureModule.lighting). */
+  lighting?: FeatureModule["lighting"];
+  /** Camera tests: render through an asset camera (see FeatureModule.camera). */
+  camera?: FeatureModule["camera"];
 }
 
 export const chunk = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -98,6 +102,8 @@ export function defineGridModule(s: GridModuleSpec): FeatureModule {
     covers,
     coverWhere,
     extensionsUsed: ["KHR_interactivity", ...(s.extraExtensions ?? [])],
+    ...(s.lighting ? { lighting: s.lighting } : {}),
+    ...(s.camera ? { camera: s.camera } : {}),
     cellSize: (p) => gridSize(setCells(p).length),
     pixelWidth: 1500,
     interactivity: (p) => {

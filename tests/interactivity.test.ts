@@ -11,14 +11,9 @@ const errorsOf = (json: any) => ((validateExtension(json.extensions.KHR_interact
  * interpreter turns the entry stale).
  */
 export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {
-  "math/clamp#float": "interpreter clamps as max(b, min(c, a)); spec l.759-782 is min(max(a, min(b, c)), max(b, c)) (b may exceed c, -0 < +0)",
-  "math/clamp#float2": "same (math/clamp, l.759)", "math/clamp#float3": "same", "math/clamp#float4": "same",
-  "math/clamp#float2x2": "same", "math/clamp#float3x3": "same", "math/clamp#float4x4": "same",
-  "math/clamp#int": "same for int (l.2693)",
-  "default input flow socket": "an output flow whose `socket` is omitted (default `in`, l.5398) is not activated when queued from flow/for `completed` (flow/for, flow/sequence, ... compare the socket with \"in\")",
-  "math/inverse#float2x2": "singular / NaN matrix: spec l.1779 requires an all-+0 matrix and isValid false",
-  "math/inverse#float3x3": "same (singular matrix)",
-  "math/inverse#float4x4": "same (singular matrix)"
+  "/nodes/{}/matrix": "pointer/set of a read-only pointer (/nodes/{}/matrix, ObjectModel.adoc l.243) succeeds and overwrites the node: spec l.4129-4131 (step 4) requires `err`",
+  "/nodes/{}/children/[]": "pointer/get with an out-of-range index (children/[3] of 3 children) is isValid true with an empty ref: spec l.4054-4056 (step 4) requires isValid false",
+  "/nodes/{}": "pointer/get of /nodes/[i] with i >= nodes.length is isValid true with an empty ref: spec l.4054-4056 (step 4)"
 };
 
 describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi/runtime)", () => {
@@ -40,7 +35,7 @@ describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi
 });
 
 /** Mutants that reproduce the reference interpreter's own (documented) deviation: in the headless run they change nothing there. */
-const MIRRORS_INTERPRETER = new Set(["clamp-assumes-ordered-bounds"]);
+const MIRRORS_INTERPRETER = new Set<string>();
 
 describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", () => {
   for (const f of interactivityFeatures()) {

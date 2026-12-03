@@ -58,3 +58,4 @@ export const interactivityDefaults = defineGridModule({
   summary: "KHR_interactivity JSON syntax defaults: a value reference without `socket` reads `value`, a flow target without `socket` is the `in` input. Kept apart because some engines do not apply the defaults.",
   cells: () => defaultSocketCells()
 });
+import "./ptr";
