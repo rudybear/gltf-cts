@@ -1,6 +1,7 @@
 /** Node-only: Playwright Chromium (SwiftShader WebGL) driving one harness page per renderer. */
 import { chromium, type Browser, type Page } from "playwright";
-import type { PickRecord, RenderRequest, RenderResult } from "./page/types";
+import type { PickRecord, RenderRequest, RenderResult, StepPlan } from "./page/types";
+import { planInput } from "./steps";
 
 export const CHROMIUM_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"];
 
@@ -17,6 +18,42 @@ export const COLD_RENDER_TIMEOUT_MS = 240_000;
 
 /** Extra attempts after a hang or crash of the renderer page. */
 export const MAX_RETRIES = 2;
+
+/**
+ * A render with scripted pointer input: the page steps its fake clock only when told to (`harnessStep`), so the real Playwright mouse events can be
+ * delivered between two frames at an exact fake time. `window.harnessBegin` loads the asset and starts the graph (fake time 0); the events
+ * of each step index (harness/steps.ts `planInput`) go out after that many steps have been advanced; `harnessEnd` settles and captures.
+ * The canvas sits at the page origin, so viewport pixels are canvas pixels; the viewport is enlarged to hold the whole canvas.
+ */
+async function scripted(page: Page, req: RenderRequest): Promise<RenderResult> {
+  if (!req.interactivity) throw new Error("input needs interactivity (a fake clock to schedule against)");
+  const plan = planInput(req.interactivity, req.input!);
+  await page.setViewportSize({ width: Math.max(req.width, 320), height: Math.max(req.height, 240) });
+  try {
+    const { n } = (await page.evaluate((q: RenderRequest) => window.harnessBegin!(q), req)) as StepPlan;
+    let at = 0;
+    let pos: { x: number; y: number } | undefined;
+    const moveTo = async (x: number, y: number) => {
+      if (pos?.x !== x || pos?.y !== y) await page.mouse.move(x, y);
+      pos = { x, y };
+    };
+    for (const d of plan) {
+      if (d.afterStep > at) {
+        await page.evaluate((k: number) => window.harnessStep!(k), d.afterStep - at);
+        at = d.afterStep;
+      }
+      const { kind, x, y } = d.event;
+      if (kind === "move") await page.mouse.move(x, y);
+      else if (kind === "click") { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.up(); }
+      else { await moveTo(x, y); await (kind === "down" ? page.mouse.down() : page.mouse.up()); }
+      pos = { x, y };
+    }
+    if (n > at) await page.evaluate((k: number) => window.harnessStep!(k), n - at);
+    return (await page.evaluate(() => window.harnessEnd!())) as RenderResult;
+  } finally {
+    await page.setViewportSize({ width: 1280, height: 720 }).catch(() => undefined);
+  }
+}
 
 export interface RendererPage {
   render(req: RenderRequest, opts?: { retry?: boolean }): Promise<{ png: Uint8Array; rgba: Uint8Array; info: string; retries: number; picks?: PickRecord[] }>;
@@ -43,16 +80,20 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
   const once = async (req: RenderRequest) => {
     const limit = fresh ? COLD_RENDER_TIMEOUT_MS : RENDER_TIMEOUT_MS;
     fresh = false;
-    const r = (await withTimeout(page.evaluate((q: RenderRequest) => window.harnessRender!(q), req), limit)) as RenderResult;
+    // scheduled input needs the stepping protocol; without a clock (`interactivity` absent) the events run after a plain render (pick-recorder proof of concept)
+    const r = (await withTimeout(req.input?.length && req.interactivity ? scripted(page, req) : page.evaluate((q: RenderRequest) => window.harnessRender!(q), req), limit)) as RenderResult;
     const out = { png: Buffer.from(r.png.split(",")[1], "base64"), rgba: Buffer.from(r.rgba, "base64"), info: r.info };
     if (!req.input?.length) return out;
-    // pointer proof of concept: real Playwright mouse events over the canvas; the page records the picks
-    await page.setViewportSize({ width: Math.max(req.width, 320), height: Math.max(req.height, 240) });
-    const box = (await page.locator("canvas").first().boundingBox())!;
-    for (const s of req.input) {
-      const x = box.x + (s.x * box.width) / req.width, y = box.y + (s.y * box.height) / req.height;
-      await page.mouse.move(x, y);
-      if (s.type === "click") await page.mouse.click(x, y);
+    if (!req.interactivity) {
+      await page.setViewportSize({ width: Math.max(req.width, 320), height: Math.max(req.height, 240) });
+      const box = (await page.locator("canvas").first().boundingBox())!;
+      for (const s of req.input) {
+        const x = box.x + (s.x * box.width) / req.width, y = box.y + (s.y * box.height) / req.height;
+        await page.mouse.move(x, y);
+        if (s.kind === "click") await page.mouse.click(x, y);
+        else if (s.kind === "down") await page.mouse.down();
+        else if (s.kind === "up") await page.mouse.up();
+      }
     }
     const picks = (await page.evaluate(() => window.harnessPicks ?? [])) as PickRecord[];
     return { ...out, picks };

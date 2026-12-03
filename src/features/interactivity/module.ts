@@ -18,6 +18,16 @@ export interface GridModuleSpec {
   cells: () => CellDef[];
   mutants?: (setCells: (p: Params) => CellDef[]) => Mutant[];
   extraExtensions?: string[];
+  /** Scripted pointer input (viewport pixels of the `pixelWidth`-wide render of a cell with these world bounds), see RenderRequest.input. */
+  input?: (bounds: import("../../oracle/types").Box) => import("../types").InputEvent[];
+  /** Fake-clock seconds the graph needs (default: from the cells). */
+  duration?: number;
+  /** Render staging (see FeatureModule.lighting). */
+  lighting?: FeatureModule["lighting"];
+  /** Camera tests: render through an asset camera (see FeatureModule.camera). */
+  camera?: FeatureModule["camera"];
+  /** Per coverage id: why no graph rewrite can isolate it (shown in the coverage matrix). */
+  coverNotes?: Record<string, string>;
 }
 
 export const chunk = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -81,10 +91,14 @@ export const KNOWN = new Set([...(catalogue.items as { id: string }[]).map((i) =
 /** Cell coverage ids that the catalogue (src/coverage/ext-catalogue.json) does not list: dropped from `covers` (e.g. an `#overload` of an op with a single overload). */
 export const droppedCovers = new Set<string>();
 
+/** The cells (with behaviour ids merged into `covers`) of each grid module's sets, by module id (tests/interactivity.test.ts judges mutants per cell). */
+export const GRID_CELLS = new Map<string, (p: Params) => CellDef[]>();
+
 export function defineGridModule(s: GridModuleSpec): FeatureModule {
   const all = s.cells().map((c) => ({ ...c, covers: [...c.covers, ...behavioursOf(c.id)].filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
   const sets = chunk(all, MAX_CELLS);
   const setCells = (p: Params): CellDef[] => sets[Number(p.set) - 1];
+  GRID_CELLS.set(s.id, setCells);
   const covers = [...new Set(all.flatMap((c) => c.covers))];
   const coverWhere: NonNullable<FeatureModule["coverWhere"]> = {};
   for (const id of covers) coverWhere[id] = { set: sets.map((cs, i) => (cs.some((c) => c.covers.includes(id)) ? pad2(i) : "")).filter(Boolean) };
@@ -97,12 +111,15 @@ export function defineGridModule(s: GridModuleSpec): FeatureModule {
     sheet: false,
     covers,
     coverWhere,
+    ...(s.coverNotes ? { coverNotes: s.coverNotes } : {}),
     extensionsUsed: ["KHR_interactivity", ...(s.extraExtensions ?? [])],
+    ...(s.lighting ? { lighting: s.lighting } : {}),
+    ...(s.camera ? { camera: s.camera } : {}),
     cellSize: (p) => gridSize(setCells(p).length),
     pixelWidth: 1500,
-    interactivity: (p) => {
+    interactivity: (p, view) => {
       // the duration is only known after building; assets are built once here (cheap enough) to read it
-      return { duration: durationOf(setCells(p)), tickHz: 60 };
+      return { duration: s.duration ?? durationOf(setCells(p)), tickHz: 60, ...(view && s.input ? { input: s.input(view.bounds) } : {}) };
     },
     tags: (p) => [...new Set(setCells(p).flatMap((c) => c.covers.filter((x) => x.startsWith("KHR_interactivity/node:") && !x.includes("#") && !x.includes(".config")).map((x) => x.slice("KHR_interactivity/node:".length))))].sort(),
     extraFiles: (p, name, doc) => ({ [`Positive/${s.group}/${name}/test-Json/${name}.json`]: testJson(doc, `${name}.glb`, name) }),

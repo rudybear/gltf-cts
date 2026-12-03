@@ -234,7 +234,8 @@ export const qmul = (a: number[], b: number[]): number[] => [
 export const qangle = (a: number[], b: number[]): number => 2 * Math.acos(vdot(a, b));
 export const qfromAxisAngle = (axis: number[], ang: number): number[] => [...axis.map((x) => x * Math.sin(0.5 * ang)), Math.cos(0.5 * ang)];
 export const qtoAxisAngle = (a: number[]): { axis: number[]; angle: number } => {
-  if (Math.abs(a[3]) > 1 - 1e-12) return { axis: [1, 0, 0], angle: 0 };
+  // l.2095: |w| close to one -> angle 0 and an axis-aligned axis; any other w (also |w| > 1: the input is not unit, nothing normalizes it) goes through the formulas of step 2
+  if (Math.abs(Math.abs(a[3]) - 1) < 1e-12) return { axis: [1, 0, 0], angle: 0 };
   const s = Math.sqrt(1 - a[3] * a[3]);
   return { axis: [a[0] / s, a[1] / s, a[2] / s], angle: 2 * Math.acos(a[3]) };
 };
@@ -276,6 +277,8 @@ export const qslerp = (a: number[], b0: number[], c: number): number[] => {
 /** math/slerp for float2 (l.1684-1717): rotation of the unit vectors with a signed angle. */
 export const vslerp2 = (a: number[], b: number[], c: number): number[] => {
   const la = vlength(a), lb = vlength(b);
+  // l.1700-1703: a (nearly) zero-length operand -> plain linear interpolation (exactly zero is "close to zero" for every threshold)
+  if (la === 0 || lb === 0) return a.map((x, i) => (1 - c) * x + c * b[i]);
   const ua = a.map((x) => x / la), ub = b.map((x) => x / lb);
   let th = Math.acos(vdot(ua, ub));
   if (ua[0] * ub[1] - ua[1] * ub[0] < 0) th = -th;
@@ -285,8 +288,10 @@ export const vslerp2 = (a: number[], b: number[], c: number): number[] => {
 /** math/slerp for float3 (l.1718-1747), generic case (neither near-parallel nor near-opposite). */
 export const vslerp3 = (a: number[], b: number[], c: number): number[] => {
   const la = vlength(a), lb = vlength(b);
+  if (la === 0 || lb === 0) return a.map((x, i) => (1 - c) * x + c * b[i]); // l.1731-1734
   const ua = a.map((x) => x / la), ub = b.map((x) => x / lb);
   const d = vdot(ua, ub);
+  if (d === 1) return a.map((x, i) => (1 - c) * x + c * b[i]); // l.1736-1738 (only exactly parallel operands are used: the threshold is implementation-defined)
   const r = vnormalize(vcross(ua, ub)).value;
   const q = qfromAxisAngle(r, c * Math.acos(d));
   const L = (1 - c) * la + c * lb;

@@ -31,6 +31,8 @@ export class ModelViewerViewer implements Viewer {
   readonly label = "model-viewer";
   readonly version = "4.4.0";
   readonly note = "Google <model-viewer> web component (three.js inside), narrow-FOV perspective camera";
+  readonly interactivityUnsupported = "this viewer does not implement KHR_interactivity (model-viewer / its three.js GLTFLoader ignore the behaviour graph, so the cells stay red)";
+  onInteractivityChange?: () => void;
   private stage!: HTMLElement;
   private el?: MV;
   private urls: string[] = [];

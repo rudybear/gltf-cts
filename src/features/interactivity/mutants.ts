@@ -7,6 +7,7 @@
 import type { Mutant, Params } from "../types";
 import type { CellDef } from "./asset";
 import { GraphBuilder, type Src } from "./graph";
+import { tableMutants } from "./mutantsTable";
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const graphOf = (json: J): J => json.extensions.KHR_interactivity.graphs[0];
@@ -26,6 +27,8 @@ export interface Editor {
   decl(op: string): number;
   opOf(node: J): string;
   keep(node: J): number;
+  /** From now on every reference to output `socket` of the OLD node `old` reads `src` (a source object in the new index space) instead. */
+  redirect(old: number, socket: string, src: J): void;
 }
 
 /** Rebuild the graph's node list: `visit(node, oldIndex, editor)` returns the new index that replaces the old node (default: keep it). */
@@ -43,15 +46,20 @@ export function editGraph(g: J, visit: (n: J, i: number, e: Editor) => number | 
     if (i < 0) i = g.types.push({ signature: sig }) - 1;
     return i;
   };
+  const redirects = new Map<string, J>();
   const remapValues = (vals: J | undefined): J | undefined => {
     if (!vals) return vals;
     const r: J = {};
-    for (const [k, v] of Object.entries<J>(vals)) r[k] = v.node !== undefined && v._new !== true ? { ...v, node: map[v.node] } : v;
+    for (const [k, v] of Object.entries<J>(vals)) {
+      const red = v.node !== undefined && v._new !== true ? redirects.get(`${v.node}:${v.socket ?? "value"}`) : undefined;
+      r[k] = red ?? (v.node !== undefined && v._new !== true ? { ...v, node: map[v.node] } : v);
+    }
     return r;
   };
   const e: Editor = {
     add: (n) => out.push(n) - 1,
-    ref: (o, socket = "value") => ({ node: map[o], socket, _new: true }),
+    ref: (o, socket = "value") => redirects.get(`${o}:${socket}`) ?? { node: map[o], socket, _new: true },
+    redirect: (o, socket, src) => void redirects.set(`${o}:${socket}`, src),
     out: (i, socket = "value") => ({ node: i, socket, _new: true }),
     op: (op, values, configuration) => out.push({ declaration: declIdx(op), values, ...(configuration ? { configuration } : {}) }) - 1,
     lit: (sig, v) => ({ type: typeIdx(sig), value: Array.isArray(v) ? v : [v] }),
@@ -230,7 +238,7 @@ function ensureDecl(g: J, op: string): number {
   return i;
 }
 /** A value source of an OLD node, expressed in the new index space (inline literals are copied). */
-function remapSrc(v: J, e: Editor): J {
+export function remapSrc(v: J, e: Editor): J {
   return v.node !== undefined ? e.ref(v.node, v.socket ?? "value") : v;
 }
 void GraphBuilder;
@@ -238,6 +246,9 @@ export type { Src };
 
 /** The math mutants as framework mutants; `cells(p)` lists the asset's cells so a mutant only applies where its operations occur. */
 export function graphMutants(cells: (p: Params) => CellDef[], ids?: string[]): Mutant[] {
+  return [...baseGraphMutants(cells, ids), ...tableMutants(cells, false)];
+}
+function baseGraphMutants(cells: (p: Params) => CellDef[], ids?: string[]): Mutant[] {
   return MUTS.filter((m) => !ids || ids.includes(m.id)).map((m) => ({
     id: m.id,
     description: m.description,
@@ -262,8 +273,8 @@ const SCENARIO_MUTS: SMut[] = [
   { id: "doN-extra-run", description: "flow/doN runs N + 1 times", covers: ["flow/doN"], needs: ["flow/doN"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/doN" && n.values?.n?.value) n.values.n.value[0] += 1; } },
   { id: "sequence-reversed", description: "flow/sequence activates its outputs in descending id order", covers: ["flow/sequence"], needs: ["flow/sequence"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/sequence" && n.flows) { const keys = Object.keys(n.flows).sort(); const vals = keys.map((k) => n.flows[k]).reverse(); keys.forEach((k, i) => (n.flows[k] = vals[i])); } } },
   { id: "for-off-by-one", description: "flow/for stops one iteration early (end index - 1)", covers: ["flow/for"], needs: ["flow/for"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/for" && n.values?.endIndex?.value) n.values.endIndex.value[0] -= 1; } },
-  { id: "multiGate-no-loop", description: "flow/multiGate ignores isLoop", covers: ["flow/multiGate"], needs: ["flow/multiGate"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/multiGate" && n.configuration?.isLoop) n.configuration.isLoop.value[0] = false; } },
-  { id: "waitAll-one-input-short", description: "flow/waitAll completes after one input fewer", covers: ["flow/waitAll"], needs: ["flow/waitAll"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/waitAll" && n.configuration?.inputFlows) n.configuration.inputFlows.value[0] -= 1; } },
+  { id: "multiGate-no-loop", description: "flow/multiGate ignores isLoop", covers: ["flow/multiGate", "flow/multiGate.config:isLoop"], needs: ["flow/multiGate"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/multiGate" && n.configuration?.isLoop) n.configuration.isLoop.value[0] = false; } },
+  { id: "waitAll-one-input-short", description: "flow/waitAll completes after one input fewer", covers: ["flow/waitAll", "flow/waitAll.config:inputFlows"], needs: ["flow/waitAll"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/waitAll" && n.configuration?.inputFlows) n.configuration.inputFlows.value[0] -= 1; } },
   { id: "throttle-never-throttles", description: "flow/throttle lets every activation through (duration treated as 0)", covers: ["flow/throttle"], needs: ["flow/throttle"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/throttle" && n.values?.duration?.value && n.values.duration.value[0] > 0) n.values.duration.value[0] = 0; } },
   { id: "delay-ten-times-too-long", description: "flow/setDelay waits ten times the duration", covers: ["flow/setDelay"], needs: ["flow/setDelay"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/setDelay" && n.values?.duration?.value && n.values.duration.value[0] === 0.2) n.values.duration.value[0] = 2; } },
   { id: "cancelDelay-ignored", description: "flow/cancelDelay does nothing (null delay reference)", covers: ["flow/cancelDelay"], needs: ["flow/cancelDelay"], rewrite: (g) => editGraph(g, (n, _i, e) => (e.opOf(n) === "flow/cancelDelay" ? e.add({ ...n, values: { delay: { type: e.type("ref") } } }) : undefined)) },
@@ -272,7 +283,10 @@ const SCENARIO_MUTS: SMut[] = [
   { id: "event-payload-lost", description: "event/send delivers type-default payload values", covers: ["event/send"], needs: ["event/send"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "event/send" && n.values) for (const k of Object.keys(n.values)) n.values[k] = { type: n.values[k].type }; } },
 ];
 /** Mutants for a scenario module; `ids` are the cell ids' covers of the module. */
-export function scenarioMutants(covers: string[], cellIds: string[] = []): Mutant[] {
+export function scenarioMutants(covers: string[], cellIds: string[] = [], cells?: (p: Params) => CellDef[]): Mutant[] {
+  return [...baseScenarioMutants(covers, cellIds), ...(cells ? tableMutants(cells, true) : [])];
+}
+function baseScenarioMutants(covers: string[], cellIds: string[]): Mutant[] {
   return SCENARIO_MUTS.filter((m) => m.needs.some((x) => (x.startsWith("cell:") ? cellIds.includes(x.slice(5)) : covers.includes(`KHR_interactivity/node:${x}`)))).map((m) => ({
     id: m.id, description: m.description, covers: m.covers.map((x) => `KHR_interactivity/node:${x}`),
     mutate: (p: Params) => ({ ...p, mutant: m.id }), rewrite: (json: J) => m.rewrite(graphOf(json))

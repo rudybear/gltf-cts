@@ -89,7 +89,7 @@ function texUse(v: unknown, acc: { any: boolean; uv1: boolean } = { any: false, 
   return acc;
 }
 
-function addSphere(cell: CellBuilder, name: string, x: number, mat: MatSpec): number {
+export function addSphere(cell: CellBuilder, name: string, x: number, mat: MatSpec, y: number = Y0): number {
   const use = texUse(mat.extensions);
   const scene = cell.scene;
   const doc = scene.doc;
@@ -122,12 +122,12 @@ function addSphere(cell: CellBuilder, name: string, x: number, mat: MatSpec): nu
   };
   const material = materialIndex(scene, mat);
   const mesh = doc.push("meshes", { name, primitives: [{ attributes, indices: doc.addIndices16(idx), material, mode: 4 }] });
-  const node = scene.node({ name, mesh, translation: [x, Y0, R + 0.01] });
+  const node = scene.node({ name, mesh, translation: [x, y, R + 0.01] });
   cell.addChild(node);
   return node;
 }
 
-const matSpec = (name: string, m: Mat): MatSpec => ({ name, baseColorFactor: [0.8, 0.8, 0.8, 1], metallicFactor: 0, roughnessFactor: 1, ...m.base, ...(m.ext ? { extensions: m.ext } : {}) });
+export const matSpec = (name: string, m: Mat): MatSpec => ({ name, baseColorFactor: [0.8, 0.8, 0.8, 1], metallicFactor: 0, roughnessFactor: 1, ...m.base, ...(m.ext ? { extensions: m.ext } : {}) });
 
 function swatchBox(cell: CellBuilder, d: Design, x: number): Box {
   const z = d.shape === "sphere" ? R : (d.layer ?? 2) * 0.01;

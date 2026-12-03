@@ -1,7 +1,7 @@
 import { pretty } from "../builder/bytes";
 import type { Format } from "../builder/doc";
 import type { Box, MarkerMeta, OracleKind } from "../oracle/types";
-import type { Params } from "../features/types";
+import type { InteractivitySpec, Params } from "../features/types";
 
 export const GENERATOR_ID = "gltf-cts 0.1.0";
 export const SPEC_VERSION = "2.0";
@@ -43,7 +43,7 @@ export interface ManifestEntry {
   /** Camera tests: viewport size in pixels the oracle assumes (effective aspect ratio = width / height). */
   viewport?: { width: number; height: number };
   /** KHR_interactivity assets: start the graph and tick it at `tickHz` (default 60) up to `duration` seconds before capturing. */
-  interactivity?: { duration: number; tickHz?: number };
+  interactivity?: InteractivitySpec;
   /** Render width in pixels (default 400 for a cell, 800 for a sheet). */
   pixelWidth?: number;
   /** test-index.json tags (default ["testing", "core"]). */

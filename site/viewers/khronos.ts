@@ -7,10 +7,16 @@
  *    ambient light is uniform. The renderer still needs a loaded environment object, hence the tiny .hdr.
  *    (same neutral setup as harness/page/sample.ts, which drives the headless render harness)
  *  - Tone map NONE (linear, clamped; the renderer still encodes sRGB), clear colour #808080, no environment background.
+ *  - KHR_interactivity: the built-in graphController (GltfState.graphController) runs the graph: initializeGraphs + loadGraph
+ *    on load, resumeGraph (Play) / pauseGraph (Stop); renderFrame ticks it (simulateTick) from the Runner's frame loop.
+ *    Selection / hover: the renderer picks through a 1x1 id framebuffer: a click sets state.selectionPositions +
+ *    triggerSelection, pointer move sets state.hoverPositions (hover is computed when the graph has an onHoverIn / Out
+ *    node); both results go to graphController.receiveSelection / receiveHover. Details and gaps: interactivity.ts.
  *  - The renderer's wasm/worker files are served from ./viewers/khronos/libs/ (copied by the site build).
  */
 import { GltfState, GltfView } from "@khronosgroup/gltf-viewer";
-import type { Viewer, ViewerAnimation, ViewerId } from "./types";
+import { Runner, type PointerAt } from "./interactivity";
+import type { LoadOptions, Viewer, ViewerAnimation, ViewerId, ViewerInteractivity } from "./types";
 import { BACKGROUND_RGB, blobUrl, flatPngUrl, neutralHdr, orthoHalfExtents, stageSize } from "./staging";
 
 /* The package ships no type declarations. */
@@ -54,6 +60,12 @@ export class KhronosViewer implements Viewer {
   private loader!: Any;
   private urls: string[] = [];
   private selected: number | null = null;
+  onInteractivityChange?: () => void;
+  private run?: Runner;
+  private bytes?: Uint8Array;
+  private kind: "glb" | "gltf" = "glb";
+
+  get interactivity(): ViewerInteractivity | undefined { return this.run; }
 
   async mount(container: HTMLElement): Promise<void> {
     this.stage = container;
@@ -88,7 +100,10 @@ export class KhronosViewer implements Viewer {
     this.state.userCamera.type = "orthographic";
   }
 
-  async load(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void> {
+  async load(bytes: Uint8Array, kind: "glb" | "gltf", options?: LoadOptions): Promise<void> {
+    this.drop();
+    this.bytes = bytes;
+    this.kind = kind;
     const url = blobUrl(bytes, kind === "glb" ? "model/gltf-binary" : "model/gltf+json");
     try {
       const gltf = await this.loader.loadGltf(url);
@@ -97,7 +112,15 @@ export class KhronosViewer implements Viewer {
       if (this.state.sceneIndex >= gltf.scenes.length) this.state.sceneIndex = 0;
       // every animation enabled, the clock pinned to t = 0 (the panel scrubs it through animation().setTime)
       this.state.animationIndices = (gltf.animations ?? []).map((_: unknown, i: number) => i);
-      this.state.animationTimer.setTimeOverride(0);
+      const ext = gltf.extensions?.KHR_interactivity;
+      if (ext) {
+        // the graph owns the animations (animation/start): the timer runs from the first Play, frozen by Stop, restarted by Restart
+        const timer = this.state.animationTimer;
+        timer.clearTimeOverride();
+        timer.paused = true;
+        timer.reset();
+        this.state.animationIndices = [];
+      } else this.state.animationTimer.setTimeOverride(0);
       const size = stageSize(this.stage);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       this.canvas.width = Math.round(size.w * dpr);
@@ -116,12 +139,61 @@ export class KhronosViewer implements Viewer {
       }
       this.pickCamera();
       await this.draw();
+      if (ext) this.setupInteractivity(ext.graph ?? 0, options?.autoplay ?? true);
+      this.onInteractivityChange?.();
     } finally {
       URL.revokeObjectURL(url);
     }
   }
 
+  private setupInteractivity(graph: number, autoplay: boolean): void {
+    const gc = this.state.graphController;
+    const timer = this.state.animationTimer;
+    gc.initializeGraphs(this.state);
+    gc.loadGraph(graph);
+    if (gc.graphIndex === undefined) throw new Error("Khronos Sample Renderer rejected the KHR_interactivity graph (see the console)");
+    // graphController.receiveHover drops a pick that hit nothing, so onHoverOut would never fire when the pointer moves onto the
+    // background: report such a miss to the engine's own hover entry point (the same call receiveHover makes for a node).
+    this.state.enableHover = true;
+    this.state.hoverCallback = (info: { node?: unknown; controller: number }) => { if (!info.node) gc.decorator.hoverOn(undefined, info.controller); };
+    /** Canvas pixel position (origin top-left) of a pointer. */
+    const px = (p: PointerAt): { x: number; y: number } => ({ x: (p.x * this.canvas.width) / p.width, y: (p.y * this.canvas.height) / p.height });
+    this.run = new Runner(
+      "Khronos Sample Renderer: selection (click) and hover (pointer move) are resolved by the renderer's picking pass and delivered through graphController.receiveSelection / receiveHover; a hover pick that hits nothing is forwarded to the engine's hoverOn(undefined) here, because the controller itself ignores misses (no onHoverOut otherwise)",
+      this.canvas,
+      {
+        start: () => { timer.start(); gc.resumeGraph(); },
+        suspend: () => { gc.pauseGraph(); timer.pause(); },
+        resume: () => { timer.unpause(); gc.resumeGraph(); },
+        tick: () => this.view.renderFrame(this.state, this.canvas.width, this.canvas.height),
+        reload: () => this.reload(),
+        select: (p) => { this.state.selectionPositions[0] = px(p); this.state.triggerSelection = true; },
+        hover: (p) => {
+          this.state.hoverPositions[0] = p ? px(p) : { x: undefined, y: undefined };
+          if (!p) gc.decorator.hoverOn(undefined, 0);
+        }
+      },
+      () => this.onInteractivityChange?.()
+    );
+    if (autoplay) this.run.play();
+  }
+
+  /** The graph of the asset being replaced / cleared stops with it. */
+  private drop(): void {
+    if (!this.run) return;
+    this.state.enableHover = false;
+    this.state.hoverCallback = undefined;
+    this.run.dispose();
+    this.run = undefined;
+    this.state.graphController.stopGraphEngine();
+  }
+
+  private async reload(): Promise<void> {
+    if (this.bytes) await this.load(this.bytes, this.kind, { autoplay: true });
+  }
+
   animation(): ViewerAnimation | undefined {
+    if (this.run) return undefined;
     const anims: Any[] = this.state.gltf?.animations ?? [];
     if (!anims.length) return undefined;
     const duration = Math.max(0, ...anims.flatMap((a) => (a.channels ?? []).map((c: Any) => this.state.gltf.accessors[a.samplers[c.sampler].input].max?.[0] ?? 0)));
@@ -162,15 +234,18 @@ export class KhronosViewer implements Viewer {
   }
 
   clear(): void {
+    this.drop();
     this.state.gltf = undefined;
     // Rendering without a glTF would give a black frame: paint the shared background instead.
     const gl = this.canvas.getContext("webgl2")!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.clearColor(...BACKGROUND_RGB, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    this.onInteractivityChange?.();
   }
 
   dispose(): void {
+    this.drop();
     this.urls.forEach((u) => URL.revokeObjectURL(u));
     this.canvas.remove();
   }

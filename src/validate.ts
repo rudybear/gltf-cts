@@ -68,6 +68,8 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // gltf-validator 2.0.0-dev.3.10 does not know KHR_texture_basisu: rejects image/ktx2 and cannot sniff KTX2.
     if ((issue.code === "VALUE_NOT_IN_LIST" || issue.code === "IMAGE_UNRECOGNIZED_FORMAT") && /KHR_texture_basisu/.test(asset))
       return "validator does not know KHR_texture_basisu / KTX2";
+    // Interactivity_Ptr_Animation tests animation/start on KHR_animation_pointer channels, which the validator only partially validates.
+    if (issue.code === "INCOMPLETE_EXTENSION_SUPPORT" && /Interactivity_Ptr_Animation/.test(asset)) return "validator validates KHR_animation_pointer only partially";
     return undefined;
   }
   return undefined;

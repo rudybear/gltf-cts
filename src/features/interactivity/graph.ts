@@ -32,11 +32,20 @@ export interface Lit {
 export type Src = Sock | Lit;
 export const isSock = (s: Src): s is Sock => "node" in s;
 
+/** Operations defined by KHR_node_selectability / KHR_node_hoverability: the declaration needs `extension` and the output value sockets (their READMEs, "Interaction with KHR_interactivity"). */
+export const EXTENSION_OPS: Record<string, { extension: string; outputs: Record<string, Sig> }> = {
+  "event/onSelect": { extension: "KHR_node_selectability", outputs: { selectedNode: "ref", controllerIndex: "int", selectionPoint: "float3", selectionRayOrigin: "float3", event: "ref" } },
+  "event/onHoverIn": { extension: "KHR_node_hoverability", outputs: { hoveredNode: "ref", controllerIndex: "int", event: "ref" } },
+  "event/onHoverOut": { extension: "KHR_node_hoverability", outputs: { hoveredNode: "ref", controllerIndex: "int", event: "ref" } }
+};
+
 export interface GNode {
   declaration: number;
   configuration?: Record<string, { value: (number | boolean | string)[] }>;
   values?: Record<string, unknown>;
   flows?: Record<string, { node: number; socket?: string }>;
+  /** `extras.cts` names the cell whose operation this node is (the node under test); graph mutants (mutantsTable.ts) rewrite only tagged nodes. */
+  extras?: { cts: string };
 }
 
 export interface NodeOpts {
@@ -47,7 +56,7 @@ export interface NodeOpts {
 
 export class GraphBuilder {
   types: { signature: string }[] = [];
-  decls: { op: string }[] = [];
+  decls: { op: string; extension?: string; outputValueSockets?: Record<string, { type: number }> }[] = [];
   nodes: GNode[] = [];
   variables: { type: number; name?: string; value?: (number | boolean | string)[] }[] = [];
   events: { id?: string; name?: string; values?: Record<string, { type: number; value?: (number | boolean | string)[] }> }[] = [];
@@ -64,7 +73,11 @@ export class GraphBuilder {
   }
   decl(op: string): number {
     let i = this.decls.findIndex((d) => d.op === op);
-    if (i < 0) i = this.decls.push({ op }) - 1;
+    if (i < 0) {
+      // operations of additional interactivity extensions carry `extension` and their output sockets (spec l.5108-5160)
+      const ext = EXTENSION_OPS[op];
+      i = this.decls.push(ext ? { op, extension: ext.extension, outputValueSockets: Object.fromEntries(Object.entries(ext.outputs).map(([k, sig]) => [k, { type: this.type(sig) }])) } : { op }) - 1;
+    }
     return i;
   }
 
@@ -140,6 +153,11 @@ export class GraphBuilder {
   val(op: string, values: Record<string, Src>, config?: NodeOpts["config"]): Sock {
     return this.out(this.node(op, { values, config }));
   }
+  /** Mark node `n` as the operation under test of cell `cellId` (`extras.cts`). */
+  tag(n: number, cellId: string): number {
+    this.nodes[n].extras = { cts: cellId };
+    return n;
+  }
   /** Connect an output flow socket to the `in` (or named) input flow of a LATER node. */
   link(from: number, socket: string, to: number, toSocket?: string): void {
     if (to <= from) throw new Error(`flow ${from}.${socket} -> ${to}: target must be a later node`);
@@ -167,6 +185,9 @@ export class GraphBuilder {
   and(parts: Src[]): Src {
     if (!parts.length) return this.b(true);
     return parts.reduce((acc, p) => this.val("math/and", { a: acc, b: p }));
+  }
+  or2(a: Src, b: Src): Src {
+    return this.val("math/or", { a, b });
   }
   not(a: Src): Src {
     return this.val("math/not", { a });

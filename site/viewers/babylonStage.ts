@@ -83,13 +83,14 @@ export function createBabylonStage(canvas: HTMLCanvasElement): BabylonStage {
 let loadCounter = 0;
 
 /** Load a GLB (bytes) or a text .gltf (bytes, wrapped in a File: the only text source the loader accepts) into the scene. */
-export async function loadIntoScene(scene: Scene, bytes: Uint8Array, kind: "glb" | "gltf"): Promise<AssetContainer> {
+export async function loadIntoScene(scene: Scene, bytes: Uint8Array, kind: "glb" | "gltf", options: { autoStartInteractivity?: boolean } = {}): Promise<AssetContainer> {
   // The file name must be unique per load: the loader names embedded images after it ("<file>#image0"), and the
   // engine's texture cache is keyed by that name, so a reused name returns the PREVIOUS asset's textures.
   const source = kind === "glb" ? bytes : new File([bytes.slice().buffer], `model-${++loadCounter}.gltf`, { type: "model/gltf+json" });
   const container = await LoadAssetContainerAsync(source, scene, {
     pluginExtension: kind === "glb" ? ".glb" : ".gltf",
-    pluginOptions: { gltf: { animationStartMode: 0 } }
+    // KHR_interactivity autostarts by default (the render harness relies on it); the site viewer starts the graph itself (Play / Restart)
+    pluginOptions: { gltf: { animationStartMode: 0, ...(options.autoStartInteractivity === false ? { extensionOptions: { KHR_interactivity: { autoStart: false } } } : {}) } }
   });
   container.addAllToScene();
   await scene.whenReadyAsync();
@@ -97,7 +98,7 @@ export async function loadIntoScene(scene: Scene, bytes: Uint8Array, kind: "glb"
 }
 
 /** World-space (Babylon, handedness-converted) bounds of the container's geometry; +/-0.5 when it holds none. */
-export function worldBounds(container: AssetContainer): { min: Vector3; max: Vector3 } {
+export function worldBounds(container: Pick<AssetContainer, "meshes">): { min: Vector3; max: Vector3 } {
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = new Vector3(-Infinity, -Infinity, -Infinity);
   for (const m of container.meshes) {
@@ -115,7 +116,7 @@ export function worldBounds(container: AssetContainer): { min: Vector3; max: Vec
 const pointersOf = (c: Camera): string[] => (c as unknown as { _internalMetadata?: { gltf?: { pointers?: string[] } } })._internalMetadata?.gltf?.pointers ?? [];
 
 /** The Babylon camera the glTF loader made for glTF camera `index`, if any. */
-export function gltfCameraOf(container: AssetContainer, index: number): Camera | undefined {
+export function gltfCameraOf(container: Pick<AssetContainer, "cameras">, index: number): Camera | undefined {
   return container.cameras.find((c) => pointersOf(c).includes(`/cameras/${index}`));
 }
 

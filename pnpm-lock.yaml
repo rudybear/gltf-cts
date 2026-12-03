@@ -410,30 +410,30 @@ packages:
     os: [win32]
 
   '@gltfi/ir@file:vendor/gltfi-ir-0.0.1.tgz':
-    resolution: {integrity: sha512-7Mctm95P3+NXtEHwBcy4UNJp/thD9Tcn/gPaygUSFm1m3qxwlJJwMTYPDI48cCjqn01zjj0dhY1/vE7gSrCZKg==, tarball: file:vendor/gltfi-ir-0.0.1.tgz}
+    resolution: {integrity: sha512-/1hYFsEVwTkd7S68cosdQrei+El38VqrQLzRi4ATKkD4MO9/oX2Y3KBO6FsG10F5F3uLmvxU2qGw/Im04UBC8w==, tarball: file:vendor/gltfi-ir-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/kernel@file:vendor/gltfi-kernel-0.0.1.tgz':
-    resolution: {integrity: sha512-ONMis1nxXdX7FS0PiJmkMMaWKToslmAOEYXljTSz85xm/Ci52qZDE4GZE17Q3JLo02BYk0pGTIfb8fcC4rkacA==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
+    resolution: {integrity: sha512-M9xI0VBXqW9lGNNU/3kS6tJ73D2ZlGj0cEMWd6NBPMMDFKPNZLFB6qr/0mCG2UlBTa2bFK9kZT9WMS84V8RWCA==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/parse-ts@file:vendor/gltfi-parse-ts-0.0.1.tgz':
-    resolution: {integrity: sha512-8TbCnlSL1DB1NgWOFUuz7ZgjWTnf9BIVOzhZP+GNO6rrtTGOWatYY6AMQeTIfTn9Yrc3IEaylDpUdk8Yxaqzwg==, tarball: file:vendor/gltfi-parse-ts-0.0.1.tgz}
+    resolution: {integrity: sha512-wCSgrCcHA1A01ZPwkJzI9c7lu+GCFDCr0fsyITNyE/Huf94RnbO4RrBDAjVbkY+mknHIE94VZznNVLSIPGG2mw==, tarball: file:vendor/gltfi-parse-ts-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.0.tgz':
-    resolution: {integrity: sha512-zvrtmpf72W/0wavF9EkM/3fPUm5DzUtV1Sw+NBAbFpCSMNggVvH5y76L1ZGSVJ72fEhW4xNq3SMIH3Um3IELeg==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
+    resolution: {integrity: sha512-i9LtnAWUHRGBJXQ1QEiO73i9aldzZ01dkVnMZvOKl+hVpOx4v3owNuK4UOTiDMBGZpamIiq7MqSf7B6Ya/41Xg==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
     version: 0.3.0
 
   '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.0.tgz':
-    resolution: {integrity: sha512-l2zB/IQhWmrnmQGUWPRVoEs9AjeH0Ei1ueLBRybGOx4N+otsAzt0B+b7zTtAI/YURy/RljQgtIcYXy0i0+tTXw==, tarball: file:vendor/gltfi-three-adapter-0.2.0.tgz}
+    resolution: {integrity: sha512-dclMUsQd8CqZP0LQ90CvVadL4XaYpzVwZ7M+c6ouo1hlyaLjVMWU/zsE/4HLylPUss+aGkfgIpKxc/A+CFYPuA==, tarball: file:vendor/gltfi-three-adapter-0.2.0.tgz}
     version: 0.2.0
     engines: {node: '>=18'}
     peerDependencies:
       three: '>=0.180.0'
 
   '@gltfi/verify@file:vendor/gltfi-verify-0.0.1.tgz':
-    resolution: {integrity: sha512-Op70nvPw4r+tcDa8rT0Wgrd94NzEEREEAN6DlNFjEphAAdNTx5EpAeXoyghnOZjOPQhM9yZ2eYnPuVsVFzcgsg==, tarball: file:vendor/gltfi-verify-0.0.1.tgz}
+    resolution: {integrity: sha512-9uc77uZ+YUI9pmY6xM052l2cVcgJZ2qtffND+OrdOQApVwhawIFsC+jsbtInTHf7n/50rrGbvoDve/IBS3QBZQ==, tarball: file:vendor/gltfi-verify-0.0.1.tgz}
     version: 0.0.1
 
   '@google/model-viewer@4.4.0':

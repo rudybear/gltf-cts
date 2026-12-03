@@ -44,6 +44,10 @@ export interface Preview {
   clear(): void;
   /** Names of the glTF cameras of the loaded model, by glTF camera index. */
   cameras(): string[];
+  /** Re-render the current model with the current camera and framing (no re-framing: moving nodes do not zoom the view). */
+  render(): void;
+  /** The camera the site view is rendered through now (free front camera or the selected glTF camera). */
+  activeCamera(): Camera;
   /** Render through glTF camera `index` (null = the free front camera); effective aspect per spec (camera's aspectRatio, else the canvas'). */
   setCamera(index: number | null): void;
   /**
@@ -59,7 +63,7 @@ export interface PreviewHooks {
   /** Called once with the GLTFLoader (register loader plugins). */
   configureLoader?(loader: GLTFLoader): void;
   /** Called after a model was parsed and shown; may run asynchronous scene updates (graph ticks). The preview redraws afterwards. */
-  afterLoad?(gltf: GLTF, root: Object3D, redraw: () => void): void | Promise<void>;
+  afterLoad?(gltf: GLTF, root: Object3D, redraw: () => void, camera: Camera): void | Promise<void>;
   /** Called before the current model is replaced / cleared (stop a running graph). */
   beforeUnload?(): void;
 }
@@ -249,6 +253,12 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
       cameraDefs = [];
       renderer.render(scene, camera);
     },
+    render() {
+      if (!current) return;
+      if (selected !== null && gltfCameras[selected]) renderThrough(selected, canvas.width, canvas.height);
+      else { renderer.render(scene, camera); canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1); }
+    },
+    activeCamera: () => (selected !== null && gltfCameras[selected] ? gltfCameras[selected] : camera),
     pickAt(px, py) {
       if (!current || !parser) return [];
       const ndc = new Vector2((px / canvas.width) * 2 - 1, -((py / canvas.height) * 2 - 1));
@@ -276,7 +286,7 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
     async loadBytes(bytes, kind, fixed, time) {
       show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)), fixed);
       if (hooks.afterLoad && lastGltf && current) {
-        await hooks.afterLoad(lastGltf, current, () => redraw());
+        await hooks.afterLoad(lastGltf, current, () => redraw(), camera);
         redraw();
       }
       if (time !== undefined && mixer) {

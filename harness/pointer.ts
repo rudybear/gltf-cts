@@ -13,7 +13,7 @@ import { expectedPick } from "../src/oracle/picking";
 import { fitCamera, imageSize, projectPoint } from "./camera";
 import { launch, openRenderer } from "./browser";
 import { startPageServer } from "./server";
-import type { InputStep } from "./page/types";
+import type { InputEvent } from "../src/features/types";
 
 const FLAGS: Record<string, { ext: string; prop: string }> = {
   "ext.nodeSelectability": { ext: "KHR_node_selectability", prop: "selectable" },
@@ -41,9 +41,9 @@ export async function main(argv: string[]): Promise<number> {
       const size = imageSize(cam, 400);
       // centre of the check plate (inside every plate) and a point on the backplate outside the plates (cell is 1 x 1, plates at most 0.86)
       const spots: [number, number][] = [[0, 0], [-0.46, 0.46]];
-      const input: InputStep[] = spots.flatMap(([wx, wy]) => {
+      const input: InputEvent[] = spots.flatMap(([wx, wy]) => {
         const [x, y] = projectPoint(cam, size, wx, wy);
-        return [{ type: "move" as const, x, y }, { type: "click" as const, x, y }];
+        return [{ kind: "move" as const, x, y }, { kind: "click" as const, x, y }];
       });
       const r = await page.render({ gltf: JSON.stringify(json), width: size.width, height: size.height, camera: cam, input });
       // a click step also moves the pointer first, so match records by type and position instead of by index

@@ -137,7 +137,7 @@ function renderAsset(
       name, group: f.group, featureId: f.id, layout, params, oracle: f.oracle, bounds: asset.bounds, markers: asset.markers,
       ...(layout === "cell" && f.times ? { times: f.times(params) } : {}),
       ...(layout === "cell" && f.variant ? { variant: f.variant(params) } : {}),
-      ...(layout === "cell" && f.interactivity ? { interactivity: f.interactivity(params) } : {}),
+      ...(layout === "cell" && f.interactivity ? { interactivity: f.interactivity(params, { bounds: asset.bounds }) } : {}),
       ...(layout === "cell" && f.pixelWidth ? { pixelWidth: f.pixelWidth } : {}),
       ...(layout === "cell" && f.tags ? { tags: f.tags(params) } : {}),
       mutants: layout === "cell" ? mutantsFor(f, params) : [], files: entryFiles, metadata: metaRel, ...extra

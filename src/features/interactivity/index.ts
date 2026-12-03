@@ -39,18 +39,27 @@ export const interactivityMathMisc = defineGridModule({
   id: "interactivity.math.misc", group: "Interactivity_Math_Misc",
   summary: "KHR_interactivity constants, math/select, math/switch (configuration forms), math/random and ref/eq.",
   mutants: (c) => graphMutants(c),
+  coverNotes: { "KHR_interactivity/node:math/select#ref": "references cannot be written as constants: both options are null, so no rewrite of the node changes the result", "KHR_interactivity/node:math/switch#ref": "references cannot be written as constants: all options are null, so no rewrite of the node changes the result" },
   cells: () => [...constantCells(), ...selectCells(), ...switchCells(), ...randomCells()]
 });
 export const interactivityMathEdge = defineGridModule({
   id: "interactivity.math.edge", group: "Interactivity_Math_Edge",
   summary: "Spec-defined overloads some implementations reject at load: scalar float length / normalize / dot, float2 and float3 math/transform.",
+  mutants: (c) => graphMutants(c),
   cells: () => cellsOf(vectorSpecs(), true)
 });
 import "./scenarios";
+import "./inputSmoke";
 export const interactivityFlow = defineGridModule({
   id: "interactivity.flow", group: "Interactivity_Flow",
   summary: "KHR_interactivity control flow, state and events: sequence (socket order), branch, switch, while, for, doN, multiGate, waitAll, throttle, setDelay / cancelDelay, variables, variable/interpolate, onTick, onStart order, custom events, debug/log. Order logs and counters are checked inside the graph.",
-  mutants: (c) => scenarioMutants(c({ set: "01" }).flatMap((x) => x.covers), c({ set: "01" }).map((x) => x.id)),
+  mutants: (c) => scenarioMutants(c({ set: "01" }).flatMap((x) => x.covers), c({ set: "01" }).map((x) => x.id), c),
+  coverNotes: {
+    "KHR_interactivity/node:flow/multiGate.config:isRandom": "the order of random mode is unspecified: a sequential engine is a valid random one, so no deterministic rewrite can be told apart from it",
+    "KHR_interactivity/node:debug/log": "log output is not observable from inside the graph: a graph rewrite cannot show it",
+    "KHR_interactivity/node:debug/log.config:severity": "log output is not observable from inside the graph",
+    "KHR_interactivity/node:debug/log.config:message": "log output is not observable from inside the graph"
+  },
   cells: () => [...flowCells(), ...flowCells2()]
 });
 export const interactivityDefaults = defineGridModule({
@@ -58,3 +67,13 @@ export const interactivityDefaults = defineGridModule({
   summary: "KHR_interactivity JSON syntax defaults: a value reference without `socket` reads `value`, a flow target without `socket` is the `in` input. Kept apart because some engines do not apply the defaults.",
   cells: () => defaultSocketCells()
 });
+import "./ptr";
+import { degenerateCells } from "./degenerateCases";
+import { degenerateMutants } from "./mutantsTable";
+export const interactivityMathDegenerate = defineGridModule({
+  id: "interactivity.math.degenerate", group: "Interactivity_Math_Degenerate",
+  summary: "KHR_interactivity degenerate inputs whose result the spec defines: quatFromDirections (parallel, antiparallel), quatToAxisAngle (identity, non-unit), slerp (zero-length, parallel, antipodal), matDecompose (zero scale, negative determinant, shear), normalize and inverse of zero / NaN / infinite input, smoothStep with a >= b, clamp with b > c, and invalid (NaN / infinite / negative) durations. Implementation-defined results are checked through the invariants the spec guarantees.",
+  mutants: (c) => degenerateMutants(c),
+  cells: () => degenerateCells()
+});
+import "./events";

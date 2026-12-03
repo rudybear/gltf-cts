@@ -1,7 +1,7 @@
 import type { CellBuilder } from "../cell/cell";
 import type { Doc, Format } from "../builder/doc";
 import type { EvalOptions } from "../oracle/sceneEval";
-import type { Colour, MarkerMeta, OracleKind } from "../oracle/types";
+import type { Box, Colour, MarkerMeta, OracleKind } from "../oracle/types";
 import type { Where } from "../permute";
 
 export type AxisValue = string | number | boolean;
@@ -37,6 +37,27 @@ export interface Mutant {
 
 /** Loosely typed glTF JSON, as seen by mutant rewrites. */
 export type GltfJson = Record<string, any>;
+
+/**
+ * One scripted pointer event of an interactivity render, in VIEWPORT pixels (origin top-left of the canvas = the render width x height).
+ * `t` is seconds on the harness's fake clock (the one `interactivity.duration` advances in steps of 1 / tickHz): the event is delivered after the
+ * first frame step whose fake time is >= t (t <= 0: right after the graph started, before the first step) and before the next frame; events with
+ * equal t keep array order. `click` = move + down + up at (x, y); `down` / `up` first move the pointer to (x, y) when it is elsewhere.
+ */
+export interface InputEvent {
+  /** Required with `interactivity` (fake-clock time). Without `interactivity` (no clock: the three.js pick-recorder proof of concept, harness/pointer.ts) events run in array order right after loading and `t` is ignored. */
+  t?: number;
+  kind: "move" | "down" | "up" | "click";
+  x: number;
+  y: number;
+}
+
+/** What the render harness needs to run an interactivity asset: duration (s), tick rate (default 60 Hz) and optional scripted pointer input. */
+export interface InteractivitySpec {
+  duration: number;
+  tickHz?: number;
+  input?: InputEvent[];
+}
 
 export interface FeatureModule {
   /** Stable id, e.g. "sampler.wrap". */
@@ -100,7 +121,7 @@ export interface FeatureModule {
    * KHR_interactivity assets: the render harness starts the graph, advances time in fixed ticks up to `duration` seconds
    * (default tick rate 60 Hz), then captures. Also recorded in the manifest.
    */
-  interactivity?(p: Params): { duration: number; tickHz?: number };
+  interactivity?(p: Params, view?: { bounds: Box }): InteractivitySpec;
   /** Extra files next to the asset (relative to the output root), e.g. the corpus-style test-Json of interactivity assets. */
   extraFiles?(p: Params, name: string, doc: Doc): Record<string, Uint8Array>;
   /** Tags written to the root test-index.json (default ["testing", "core"]). */
