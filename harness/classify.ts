@@ -34,7 +34,7 @@ export interface MarkerStats extends RegionStats {
   forbidRed?: true;
   /** Animated marker (a frame of `MarkerMeta.timed`): any failing sample point counts (see THRESHOLDS.timedGreenMin). */
   timed?: true;
-  /** comparePair only: reference marker id and max-channel difference of the mean colours. */
+  /** comparePair / mustDiffer only: reference marker id and max-channel difference of the mean colours. */
   pair?: { with: string; diff: number };
 }
 
@@ -90,7 +90,7 @@ export function markerStats(img: Pixels, size: { width: number; height: number }
     : projectBox(cam, size, m.box);
   let region: RegionStats;
   let mode: MarkerStats["mode"];
-  if (m.samplePoints?.length && m.oracle !== "comparePair" && m.oracle !== "goldenOnly") {
+  if (m.samplePoints?.length && m.oracle !== "comparePair" && m.oracle !== "mustDiffer" && m.oracle !== "goldenOnly") {
     mode = "points";
     const w = rect.x1 - rect.x0;
     const h = rect.y1 - rect.y0;
@@ -113,7 +113,7 @@ export function markerStats(img: Pixels, size: { width: number; height: number }
 export function assetStats(img: Pixels, size: { width: number; height: number }, cam: OrthoCamera, markers: MarkerMeta[], t: Thresholds = THRESHOLDS): MarkerStats[] {
   const stats = markers.map((m) => markerStats(img, size, cam, m, t));
   markers.forEach((m, i) => {
-    if (m.oracle !== "comparePair" || !m.pairWith) return;
+    if ((m.oracle !== "comparePair" && m.oracle !== "mustDiffer") || !m.pairWith) return;
     const j = markers.findIndex((o, k) => k !== i && o.id === m.pairWith && o.cell === m.cell);
     if (j >= 0) stats[i].pair = { with: m.pairWith, diff: colourDistance(stats[i].mean, stats[j].mean) };
   });
@@ -121,7 +121,7 @@ export function assetStats(img: Pixels, size: { width: number; height: number },
 }
 
 /** goldenOnly markers (and comparePair markers without a resolvable reference) carry no assertion. */
-export const isAsserted = (s: MarkerStats): boolean => (s.oracle === "comparePair" ? !!s.pair : s.oracle !== "goldenOnly");
+export const isAsserted = (s: MarkerStats): boolean => (s.oracle === "comparePair" || s.oracle === "mustDiffer" ? !!s.pair : s.oracle !== "goldenOnly");
 
 /** Real asset: does this marker show what a correct viewer shows? */
 export function markerPasses(s: MarkerStats, t: Thresholds = THRESHOLDS): boolean {
@@ -129,6 +129,8 @@ export function markerPasses(s: MarkerStats, t: Thresholds = THRESHOLDS): boolea
   if (s.forbidRed) return s.fRed <= t.realRedMax;
   if (s.timed) return s.fGreen >= t.timedGreenMin && s.fRed <= t.timedRedMax;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff <= t.pairTolerance;
+  // mustDiffer: the extension (or parameter) must change the look by more than the tolerance
+  if (s.oracle === "mustDiffer") return !!s.pair && s.pair.diff > t.differMin;
   // mustRefuse: the render must NOT show the red X (a correct viewer refuses to load; one that loads anyway shows it)
   if (s.oracle === "mustRefuse") return s.fRed < t.mutantRedMin;
   return s.fGreen >= (s.mode === "points" ? t.pointsGreenMin : t.realGreenMin) && s.fRed <= t.realRedMax;
@@ -140,6 +142,7 @@ export function markerCatches(s: MarkerStats, t: Thresholds = THRESHOLDS): boole
   if (s.forbidRed) return s.fRed >= t.mutantRedMin;
   if (s.timed) return s.fGreen < t.timedGreenMin || s.fRed > t.timedRedMax;
   if (s.oracle === "comparePair") return !!s.pair && s.pair.diff > t.pairTolerance;
+  if (s.oracle === "mustDiffer") return !!s.pair && s.pair.diff <= t.pairTolerance;
   if (s.oracle === "mustRefuse") return s.fRed >= t.mutantRedMin;
   return s.fRed >= (s.mode === "points" ? t.pointsRedMin : t.mutantRedMin) || s.fGreen < (s.mode === "points" ? t.pointsGreenMin : t.mutantGreenMax);
 }

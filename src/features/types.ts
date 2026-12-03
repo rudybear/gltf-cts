@@ -79,8 +79,12 @@ export interface FeatureModule {
    * Staging hint for the render harness: "lit" renders with a fixed directional light plus a dim ambient (see
    * harness/page/*) instead of the default flat ambient. A function decides per permutation; a sheet is lit only when
    * every cell is. Needed by oracles that compare shading (normals, tangents, metalness, back faces).
+   * "env": image-based lighting from the deterministic procedural environment of src/oracle/env.ts (no ambient light, no sun), for
+   * extensions that only show in specular reflections (clearcoat, sheen, specular, iridescence, anisotropy, ior).
+   * "furnace": a UNIFORM white environment (radiance 1 in every direction) as the only light: albedo-exact matte shading, light behind a plate equal
+   * to light in front of it. Needed where an engine only refracts / transmits when an environment exists (Babylon.js) and by diffuse transmission.
    */
-  lighting?: "lit" | ((p: Params) => "lit" | undefined);
+  lighting?: "lit" | "env" | "furnace" | ((p: Params) => "lit" | "env" | "furnace" | undefined);
   /**
    * "glb": the render harness loads the glTF-Binary rendition instead of the embedded .gltf, because the oracle is about the
    * container (chunk layout, padding). Mutants of such a module use `rewriteGlb`.

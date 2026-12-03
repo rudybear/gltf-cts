@@ -3,6 +3,7 @@
  * HDR to load), no punctual lights, no tone mapping, camera = the orthographic camera node the driver injected.
  */
 import { GltfState, GltfView } from "@khronosgroup/gltf-viewer";
+import { envHdr } from "../../src/oracle/env";
 import { capture } from "./capture";
 import { LIT, normalised } from "./lighting";
 import "./types";
@@ -31,15 +32,21 @@ function whiteHdr(): ArrayBuffer {
   for (let i = head.length; i < out.length; i += 4) out.set([128, 128, 128, 129], i);
   return out.buffer;
 }
-function whitePngDataUrl(): string {
+function whitePngDataUrl(level = 255): string {
   const c = document.createElement("canvas");
   c.width = c.height = 8;
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = `rgb(${level},${level},${level})`;
   ctx.fillRect(0, 0, 8, 8);
   return c.toDataURL("image/png");
 }
-const envReady = loader.loadEnvironment(whiteHdr(), { lut_sheen_E_file: whitePngDataUrl() }).then((e: unknown) => { state.environment = e; });
+const lut = whitePngDataUrl();
+const whiteEnv = loader.loadEnvironment(whiteHdr(), { lut_sheen_E_file: lut });
+/** "env" staging: the procedural environment of src/oracle/env.ts (a flat .hdr), the only light. */
+// The package does not ship the Charlie-sheen directional albedo LUT (lut_sheen_E.png). A flat 0.2 stands in for it (typical E of a
+// rough sheen lobe); the flat white one above would make the sheen albedo scaling (1 - max3(sheenColor) * E) black out the base layer.
+const gradientEnv = loader.loadEnvironment(envHdr().slice().buffer, { lut_sheen_E_file: whitePngDataUrl(51) });
+const envReady = Promise.all([whiteEnv, gradientEnv]);
 const dbg = gl.getExtension("WEBGL_debug_renderer_info");
 
 /**
@@ -64,7 +71,10 @@ function withSun(json: Record<string, any>): Record<string, any> { // eslint-dis
 }
 
 window.harnessRender = async (req) => {
-  await envReady;
+  const [white, gradient] = await envReady;
+  const env = req.lighting === "env"; // "furnace" is what the flat staging already is here: a uniform white environment
+  state.environment = env ? gradient : white;
+  rp.useUniformEnvironment = !env;
   canvas.width = req.width;
   canvas.height = req.height;
   const lit = req.lighting === "lit";
