@@ -46,6 +46,10 @@ export interface DocImage {
   name: string;
   bytes: Uint8Array;
   mimeType: "image/png" | "image/jpeg" | "image/ktx2";
+  /** File name of the sidecar written in the `glTF` folder layout (default `<name>.png|jpg|ktx2`): fixtures of media types derived from the first bytes (no extension, a misleading one). */
+  fileName?: string;
+  /** Media type written into the data URI header (default `mimeType`; "" omits it: `data:;base64,...`): the header of a data URI that does not name the image type. */
+  dataMime?: string;
   /**
    * Force how the image is referenced: "uri" (separate file; only honoured in the `glTF` folder
    * layout), "bufferView", or "dataUri" (not honoured inside a GLB). Where a forced source cannot be
@@ -162,8 +166,8 @@ export class Doc {
           (json.bufferViews ??= []).push({ buffer: 0, byteOffset, byteLength: img.bytes.length });
           return withExt({ name: img.name, bufferView: json.bufferViews.length - 1, mimeType: img.mimeType });
         }
-        if (src === "dataUri" || (!src && format === "glTF-Embedded")) return withExt({ name: img.name, uri: dataUri(img.bytes, img.mimeType) });
-        const file = `${img.name}.${img.mimeType === "image/png" ? "png" : img.mimeType === "image/ktx2" ? "ktx2" : "jpg"}`;
+        if (src === "dataUri" || (!src && format === "glTF-Embedded")) return withExt({ name: img.name, uri: dataUri(img.bytes, img.dataMime ?? img.mimeType) });
+        const file = img.fileName ?? `${img.name}.${img.mimeType === "image/png" ? "png" : img.mimeType === "image/ktx2" ? "ktx2" : "jpg"}`;
         sidecars.push([file, img.bytes]);
         return withExt({ name: img.name, uri: file });
       });

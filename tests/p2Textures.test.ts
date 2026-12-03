@@ -96,3 +96,28 @@ describe("Texture_SharedTexture (texture.sharedTexture)", () => {
     expect(valid.length).toBe(1);
   });
 });
+
+import { RGBAImage } from "../src";
+import { encodeJpeg } from "../src/raster/jpeg";
+describe("Texture_ImageOpaque (texture.imageOpaque)", () => {
+  it("correct reading green; every mutant bites (grey as red only is dark, not red)", () => {
+    const { valid } = proveModule("texture.imageOpaque", { allowNoRed: ["grey-as-red-only"] });
+    expect(valid.length).toBe(5);
+  });
+  it("the JPEG encoder writes the one-component and progressive variants the cells name", () => {
+    const img = new RGBAImage(16, 16, [10, 200, 30, 255]);
+    const markers = (b: Uint8Array): number[] => { const out: number[] = []; for (let i = 0; i + 1 < b.length; i++) if (b[i] === 0xff && b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) out.push(b[i + 1]); return out; };
+    const nf = (b: Uint8Array): number => { for (let i = 0; i + 1 < b.length; i++) if (b[i] === 0xff && b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) return b[i + 9]; return -1; };
+    expect([markers(encodeJpeg(img)), nf(encodeJpeg(img))]).toEqual([[0xc0], 3]);
+    expect([markers(encodeJpeg(img, 92, { progressive: true })), nf(encodeJpeg(img, 92, { progressive: true }))]).toEqual([[0xc2], 3]);
+    expect([markers(encodeJpeg(img, 92, { grey: true })), nf(encodeJpeg(img, 92, { grey: true }))]).toEqual([[0xc0], 1]);
+    // the default encoder output is unchanged by the options
+    expect(Array.from(encodeJpeg(img)).length).toBe(Array.from(encodeJpeg(img, 92, {})).length);
+  });
+});
+describe("Texture_ImageMime (texture.imageMime)", () => {
+  it("correct reading green; the viewer that cannot type the image shows red", () => {
+    const { valid } = proveModule("texture.imageMime");
+    expect(valid.length).toBe(6);
+  });
+});

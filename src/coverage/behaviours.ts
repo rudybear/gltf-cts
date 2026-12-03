@@ -128,6 +128,10 @@ export const BEHAVIOURS: SpecItem[] = [
   b("min-filter-nearest-pure", "Textures/Images/Samplers", "SHOULD (l.2551): a NEAREST minFilter selects a single texel per sample: a minified texture shows pure texel colours, not an average", "Samplers (Filtering)"),
   b("image-two-samplers", "Textures/Images/Samplers", "A texture is an image plus a sampler: one image shared by two textures with different samplers keeps each texture's own wrap / filter modes (l.2332-2372)", "Textures"),
   b("same-texture-two-transfer-functions", "Textures/Images/Samplers", "SHOULD NOT but allowed (l.2667): one texture used by slots with different transfer functions (sRGB emissive / baseColor, linear normal / occlusion / metallic-roughness) is decoded per slot", "Reference: textureInfo"),
+  b("image-without-alpha-opaque", "Textures/Images/Samplers", "A PNG with neither an alpha channel nor a tRNS chunk, and every JPEG, is fully opaque: alpha 1.0, also under BLEND (l.2466, l.2516)", "Images, PNG / JPEG Support"),
+  b("jpeg-grey-expansion", "Textures/Images/Samplers", "A JPEG with one image component (Y) gives R = G = B = Y (l.2514)", "Images, JPEG Support"),
+  b("jpeg-progressive", "Textures/Images/Samplers", "JPEG start-of-frame markers SOF0, SOF1 and SOF2 are allowed: a progressive JPEG (SOF2) decodes (l.2520)", "Images, JPEG Support"),
+  b("image-media-type-sniffed", "Textures/Images/Samplers", "SHOULD (l.2438): when the media type is needed and not given by mimeType, it is derived from the first bytes of the resource (PNG signature, JPEG FF D8 FF), not from a data URI header or a file extension", "Images"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

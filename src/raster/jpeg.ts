@@ -104,8 +104,15 @@ const be16 = (n: number): number[] => [(n >> 8) & 255, n & 255];
 const seg = (marker: number, data: number[]): number[] => [0xff, marker, ...be16(data.length + 2), ...data];
 const nbits = (v: number): number => (v === 0 ? 0 : 32 - Math.clz32(Math.abs(v)));
 
-/** Encode an opaque RGB view of `img` (alpha ignored) as a baseline JPEG. quality 1..100. */
-export function encodeJpeg(img: RGBAImage, quality = 92): Uint8Array {
+export interface JpegOptions {
+  /** One image component (Y only, JFIF greyscale): decoders give R = G = B = Y (spec l.2514). `img` is read through its luma. */
+  grey?: boolean;
+  /** SOF2 progressive JPEG (spectral selection only: a DC scan, then two AC scans per component). */
+  progressive?: boolean;
+}
+
+/** Encode an opaque RGB view of `img` (alpha ignored) as a baseline JPEG (or, with `opts`, a one-component or progressive one). quality 1..100. */
+export function encodeJpeg(img: RGBAImage, quality = 92, opts: JpegOptions = {}): Uint8Array {
   const q = Math.min(100, Math.max(1, Math.round(quality)));
   const scale = q < 50 ? 5000 / q : 200 - q * 2;
   const mk = (t: number[]) => t.map((v) => Math.min(255, Math.max(1, Math.floor((v * scale + 50) / 100))));
@@ -113,61 +120,104 @@ export function encodeJpeg(img: RGBAImage, quality = 92): Uint8Array {
   const dc = [huffTable(DC_L_BITS, DC_VALS), huffTable(DC_C_BITS, DC_VALS)];
   const ac = [huffTable(AC_L_BITS, AC_L_VALS), huffTable(AC_C_BITS, AC_C_VALS)];
   const { width: w, height: h } = img;
+  const nc = opts.grey ? 1 : 3;
 
   const head: number[] = [0xff, 0xd8];
   head.push(...seg(0xe0, [0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]));
-  for (let i = 0; i < 2; i++) head.push(...seg(0xdb, [i, ...ZZ.map((z) => qt[i][z])]));
-  head.push(...seg(0xc0, [8, ...be16(h), ...be16(w), 3, 1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1]));
+  for (let i = 0; i < (opts.grey ? 1 : 2); i++) head.push(...seg(0xdb, [i, ...ZZ.map((z) => qt[i][z])]));
+  const comps = opts.grey ? [1, 0x11, 0] : [1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1];
+  head.push(...seg(opts.progressive ? 0xc2 : 0xc0, [8, ...be16(h), ...be16(w), nc, ...comps]));
   const dht = (cls: number, id: number, bits: number[], vals: number[]) => seg(0xc4, [(cls << 4) | id, ...bits, ...vals]);
-  head.push(...dht(0, 0, DC_L_BITS, DC_VALS), ...dht(1, 0, AC_L_BITS, AC_L_VALS), ...dht(0, 1, DC_C_BITS, DC_VALS), ...dht(1, 1, AC_C_BITS, AC_C_VALS));
-  head.push(...seg(0xda, [3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0]));
+  head.push(...dht(0, 0, DC_L_BITS, DC_VALS), ...dht(1, 0, AC_L_BITS, AC_L_VALS));
+  if (!opts.grey) head.push(...dht(0, 1, DC_C_BITS, DC_VALS), ...dht(1, 1, AC_C_BITS, AC_C_VALS));
 
-  const bw = new BitWriter();
-  const pred = [0, 0, 0];
+  // quantised, zig-zag ordered coefficients: blocks[block][component][64], blocks in raster order
+  const blocks: number[][][] = [];
   for (let by = 0; by < h; by += 8)
     for (let bx = 0; bx < w; bx += 8) {
-      const planes: number[][] = [new Array(64), new Array(64), new Array(64)];
+      const planes: number[][] = Array.from({ length: nc }, () => new Array(64));
       for (let y = 0; y < 8; y++)
         for (let x = 0; x < 8; x++) {
           const [r, g, b] = img.get(Math.min(w - 1, bx + x), Math.min(h - 1, by + y));
           planes[0][y * 8 + x] = 0.299 * r + 0.587 * g + 0.114 * b - 128;
-          planes[1][y * 8 + x] = -0.168736 * r - 0.331264 * g + 0.5 * b;
-          planes[2][y * 8 + x] = 0.5 * r - 0.418688 * g - 0.081312 * b;
+          if (nc === 3) {
+            planes[1][y * 8 + x] = -0.168736 * r - 0.331264 * g + 0.5 * b;
+            planes[2][y * 8 + x] = 0.5 * r - 0.418688 * g - 0.081312 * b;
+          }
         }
-      for (let c = 0; c < 3; c++) {
+      blocks.push(planes.map((pl, c) => {
         const t = c === 0 ? 0 : 1;
-        const d = fdct(planes[c]);
-        const zz = ZZ.map((z) => Math.floor(d[z] / qt[t][z] + 0.5));
-        const diff = zz[0] - pred[c];
-        pred[c] = zz[0];
-        const s = nbits(diff);
-        const [dcode, dlen] = dc[t].get(s)!;
-        bw.put(dcode, dlen);
-        if (s) bw.put(diff < 0 ? diff - 1 + (1 << s) : diff, s);
-        let run = 0;
-        for (let i = 1; i < 64; i++) {
-          const v = zz[i];
-          if (v === 0) {
-            run++;
-            continue;
-          }
-          while (run > 15) {
-            const [zc, zl] = ac[t].get(0xf0)!;
-            bw.put(zc, zl);
-            run -= 16;
-          }
-          const sz = nbits(v);
-          const [acode, alen] = ac[t].get((run << 4) | sz)!;
-          bw.put(acode, alen);
-          bw.put(v < 0 ? v - 1 + (1 << sz) : v, sz);
-          run = 0;
-        }
-        if (run > 0) {
-          const [ec, el] = ac[t].get(0x00)!;
-          bw.put(ec, el);
-        }
-      }
+        const d = fdct(pl);
+        return ZZ.map((z) => Math.floor(d[z] / qt[t][z] + 0.5));
+      }));
     }
-  bw.flush();
-  return concat([Uint8Array.from(head), Uint8Array.from(bw.out), Uint8Array.of(0xff, 0xd9)]);
+
+  const out: number[] = [];
+  const dcOf = (bw: BitWriter, c: number, zz: number[], pred: number[]): void => {
+    const t = c === 0 ? 0 : 1;
+    const diff = zz[0] - pred[c];
+    pred[c] = zz[0];
+    const s = nbits(diff);
+    const [dcode, dlen] = dc[t].get(s)!;
+    bw.put(dcode, dlen);
+    if (s) bw.put(diff < 0 ? diff - 1 + (1 << s) : diff, s);
+  };
+  /** AC coefficients lo..hi of a block; a trailing run of zeros is closed with EOB (symbol 0x00, an end-of-band run of one block). */
+  const acOf = (bw: BitWriter, c: number, zz: number[], lo: number, hi: number): void => {
+    const t = c === 0 ? 0 : 1;
+    let run = 0;
+    for (let i = lo; i <= hi; i++) {
+      const v = zz[i];
+      if (v === 0) {
+        run++;
+        continue;
+      }
+      while (run > 15) {
+        const [zc, zl] = ac[t].get(0xf0)!;
+        bw.put(zc, zl);
+        run -= 16;
+      }
+      const sz = nbits(v);
+      const [acode, alen] = ac[t].get((run << 4) | sz)!;
+      bw.put(acode, alen);
+      bw.put(v < 0 ? v - 1 + (1 << sz) : v, sz);
+      run = 0;
+    }
+    if (run > 0) {
+      const [ec, el] = ac[t].get(0x00)!;
+      bw.put(ec, el);
+    }
+  };
+
+  if (!opts.progressive) {
+    const sos = opts.grey ? [1, 1, 0x00, 0, 63, 0] : [3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0];
+    out.push(...seg(0xda, sos));
+    const bw = new BitWriter();
+    const pred = [0, 0, 0];
+    for (const blk of blocks)
+      for (let c = 0; c < nc; c++) {
+        dcOf(bw, c, blk[c], pred);
+        acOf(bw, c, blk[c], 1, 63);
+      }
+    bw.flush();
+    out.push(...bw.out);
+  } else {
+    // scan 1: the DC coefficients of all components, interleaved
+    out.push(...seg(0xda, opts.grey ? [1, 1, 0x00, 0, 0, 0] : [3, 1, 0x00, 2, 0x10, 3, 0x10, 0, 0, 0]));
+    let bw = new BitWriter();
+    const pred = [0, 0, 0];
+    for (const blk of blocks) for (let c = 0; c < nc; c++) dcOf(bw, c, blk[c], pred);
+    bw.flush();
+    out.push(...bw.out);
+    // then, per component, AC 1..5 and AC 6..63 (spectral selection, no successive approximation)
+    for (let c = 0; c < nc; c++)
+      for (const [lo, hi] of [[1, 5], [6, 63]]) {
+        out.push(...seg(0xda, [1, c + 1, c === 0 ? 0x00 : 0x01, lo, hi, 0]));
+        bw = new BitWriter();
+        for (const blk of blocks) acOf(bw, c, blk[c], lo, hi);
+        bw.flush();
+        out.push(...bw.out);
+      }
+  }
+  return concat([Uint8Array.from(head), Uint8Array.from(out), Uint8Array.of(0xff, 0xd9)]);
 }
