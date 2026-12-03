@@ -69,7 +69,7 @@ function compressionDecoders(): Plugin {
     "babylon-draco/": path.join(assets, "Draco"),
     "babylon-meshopt/": path.join(assets, "meshopt")
   };
-  const wanted = (f: string) => /\.(js|wasm)$/.test(f);
+  const wanted = (f: string) => /\.(js|wasm)$/.test(f) && !/encoder/.test(f); // the Draco encoders are not needed
   return {
     name: "gltf-cts:compression-decoders",
     configureServer(server) {
