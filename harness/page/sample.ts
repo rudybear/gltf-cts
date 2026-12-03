@@ -7,7 +7,7 @@ import { envHdr } from "../../src/oracle/env";
 import { capture } from "./capture";
 import { advance, installClock, stepsOf, uninstallClock } from "./clock";
 import { LIT, normalised } from "./lighting";
-import "./types";
+import { registerSession } from "./session";
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 const gl = canvas.getContext("webgl2", { alpha: false, antialias: true, preserveDrawingBuffer: true })!;
@@ -71,39 +71,74 @@ function withSun(json: Record<string, any>): Record<string, any> { // eslint-dis
   return json;
 }
 
-window.harnessRender = async (req) => {
-  const [white, gradient] = await envReady;
-  const env = req.lighting === "env"; // "furnace" is what the flat staging already is here: a uniform white environment
-  state.environment = env ? gradient : white;
-  rp.useUniformEnvironment = !env;
-  canvas.width = req.width;
-  canvas.height = req.height;
-  const lit = req.lighting === "lit";
-  rp.usePunctual = lit;
-  rp.iblIntensity = lit ? LIT.ambient : 1;
-  let source: string | Uint8Array = req.gltf;
-  if (lit && !req.glb) source = JSON.stringify(withSun(JSON.parse(req.gltf)));
-  const file = req.glb
-    ? new File([Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0))], "asset.glb", { type: "model/gltf-binary" })
-    : new File([source], "asset.gltf", { type: "model/gltf+json" });
-  const gltf = await loader.loadGltf([file.name, file], undefined, false);
-  if (!gltf?.scenes?.[gltf.scene ?? 0]) throw new Error("sample renderer loaded no scene: " + JSON.stringify(Object.keys(gltf ?? {})) + " scene=" + gltf?.scene + " scenes=" + gltf?.scenes?.length);
-  state.gltf = gltf;
-  state.sceneIndex = gltf.scene ?? 0;
-  gltf.scenes[state.sceneIndex].applyTransformHierarchy(gltf);
-  // every animation enabled, the clock pinned to `time`; without a time the asset is drawn in its static pose
-  state.animationIndices = req.time !== undefined ? (gltf.animations ?? []).map((_: unknown, i: number) => i) : [];
-  if (req.time !== undefined) state.animationTimer.setTimeOverride(req.time);
-  else state.animationTimer.clearTimeOverride();
-  // camera tests: the node that instantiates cameras[assetCamera]; the others: the injected orthographic harness camera node
-  state.cameraNodeIndex =
-    req.assetCamera !== undefined
-      ? gltf.nodes.findIndex((n: { camera?: number }) => n.camera === req.assetCamera)
-      : gltf.nodes.findIndex((n: { name?: string }) => n.name === "harness-camera");
-  if (req.assetCamera !== undefined && state.cameraNodeIndex < 0) throw new Error(`no node instantiates glTF camera ${req.assetCamera}`);
-  const ext = (gltf as { extensions?: { KHR_interactivity?: { graph?: number } } }).extensions?.KHR_interactivity;
-  const ticking = !!req.interactivity && !!ext;
-  if (ticking) {
+/** The interactivity render in flight between begin and end. */
+let running: { ms: number; pace: boolean } | undefined;
+let sceneState: { ticking: boolean } = { ticking: false };
+
+const stopGraph = (): void => {
+  if (!sceneState.ticking) return;
+  sceneState.ticking = false;
+  state.graphController.stopGraphEngine();
+  uninstallClock();
+};
+
+/**
+ * Pointer forwarding (README "GraphController": the renderer picks with an id pass at `state.selectionPositions[0]` / `hoverPositions[0]` in CANVAS
+ * PIXELS, y down, when `triggerSelection` is set / the graph has hover nodes, and reports the hit node to the graph controller). The viewer needs
+ * no DOM listeners: the pages only record where the pointer is and let the next frame step pick. `pointermove` sets the hover position, `pointerdown`
+ * (primary button) sets the selection position (same pixel) and triggers one selection. Picking happens in the frame step that follows the event.
+ */
+canvas.addEventListener("pointermove", (e) => {
+  const r = canvas.getBoundingClientRect();
+  state.hoverPositions[0] = { x: e.clientX - r.left, y: e.clientY - r.top };
+});
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  const r = canvas.getBoundingClientRect();
+  const p = { x: e.clientX - r.left, y: e.clientY - r.top };
+  state.hoverPositions[0] = p;
+  state.selectionPositions[0] = p;
+  state.triggerSelection = true;
+});
+
+registerSession({
+  async begin(req) {
+    stopGraph(); // a previous render that never reached end
+    state.hoverPositions[0] = { x: undefined, y: undefined } as never;
+    state.selectionPositions[0] = { x: undefined, y: undefined } as never;
+    state.triggerSelection = false;
+    const [white, gradient] = await envReady;
+    const env = req.lighting === "env"; // "furnace" is what the flat staging already is here: a uniform white environment
+    state.environment = env ? gradient : white;
+    rp.useUniformEnvironment = !env;
+    canvas.width = req.width;
+    canvas.height = req.height;
+    const lit = req.lighting === "lit";
+    rp.usePunctual = lit;
+    rp.iblIntensity = lit ? LIT.ambient : 1;
+    let source: string | Uint8Array = req.gltf;
+    if (lit && !req.glb) source = JSON.stringify(withSun(JSON.parse(req.gltf)));
+    const file = req.glb
+      ? new File([Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0))], "asset.glb", { type: "model/gltf-binary" })
+      : new File([source], "asset.gltf", { type: "model/gltf+json" });
+    const gltf = await loader.loadGltf([file.name, file], undefined, false);
+    if (!gltf?.scenes?.[gltf.scene ?? 0]) throw new Error("sample renderer loaded no scene: " + JSON.stringify(Object.keys(gltf ?? {})) + " scene=" + gltf?.scene + " scenes=" + gltf?.scenes?.length);
+    state.gltf = gltf;
+    state.sceneIndex = gltf.scene ?? 0;
+    gltf.scenes[state.sceneIndex].applyTransformHierarchy(gltf);
+    // every animation enabled, the clock pinned to `time`; without a time the asset is drawn in its static pose
+    state.animationIndices = req.time !== undefined ? (gltf.animations ?? []).map((_: unknown, i: number) => i) : [];
+    if (req.time !== undefined) state.animationTimer.setTimeOverride(req.time);
+    else state.animationTimer.clearTimeOverride();
+    // camera tests: the node that instantiates cameras[assetCamera]; the others: the injected orthographic harness camera node
+    state.cameraNodeIndex =
+      req.assetCamera !== undefined
+        ? gltf.nodes.findIndex((n: { camera?: number }) => n.camera === req.assetCamera)
+        : gltf.nodes.findIndex((n: { name?: string }) => n.name === "harness-camera");
+    if (req.assetCamera !== undefined && state.cameraNodeIndex < 0) throw new Error(`no node instantiates glTF camera ${req.assetCamera}`);
+    const ext = (gltf as { extensions?: { KHR_interactivity?: { graph?: number } } }).extensions?.KHR_interactivity;
+    sceneState = { ticking: !!req.interactivity && !!ext };
+    if (!sceneState.ticking) return { n: 0, ms: 0 };
     // KHR_interactivity is built in: start graph `graph` and tick it with the fake clock (the engine reads performance.now)
     installClock();
     (rp as unknown as { enabledExtensions?: Record<string, boolean> }).enabledExtensions ??= {};
@@ -112,24 +147,28 @@ window.harnessRender = async (req) => {
     gc.initializeGraphs(state);
     gc.loadGraph(ext!.graph ?? 0);
     gc.playing = true; // the page drives ticks itself through renderFrame -> simulateTick (no wall-clock timer)
-    const { n, ms } = stepsOf(req.interactivity!);
+    const plan = stepsOf(req.interactivity!);
+    // flow/setDelay of the Sample Renderer is a wall-clock setTimeout (not tied to ticks): pace long assets in real time so delays fire
+    running = { ms: plan.ms, pace: req.interactivity!.duration > 0.3 };
+    return plan;
+  },
+  async step(n) {
+    if (!sceneState.ticking || !running) return;
     for (let i = 0; i < n; i++) {
-      advance(ms);
+      advance(running.ms);
       view.renderFrame(state, canvas.width, canvas.height);
-      // flow/setDelay of the Sample Renderer is a wall-clock setTimeout (not tied to ticks): pace long assets in real time so delays fire
-      if (req.interactivity!.duration > 0.3) await new Promise<void>((r) => setTimeout(r, ms));
+      if (running.pace) await new Promise<void>((r) => setTimeout(r, running!.ms));
     }
-  }
-  for (let i = 0; i < 3; i++) {
+  },
+  async end() {
+    for (let i = 0; i < 3; i++) {
+      view.renderFrame(state, canvas.width, canvas.height);
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    }
     view.renderFrame(state, canvas.width, canvas.height);
-    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    const out = capture(canvas, dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "sample renderer");
+    stopGraph();
+    running = undefined;
+    return out;
   }
-  view.renderFrame(state, canvas.width, canvas.height);
-  const out = capture(canvas, dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "sample renderer");
-  if (ticking) {
-    state.graphController.stopGraphEngine();
-    uninstallClock();
-  }
-  return out;
-};
-(window as unknown as { harnessReady: boolean }).harnessReady = true;
+});

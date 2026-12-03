@@ -60,7 +60,7 @@ export async function loadIntoScene(scene: Scene, bytes: Uint8Array, kind: "glb"
 }
 
 /** World-space (Babylon, handedness-converted) bounds of the container's geometry; +/-0.5 when it holds none. */
-export function worldBounds(container: AssetContainer): { min: Vector3; max: Vector3 } {
+export function worldBounds(container: Pick<AssetContainer, "meshes">): { min: Vector3; max: Vector3 } {
   const min = new Vector3(Infinity, Infinity, Infinity);
   const max = new Vector3(-Infinity, -Infinity, -Infinity);
   for (const m of container.meshes) {
@@ -78,7 +78,7 @@ export function worldBounds(container: AssetContainer): { min: Vector3; max: Vec
 const pointersOf = (c: Camera): string[] => (c as unknown as { _internalMetadata?: { gltf?: { pointers?: string[] } } })._internalMetadata?.gltf?.pointers ?? [];
 
 /** The Babylon camera the glTF loader made for glTF camera `index`, if any. */
-export function gltfCameraOf(container: AssetContainer, index: number): Camera | undefined {
+export function gltfCameraOf(container: Pick<AssetContainer, "cameras">, index: number): Camera | undefined {
   return container.cameras.find((c) => pointersOf(c).includes(`/cameras/${index}`));
 }
 

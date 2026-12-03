@@ -52,7 +52,7 @@ export interface PreviewHooks {
   /** Called once with the GLTFLoader (register loader plugins). */
   configureLoader?(loader: GLTFLoader): void;
   /** Called after a model was parsed and shown; may run asynchronous scene updates (graph ticks). The preview redraws afterwards. */
-  afterLoad?(gltf: GLTF, root: Object3D, redraw: () => void): void | Promise<void>;
+  afterLoad?(gltf: GLTF, root: Object3D, redraw: () => void, camera: Camera): void | Promise<void>;
   /** Called before the current model is replaced / cleared (stop a running graph). */
   beforeUnload?(): void;
 }
@@ -247,7 +247,7 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
     async loadBytes(bytes, kind, fixed, time) {
       show(await parse(kind === "glb" ? bytes.slice().buffer : new TextDecoder().decode(bytes)), fixed);
       if (hooks.afterLoad && lastGltf && current) {
-        await hooks.afterLoad(lastGltf, current, () => redraw());
+        await hooks.afterLoad(lastGltf, current, () => redraw(), camera);
         redraw();
       }
       if (time !== undefined && mixer) {

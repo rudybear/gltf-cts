@@ -172,14 +172,9 @@
       "reason": "Babylon.js 9.38 has no scalar float overload of math/length, math/normalize, math/dot (floatN includes float, spec l.416-418)"
     },
     {
-      "test": "Interactivity_Flow_01",
-      "expect": "red",
-      "reason": "Babylon.js 9.38: flow/setDelay (and flow/cancelDelay), variable/interpolate and event send / receive of an internal custom event do not produce the spec's results when driven by deterministic 1/60 s frames (delay done / interpolation done and the custom event delivery are not observed within the asset's duration); root cause not isolated beyond the failing cells"
-    },
-    {
       "test": "Interactivity_Feature_01",
       "expect": "red",
-      "reason": "Babylon.js 9.38: /materials/{}/pbrMetallicRoughness/baseColorFactor and /nodes/{}/extensions/KHR_node_visibility/visible pointers do not take effect on the check plate, and pointer/get of a node outside the default scene is not valid (spec l.3868-3871: pointers also work for nodes outside the scene)"
+      "reason": "Babylon.js 9.38.1 loader, three real findings (docs/interactivity-notes.md, Babylon.js findings): (A) pointer/get of /materials/{}/pbrMetallicRoughness/baseColorFactor returns alpha 1 for an alphaMode OPAQUE material (glTFLoader.pure.js l.2034 forces material.alpha = 1; ObjectModel.adoc l.188, spec l.4026); (B) event/onStart runs before KHR_node_visibility applies visible=false (extension sort glTFLoader.pure.js l.545 puts the extension without `order` last; spec l.4470 onStart after all resources are ready), so pointer/get of the initial visible reads true; (C) pointer/get of a node outside the default scene is not valid (spec l.3868-3871). The pointer WRITES of both properties work."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
