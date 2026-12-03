@@ -76,3 +76,4 @@ export const interactivityMathDegenerate = defineGridModule({
   mutants: (c) => degenerateMutants(c),
   cells: () => degenerateCells()
 });
+import "./events";

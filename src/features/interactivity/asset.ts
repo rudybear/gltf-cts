@@ -126,6 +126,8 @@ export interface StageApi {
   ownMaterial(): number;
   /** Cell index (0-based) and marker ids. */
   index: number;
+  /** The cell's id (`CellDef.id`). */
+  cellId: string;
   /** Add a node json (`nodes[]`) and parent it under the cell root (visible in the scene) or leave it outside every scene. */
   addNode(json: Record<string, unknown>, inScene?: boolean): number;
   /** Judge hint for the headless interpreter: the pointer whose final write means "this cell reached its visible state", and (optionally) that value. */
@@ -200,7 +202,7 @@ export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
     }
     const sim: StageApi["sim"] = { cell: def.id };
     const stageApi: StageApi = {
-      cell, doc, scene: cell.scene, center: [cx, cy], checkNode, checkMaterial, index: i, sim,
+      cell, doc, scene: cell.scene, center: [cx, cy], checkNode, checkMaterial, index: i, cellId: def.id, sim,
       ownMaterial: () => {
         const meshIdx = doc.json.nodes[checkNode].mesh as number;
         const mat = doc.push("materials", structuredClone(doc.json.materials[checkMaterial])) as number;

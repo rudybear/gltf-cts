@@ -18,6 +18,10 @@ export interface GridModuleSpec {
   cells: () => CellDef[];
   mutants?: (setCells: (p: Params) => CellDef[]) => Mutant[];
   extraExtensions?: string[];
+  /** Scripted pointer input (viewport pixels of the `pixelWidth`-wide render of a cell with these world bounds), see RenderRequest.input. */
+  input?: (bounds: import("../../oracle/types").Box) => import("../types").InputEvent[];
+  /** Fake-clock seconds the graph needs (default: from the cells). */
+  duration?: number;
   /** Render staging (see FeatureModule.lighting). */
   lighting?: FeatureModule["lighting"];
   /** Camera tests: render through an asset camera (see FeatureModule.camera). */
@@ -113,10 +117,10 @@ export function defineGridModule(s: GridModuleSpec): FeatureModule {
     ...(s.camera ? { camera: s.camera } : {}),
     cellSize: (p) => gridSize(setCells(p).length),
     pixelWidth: 1500,
-    interactivity: (p) => {
+    interactivity: (p, view) => {
       // the duration is only known after building; assets are built once here (cheap enough) to read it
       if (process.env.GRAPH_OFF) return undefined as never; // tuning aid: draw the asset as loaded (decoy state of every pair)
-      return { duration: durationOf(setCells(p)), tickHz: 60 };
+      return { duration: s.duration ?? durationOf(setCells(p)), tickHz: 60, ...(view && s.input ? { input: s.input(view.bounds) } : {}) };
     },
     tags: (p) => [...new Set(setCells(p).flatMap((c) => c.covers.filter((x) => x.startsWith("KHR_interactivity/node:") && !x.includes("#") && !x.includes(".config")).map((x) => x.slice("KHR_interactivity/node:".length))))].sort(),
     extraFiles: (p, name, doc) => ({ [`Positive/${s.group}/${name}/test-Json/${name}.json`]: testJson(doc, `${name}.glb`, name) }),

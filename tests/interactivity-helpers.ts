@@ -21,7 +21,7 @@ interface Hit { node: number; x: number; y: number; z: number }
  * only) whose POSITION accessor box contains world point (x, y), nearest (largest z) first, skipping nodes that are not eligible for `kind`
  * (KHR_node_selectability / KHR_node_hoverability false on the node or an ancestor, KHR_node_visibility false likewise).
  */
-export function pickQuads(json: Record<string, any>, x: number, y: number, kind: "selectable" | "hoverable"): Hit | undefined { // eslint-disable-line @typescript-eslint/no-explicit-any
+export function pickQuads(json: Record<string, any>, x: number, y: number, kind: "selectable" | "hoverable", live?: Map<string, unknown>): Hit | undefined { // eslint-disable-line @typescript-eslint/no-explicit-any
   const hits: Hit[] = [];
   const visit = (i: number, tx: number, ty: number, tz: number, sx: number, sy: number, ok: boolean) => {
     const n = json.nodes[i];
@@ -29,7 +29,8 @@ export function pickQuads(json: Record<string, any>, x: number, y: number, kind:
     const s = n.scale ?? [1, 1, 1];
     const [wx, wy, wz] = [tx + sx * t[0], ty + sy * t[1], tz + t[2]];
     const e = n.extensions ?? {};
-    const eligible = ok && (kind === "selectable" ? e.KHR_node_selectability?.selectable !== false : e.KHR_node_hoverability?.hoverable !== false) && e.KHR_node_visibility?.visible !== false;
+    const flag = (ext: string, prop: string, authored: unknown): unknown => live?.get(`/nodes/${i}/extensions/${ext}/${prop}`) ?? authored;
+    const eligible = ok && (kind === "selectable" ? flag("KHR_node_selectability", "selectable", e.KHR_node_selectability?.selectable) !== false : flag("KHR_node_hoverability", "hoverable", e.KHR_node_hoverability?.hoverable) !== false) && flag("KHR_node_visibility", "visible", e.KHR_node_visibility?.visible) !== false;
     if (eligible && n.mesh !== undefined)
       for (const prim of json.meshes[n.mesh].primitives) {
         const a = json.accessors[prim.attributes.POSITION];
@@ -66,11 +67,11 @@ export function runHeadless(json: Record<string, any>, duration: number, hz = 60
   const deliver = (e: InputEvent) => {
     const p = pointer(e);
     if (e.kind === "move" || e.kind === "click") {
-      const h = pickQuads(json, p.x, p.y, "hoverable");
+      const h = pickQuads(json, p.x, p.y, "hoverable", writes);
       rt.setHover(h ? h.node : -1, h ? [h.x, h.y, h.z] : [NaN, NaN, NaN]);
     }
     if (e.kind === "down" || e.kind === "click") {
-      const h = pickQuads(json, p.x, p.y, "selectable");
+      const h = pickQuads(json, p.x, p.y, "selectable", writes);
       if (h) rt.setSelection(h.node, [h.x, h.y, h.z], [h.x, h.y, 10]);
     }
   };
