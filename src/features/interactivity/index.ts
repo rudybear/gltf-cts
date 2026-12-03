@@ -1,7 +1,8 @@
 import { colourSpecs, boolSpecs, convertSpecs, floatSpecs, intSpecs, matrixSpecs, mathCell, quatSpecs, swizzleSpecs, trigSpecs, vectorSpecs } from "./mathCases";
 import { constantCells, randomCells, selectCells, switchCells } from "./miscCases";
-import { graphMutants } from "./mutants";
+import { graphMutants, scenarioMutants } from "./mutants";
 import { defineGridModule } from "./module";
+import { flowCells, flowCells2 } from "./flowCases";
 
 export const interactivityMathFloat = defineGridModule({
   id: "interactivity.math.float", group: "Interactivity_Math_Float",
@@ -46,3 +47,9 @@ export const interactivityMathEdge = defineGridModule({
   cells: () => cellsOf(vectorSpecs(), true)
 });
 import "./scenarios";
+export const interactivityFlow = defineGridModule({
+  id: "interactivity.flow", group: "Interactivity_Flow",
+  summary: "KHR_interactivity control flow, state and events: sequence (socket order), branch, switch, while, for, doN, multiGate, waitAll, throttle, setDelay / cancelDelay, variables, variable/interpolate, onTick, onStart order, custom events, debug/log. Order logs and counters are checked inside the graph.",
+  mutants: (c) => scenarioMutants(c({ set: "01" }).flatMap((x) => x.covers), c({ set: "01" }).map((x) => x.id)),
+  cells: () => [...flowCells(), ...flowCells2()]
+});

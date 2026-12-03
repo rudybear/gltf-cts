@@ -142,7 +142,8 @@ export class GraphBuilder {
   link(from: number, socket: string, to: number, toSocket?: string): void {
     if (to <= from) throw new Error(`flow ${from}.${socket} -> ${to}: target must be a later node`);
     const n = this.nodes[from];
-    (n.flows ??= {})[socket] = toSocket && toSocket !== "in" ? { node: to, socket: toSocket } : { node: to };
+    // the input socket is written explicitly even when it is the default "in" (spec l.5398 allows omitting it; the reference interpreter drops the default for some queued flows, see tests/interactivity.test.ts)
+    (n.flows ??= {})[socket] = { node: to, socket: toSocket ?? "in" };
   }
   variable(sig: Sig, value?: (number | boolean | string)[] | number | boolean, name?: string): number {
     const v: GraphBuilder["variables"][number] = { type: this.type(sig) };

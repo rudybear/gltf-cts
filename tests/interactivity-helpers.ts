@@ -7,6 +7,7 @@ export interface HeadlessResult {
   /** Pointer -> last value written by the graph (e.g. /nodes/5/translation). */
   writes: Map<string, number[] | boolean[] | number | boolean>;
   vars: Map<string, unknown>;
+  byIndex: unknown[];
 }
 
 /** Run a KHR_interactivity asset's graph with the reference interpreter (@gltfi/runtime): start, then 60 Hz ticks up to `duration`. */
@@ -19,10 +20,12 @@ export function runHeadless(json: Record<string, any>, duration: number, hz = 60
   rt.start();
   for (let t = 0; t < duration; t += 1 / hz) rt.tick(1 / hz);
   const vars = new Map<string, unknown>();
+  const byIndex: unknown[] = [];
   (json.extensions.KHR_interactivity.graphs[json.extensions.KHR_interactivity.graph ?? 0].variables ?? []).forEach((v: { name?: string }, i: number) => {
-    if (v.name) vars.set(v.name, (rt.getVariableByIndex(i) as { data: unknown[] }).data);
+    byIndex.push((rt.getVariableByIndex(i) as { data: unknown[] }).data);
+    if (v.name) vars.set(v.name, byIndex[i]);
   });
-  return { writes, vars };
+  return { writes, vars, byIndex };
 }
 
 export const interactivityFeatures = (): FeatureModule[] => listFeatures().filter((f) => f.id.startsWith("interactivity."));
