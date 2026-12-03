@@ -113,6 +113,11 @@
       "test": "Interactivity_Event_01",
       "expect": "red",
       "reason": "'selectable=false ancestor': the adapter's Picker (@gltfi/three-adapter) selects a child whose own selectable is true although its parent has selectable = false (KHR_node_selectability README 'Extending Nodes': false applies to the whole subtree); the other event cells pass"
+    },
+    {
+      "test": "Interactivity_Ptr_Materials_01",
+      "expect": "red",
+      "reason": "@gltfi/runtime 0.3.0 (the interpreter inside @gltfi/three-adapter): pointer/set of the read-only /materials/{}/doubleSided (ObjectModel.adoc l.231) succeeds (spec l.4129-4131 requires err); the other material cells pass"
     }
   ],
   "Babylon.js 9.38.1": [
@@ -290,6 +295,11 @@
       "test": "Interactivity_Math_Degenerate_*",
       "expect": "red",
       "reason": "Babylon.js FlowGraph degenerate inputs: math/normalize of zero / NaN / Inf (spec l.1536-1540: zeros and isValid false), math/quatToAxisAngle with a non-unit quaternion (l.2095-2105) and math/smoothStep with edge0 >= edge1 (l.816-850) differ from the spec formulas"
+    },
+    {
+      "test": "Interactivity_Ptr_Materials_01",
+      "expect": "red",
+      "reason": "Babylon.js FlowGraph: pointer/set of the read-only /materials/{}/doubleSided (ObjectModel.adoc l.231) is accepted (spec l.4129-4131 requires err); cell 'doubleSided' stays red, observed in the render, the other material cells pass"
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -403,6 +413,11 @@
       "test": "Interactivity_Math_Degenerate_*",
       "expect": "red",
       "reason": "Sample Renderer rejects the graph: 'Invalid KHR_interactivity: invalid or missing math/normalize input a' (the cells feed NaN / Inf / zero constants, valid per spec l.1536-1540); every cell of the asset stays red"
+    },
+    {
+      "test": "Interactivity_Ptr_Interpolate_01",
+      "expect": "red",
+      "reason": "Sample Renderer: pointer/interpolate of /materials/{}/alphaCutoff does not reach the material (cell 'pointer/interpolate alphaCutoff smooth' stays red, observed); translation, scale, rotation, baseColorFactor and emissiveFactor pass"
     }
   ]
 }

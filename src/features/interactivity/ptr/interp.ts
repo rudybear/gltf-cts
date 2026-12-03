@@ -97,7 +97,11 @@ function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR): CellDef {
       // done: remember when, then evaluate
       const sDone = setVar(g, doneAt, ts);
       g.link(interp, "done", sDone);
-      c.setTails([{ node: sDone, socket: "out" }]);
+      // the verdict is taken after a fixed time, not on `done` (an engine that never activates done must still end red)
+      const start = g.node("event/onStart");
+      const wait = g.node("flow/setDelay", { values: { duration: g.f(dur + 0.4) } });
+      g.link(start, "out", wait);
+      c.setTails([{ node: wait, socket: "done" }]);
       const fin = pget(g, S.ptr, fx.sig);
       const rows = [
         g.not(g.get(errFired)), g.val("math/le", { a: g.get(maxErr), b: g.f(TOL) }),
