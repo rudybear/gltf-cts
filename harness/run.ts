@@ -37,7 +37,34 @@ function parseArgs(argv: string[]) {
   return flags;
 }
 
-/** `--shard i/n`: deterministic round-robin split of the (stably ordered) test list; undefined = no sharding, null = malformed. */
+/**
+ * Estimated render cost of a test: renders (the real asset + each mutant) x sample times, weighted up for interactivity
+ * assets (graph ticking, and real-time pacing on the Sample Renderer) and for sheets.
+ */
+export function testCost(t: { mutants: unknown[]; times?: number[]; interactivity?: { duration: number }; layout?: string }): number {
+  const renders = 1 + t.mutants.length;
+  const perRender = Math.max(1, t.times?.length ?? 1) * (t.interactivity ? 4 + 8 * t.interactivity.duration : 1) * (t.layout === "sheet" ? 3 : 1);
+  return renders * perRender;
+}
+
+/** Deterministic cost-balanced split (greedy longest-processing-time): shard `i` of `n`, in the original test order. */
+export function shardTests<T extends { name: string; mutants: unknown[]; times?: number[]; interactivity?: { duration: number }; layout?: string }>(
+  tests: T[], shard: { i: number; n: number }
+): T[] {
+  const order = tests.map((t, idx) => ({ idx, cost: testCost(t), name: t.name }))
+    .sort((a, b) => b.cost - a.cost || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.idx - b.idx));
+  const load = new Array(shard.n).fill(0);
+  const owner = new Array<number>(tests.length);
+  for (const o of order) {
+    let best = 0;
+    for (let k = 1; k < shard.n; k++) if (load[k] < load[best]) best = k;
+    load[best] += o.cost;
+    owner[o.idx] = best;
+  }
+  return tests.filter((_, idx) => owner[idx] === shard.i - 1);
+}
+
+/** `--shard i/n`: deterministic cost-balanced split of the (stably ordered) test list; undefined = no sharding, null = malformed. */
 export function parseShard(v: string | undefined): { i: number; n: number } | undefined | null {
   if (v === undefined) return undefined;
   const m = /^(\d+)\/(\d+)$/.exec(v);
@@ -68,7 +95,7 @@ export async function main(argv: string[]): Promise<number> {
     console.error(`bad --shard "${flags.get("shard")}" (expected i/n, 1 <= i <= n)`);
     return 2;
   }
-  if (shard) suite.tests = suite.tests.filter((_, i) => i % shard.n === shard.i - 1);
+  if (shard) suite.tests = shardTests(suite.tests, shard);
   const expected = loadExpected(JSON.parse(fs.readFileSync(path.join(root, "expected-failures.json"), "utf8")));
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
