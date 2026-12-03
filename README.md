@@ -398,6 +398,7 @@ covers it when the feature is read correctly. Headers of `src/features/geom/*.ts
 | Scene (`scene.default`) | `scene` 0/1/omitted, 1/2 scenes (no sheet) | 4 |
 | Mesh_Morph (`mesh.morphStatic`) | weights on mesh/node/both, 1/2 targets, POSITION/TEXCOORD_0 | 12 |
 | Skin_Static (`skin.static`) | 1/2 joints, inverseBindMatrices present/absent, skeleton set/unset, JOINTS_0 u8/u16 | 16 |
+| Accessor_SparseUse (`accessor.sparseUse`) | sparse on morph target deltas (#61), indices, normalized unorm8 / unorm16 TEXCOORD_0, inverseBindMatrices, an interleaved (byteStride) base bufferView, count == accessor.count; base present/absent x index type u8/u16/u32 (spec l.1531-1542) | 40 |
 
 ## Animation groups (lockstep oracle)
 
@@ -423,6 +424,8 @@ a tenth of the margin. `tests/animation.test.ts` measures the real deviation on 
 | Animation_Morph (`animation.weights`) | STEP / LINEAR / CUBICSPLINE, weights output float32 / snorm8 / unorm8 / snorm16 / unorm16, 1 or 2 targets (non-degenerate base plate; the target moves it) | 26 |
 | Animation_Skin (`animation.skin`) | animate the joint or its parent, translation / rotation, STEP / LINEAR / CUBICSPLINE (skinned check plate vs a plain X plate driven by the joint matrices) | 12 |
 | Animation_Sampler (`animation.sampler`) | key times not starting at 0, hold after the last key, single key, non-uniform key spacing, samplers sharing an input accessor, one sampler on two channels, a second animation in the asset, omitted `interpolation`; x STEP / LINEAR / CUBICSPLINE | 21 |
+| Animation_Rotation (`animation.rotation`) | slerp branches (#317): orthogonal keys d = 0, antipodal keys (d = -1, negated lerp), near-identical keys (lerp fallback), identical keys with d > 1 (clamp); CUBICSPLINE rotation with a negative dot product takes the long path and is renormalised (#316, l.3499) | 5 |
+| Animation_Sparse (`animation.sparse`) | sampler input / output / both stored sparsely, base present/absent, translation / rotation, LINEAR / CUBICSPLINE, float / snorm16 sparse values (l.1531-1542) | 28 |
 
 Key details: rotation LINEAR uses > 170 degree spans with the third key stored as `-q` (the shortest-path flip), so slerp, nlerp and
 Euler lerp all differ; CUBICSPLINE keys at 0, 1, 3 s so a tangent not scaled by the key interval shows; unsigned outputs carry only

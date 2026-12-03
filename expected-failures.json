@@ -2,6 +2,24 @@
   "_doc": "Known renderer gaps: asset permutations where a renderer is expected to show a red X or fail to load although the asset is valid and the CPU oracle (src/oracle/sceneEval.ts) proves it correct. Keyed by renderer; `where` uses the --where syntax. Entries may also carry `mutant` (covers only that mutant's render), `test` (name glob) and, under a key matching neither renderer, apply to all renderers. Harness: harness/expected.ts.",
   "three.js r180 GLTFLoader": [
     {
+      "featureId": "accessor.sparseUse",
+      "where": "use=ibm",
+      "expect": "load-error",
+      "reason": "three.js r180 GLTFLoader.loadAccessor (GLTFLoader.js l.3256-3267) copies sparse values component by component with setX/Y/Z/W and throws 'Unsupported itemSize in sparse BufferAttribute.' for itemSize >= 5, so a sparse MAT4 inverseBindMatrices accessor (itemSize 16; valid: spec l.1531-1542 sparse applies to any accessor) makes the whole asset, and the Accessor_SparseUse sheet containing it, fail to load. Babylon.js and the Khronos Sample Renderer render these cells correctly."
+    },
+    {
+      "featureId": "accessor.sparseUse",
+      "where": "use=interleaved",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader.loadAccessor: a sparse accessor whose base bufferView has a byteStride is first built as an InterleavedBufferAttribute (GLTFLoader.js l.3200-3226), then the sparse branch copies it with `new BufferAttribute( bufferAttribute.array.slice(), bufferAttribute.itemSize, ... )` (l.3252): `.array` of an InterleavedBufferAttribute is the WHOLE interleaved array, and the copy is read tightly packed (stride dropped), so the vertices read the wrong floats (half of the plate is missing; the X shows). Spec l.1503-1507: the base is read with its byteStride, sparse values are tightly packed. Babylon.js and the Sample Renderer pass."
+    },
+    {
+      "featureId": "accessor.sparseUse",
+      "where": "use=uvUnorm8;base=present",
+      "expect": "not-green",
+      "reason": "Same defect as use=interleaved (GLTFLoader.js l.3200 / l.3252): the VEC2 UNSIGNED_BYTE base view carries byteStride 4 (the 4-byte alignment of vertex attributes, spec l.1503-1507) which differs from the element size 2, so the base becomes an InterleavedBufferAttribute and the sparse copy loses the stride: the UVs of vertices 0, 1 read the wrong bytes. uvUnorm16 (stride 4 == element size) and the cells without a base pass."
+    },
+    {
       "featureId": "mesh.morphStatic",
       "where": "attribute=TEXCOORD_0;weightsOn=mesh",
       "expect": "red",
@@ -512,6 +530,20 @@
     }
   ],
   "Khronos glTF Sample Renderer 1.2.0": [
+    {
+      "featureId": "animation.sparse",
+      "where": "output=snorm16",
+      "mutant": "sparse-normalized-not-decoded",
+      "expect": "missed",
+      "reason": "Not an engine failure, a limit of the mutant in this renderer: gltf-viewer.module.js gltfInterpolator.slerpQuat (l.77459-77467) normalises both keys before slerping, and a uniformly scaled integer quaternion (raw int16 = 32767 * q) is the same rotation after normalisation, so a viewer that forgets `normalized` still shows the right rotation. three.js and Babylon.js catch the mutant. The real assets pass."
+    },
+    {
+      "featureId": "animation.rotation",
+      "where": "case=cubicNegDot",
+      "mutant": "cubic-rotation-not-renormalised",
+      "expect": "missed",
+      "reason": "Not an engine failure, a limit of the baked mutant in this renderer: the mutant is rendered as dense LINEAR rotation keys holding the UNnormalised Hermite quaternions, and gltf-viewer.module.js gltfInterpolator.slerpQuat (l.77459-77467) normalises both keys and the result, so the missing renormalisation is repaired. The real CUBICSPLINE path does normalise (l.77545-77546). three.js and Babylon.js catch the mutant."
+    },
     {
       "featureId": "animation.sampler",
       "where": "case=tail;interpolation=STEP",

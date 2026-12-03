@@ -57,6 +57,12 @@ const ACC_TYPE: Record<AnimPath, string> = { translation: "VEC3", rotation: "VEC
 const qz = (deg: number): V4 => [0, 0, Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360)];
 export const R90 = qz(90);
 
+/** Store an accessor sparsely (Specification.adoc l.1531-1542). `base`: elements outside the sparse set come from a bufferView ("present", decoys at the replaced slots) or are all zeros ("absent": no bufferView). */
+export interface SparseOpt {
+  base: "present" | "absent";
+  indexType: "u8" | "u16" | "u32";
+}
+
 /** Keys of one channel. `values[k]` is the flat value vector (n * dims numbers, n = morph target count for weights). */
 export interface Track {
   path: AnimPath;
@@ -71,6 +77,9 @@ export interface Track {
   omitInterp?: boolean;
   /** Reuse this input accessor instead of creating one (samplers sharing an input). */
   input?: number;
+  /** Store the input / output accessor sparsely (accessor.sparse). */
+  sparseInput?: SparseOpt;
+  sparseOutput?: SparseOpt;
   /** Target the node property with a KHR_animation_pointer channel ("/nodes/N/<path>") instead of target.node + target.path. */
   pointer?: boolean;
 }
@@ -94,16 +103,44 @@ export function encodeOut(out: OutType, v: number[]): { bytes: Uint8Array; compo
   }
 }
 
+const ICT = { u8: CT.u8, u16: CT.u16, u32: CT.u32 } as const;
+const idxBytes = (t: SparseOpt["indexType"], ids: number[]): Uint8Array =>
+  t === "u8" ? Uint8Array.from(ids) : t === "u16" ? new Uint8Array(Uint16Array.from(ids).buffer) : new Uint8Array(Uint32Array.from(ids).buffer);
+
+/**
+ * Elements to replace by sparse substitution: "absent" base: every element that is not all zeros; "present": the odd ones and
+ * the last (the others come from the base). The base keeps a DECOY at every replaced slot, so a viewer that ignores `sparse`
+ * reads wrong data; `decoy` maps an element to a different, equally valid one.
+ */
+export function sparseAccessorFields(
+  doc: Doc, elems: number[][], out: OutType, opt: SparseOpt, decoy: (e: number[]) => number[]
+): { fields: Record<string, unknown>; sparseIds: number[] } {
+  const ids = elems.map((_, i) => i).filter((i) => (opt.base === "absent" ? elems[i].some((x) => x !== 0) : i % 2 === 1 || i === elems.length - 1));
+  const sv = encodeOut(out, ids.flatMap((i) => elems[i]));
+  const iv = doc.addView(idxBytes(opt.indexType, ids));
+  const vv = doc.addView(sv.bytes);
+  const fields: Record<string, unknown> = {
+    sparse: { count: ids.length, indices: { bufferView: iv, componentType: ICT[opt.indexType] }, values: { bufferView: vv } }
+  };
+  if (opt.base === "present") {
+    const base = encodeOut(out, elems.flatMap((e, i) => (ids.includes(i) ? decoy(e) : e)));
+    fields.bufferView = doc.addView(base.bytes);
+  }
+  return { fields, sparseIds: ids };
+}
+
 const inputCache = new WeakMap<Doc, Map<string, number>>();
 /** Float32 SCALAR input accessor with min / max (cached per document so tracks can share it by passing equal times). */
-export function addInput(doc: Doc, times: number[]): number {
-  const key = times.join(",");
+export function addInput(doc: Doc, times: number[], sparse?: SparseOpt): number {
+  const key = times.join(",") + (sparse ? `|sparse:${sparse.base}:${sparse.indexType}` : "");
   const cache = inputCache.get(doc) ?? new Map<string, number>();
   inputCache.set(doc, cache);
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
-  const bv = doc.addView(f32(times));
-  const acc = doc.addAccessor({ bufferView: bv, componentType: CT.f32, count: times.length, type: "SCALAR", min: [Math.min(...times)], max: [Math.max(...times)] });
+  const mm = { min: [Math.min(...times)], max: [Math.max(...times)] };
+  const acc = sparse
+    ? doc.addAccessor({ componentType: CT.f32, count: times.length, type: "SCALAR", ...mm, ...sparseAccessorFields(doc, times.map((x) => [x]), "float32", sparse, ([x]) => [x * 0.5]).fields })
+    : doc.addAccessor({ bufferView: doc.addView(f32(times)), componentType: CT.f32, count: times.length, type: "SCALAR", ...mm });
   cache.set(key, acc);
   return acc;
 }
@@ -124,11 +161,17 @@ export function addSampler(doc: Doc, anim: ReturnType<typeof getAnimation>, t: T
     else flat.push(...t.values[k]);
   });
   const enc = encodeOut(t.out ?? "float32", flat);
-  const bv = doc.addView(enc.bytes);
-  const output = doc.addAccessor({
-    bufferView: bv, componentType: enc.componentType, ...(enc.normalized ? { normalized: true } : {}), count: flat.length / DIMS[t.path], type: ACC_TYPE[t.path]
-  });
-  const sampler: Record<string, unknown> = { input: t.input ?? addInput(doc, t.times), output };
+  const dims = DIMS[t.path];
+  const common = { componentType: enc.componentType, ...(enc.normalized ? { normalized: true } : {}), count: flat.length / dims, type: ACC_TYPE[t.path] };
+  const output = doc.addAccessor(
+    t.sparseOutput
+      ? {
+        ...common,
+        ...sparseAccessorFields(doc, Array.from({ length: flat.length / dims }, (_, i) => flat.slice(i * dims, (i + 1) * dims)), t.out ?? "float32", t.sparseOutput, (e) => e.map((_, i) => e[(i + 1) % e.length])).fields
+      }
+      : { bufferView: doc.addView(enc.bytes), ...common }
+  );
+  const sampler: Record<string, unknown> = { input: t.input ?? addInput(doc, t.times, t.sparseInput), output };
   if (!t.omitInterp) sampler.interpolation = t.interp;
   anim.samplers.push(sampler);
   return anim.samplers.length - 1;

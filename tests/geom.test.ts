@@ -6,7 +6,7 @@ import { evaluate, meshKind, colourAt, visibleAt, type EvalOptions } from "../sr
 import { geomImage, X_SIZE } from "../src/features/geom/common";
 
 const GEOM_IDS = [
-  "buffer.layout", "accessor.componentType", "accessor.sparse", "mesh.primitiveMode", "node.transform", "scene.default", "mesh.morphStatic", "skin.static"
+  "buffer.layout", "accessor.componentType", "accessor.sparse", "mesh.primitiveMode", "node.transform", "scene.default", "mesh.morphStatic", "skin.static", "accessor.sparseUse"
 ];
 const dec = new TextDecoder();
 
