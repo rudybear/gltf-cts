@@ -38,6 +38,7 @@ import { CellBuilder as Cell } from "../../cell/cell";
 import { SceneBuilder } from "../../cell/scene";
 import { addMaterialQuad } from "../../cell/materialQuad";
 import { linearToSrgb8 } from "../../oracle/material";
+import { mul as mMul, rotation as mRot, scaling as mScale, translation as mTrans, type Mat4 } from "../../oracle/mat4";
 import type { Box, Colour, MarkerMeta, SamplePoint } from "../../oracle/types";
 import { classifyColour } from "../../raster/markers";
 import { FULL_UV, NEAREST_CLAMP } from "../materialCommon";
@@ -77,14 +78,22 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
 
 /** A node's local TRS (uniform scale only: that is all the cells use). */
-interface Trs { t?: V3; r?: Q; s?: number }
-interface World { pos: V3; q: Q; s: number }
-const compose = (parent: World, c: Trs): World => ({
-  pos: add(parent.pos, qRot(parent.q, mul(c.t ?? [0, 0, 0], parent.s))),
-  q: qMul(parent.q, c.r ?? IDENT),
-  s: parent.s * (c.s ?? 1)
-});
-const ROOT: World = { pos: [0, 0, 0], q: IDENT, s: 1 };
+interface Trs { t?: V3; r?: Q; s?: number | V3 }
+/** `m`: the full world matrix (non-uniform and negative scale included): the light's position and axis come from it; `q` and `s` are the rotation and uniform scale chain (probes). */
+interface World { pos: V3; q: Q; s: number; m: Mat4 }
+const compose = (parent: World, c: Trs): World => {
+  const sv: V3 = c.s === undefined ? [1, 1, 1] : typeof c.s === "number" ? [c.s, c.s, c.s] : c.s;
+  const m = mMul(parent.m, mMul(mTrans(c.t ?? [0, 0, 0]), mMul(mRot(c.r ?? IDENT), mScale(sv))));
+  return { pos: [m[12], m[13], m[14]], q: qMul(parent.q, c.r ?? IDENT), s: parent.s * (typeof c.s === "number" ? c.s : 1), m };
+};
+const ROOT: World = { pos: [0, 0, 0], q: IDENT, s: 1, m: mScale([1, 1, 1]) };
+/** Direction a light node points: its local -Z axis carried through the world matrix (README l.77: "inherits the node's transform"), normalised. */
+export const dirOf = (w: World): V3 => {
+  const m = w.m;
+  const d: V3 = [-m[8], -m[9], -m[10]];
+  const l = len(d);
+  return [d[0] / l, d[1] / l, d[2] / l];
+};
 
 /* ---------------------------------------------------------------- light model */
 export interface LightDef {
@@ -160,7 +169,7 @@ const worldOf = (chain: Trs[]): World => chain.reduce((w, t) => compose(w, t), R
 export function worldLights(d: Design): WorldLight[] {
   return d.lights.filter((l) => !l.hidden).map((l) => {
     const w = worldOf(l.chain);
-    return { def: l.def, pos: w.pos, dir: qRot(w.q, [0, 0, -1]), scale: w.s };
+    return { def: l.def, pos: w.pos, dir: dirOf(w), scale: w.s };
   });
 }
 const probeQ = (p: ProbeSpec): Q => axisAngle("y", p.tilt ?? 0);
@@ -187,7 +196,7 @@ function aim(l: WorldLight): { hit: V3; mirror: V3 } {
 const cd = (v: number, d: number) => Math.round(Math.PI * v * d * d * 1000) / 1000;
 const LUX = Math.round(0.9 * Math.PI * 1000) / 1000;
 
-export const CASES = ["dir-default", "dir-tilt", "dir-colour", "dir-scale", "point-falloff", "point-range", "point-default", "point-scale-down", "point-scale-up", "spot-default", "spot-cone", "spot-aim", "node-parent", "multiple", "hidden-node", "dir-position", "point-rotated"] as const;
+export const CASES = ["dir-default", "dir-tilt", "dir-colour", "dir-scale", "point-falloff", "point-range", "point-default", "point-scale-down", "point-scale-up", "spot-default", "spot-cone", "spot-aim", "node-parent", "multiple", "hidden-node", "dir-position", "point-rotated", "dir-mirror", "spot-mirror", "spot-shear", "intensity-zero"] as const;
 type CaseId = (typeof CASES)[number];
 
 const designMemo = new Map<string, Design>();
@@ -267,7 +276,7 @@ function makeDesign(id: CaseId): Design {
       const chain: Trs[] = [{ t: [0.2, 0, 0], r: axisAngle("z", 1.2) }, { t: [0, 0.12, 0.5], r: axisAngle("x", 0.5) }];
       const def: LightDef = { type: "spot", intensity: 0, spot: { innerConeAngle: 0.1, outerConeAngle: 0.3 } };
       const w = worldOf(chain);
-      const wl = { def, pos: w.pos, dir: qRot(w.q, [0, 0, -1]), scale: w.s };
+      const wl = { def, pos: w.pos, dir: dirOf(w), scale: w.s };
       const a = aim(wl);
       def.intensity = cd(0.9, len(sub(a.hit, w.pos)));
       return { lights: [{ def, chain }], probes: [{ id: "hit", at: [a.hit[0], a.hit[1]] }, { id: "mirror", at: [a.mirror[0], a.mirror[1]] }, { id: "other", at: [-0.3, 0.3] }] };
@@ -299,6 +308,45 @@ function makeDesign(id: CaseId): Design {
       return {
         lights: [L({ type: "point", intensity: I }, [0, 0, 0.3], axisAngle("x", deg(30)))],
         probes: [{ id: "left", at: [-0.35, 0] }, { id: "right", at: [0.35, 0] }, { id: "up", at: [0, 0.35] }, { id: "down", at: [0, -0.35] }]
+      };
+    }
+    case "dir-mirror": {
+      // directional light under a parent mirrored in X (scale (-1,1,1)): the world axis is the local -Z carried through the matrix, so the X component of the travel
+      // direction flips. Local travel (-sin75, 0, -cos75) becomes (+sin75, 0, -cos75): the probe tilted toward +X faces the light, the one tilted toward -X faces away.
+      const chain: Trs[] = [{ s: [-1, 1, 1] }, { r: axisAngle("y", deg(75)) }];
+      return {
+        lights: [{ def: { type: "directional", intensity: LUX }, chain }],
+        probes: [{ id: "toward", at: [0.25, -0.15], tilt: deg(-60) }, { id: "away", at: [-0.25, -0.15], tilt: deg(60) }, { id: "flat", at: [0, 0.22] }]
+      };
+    }
+    case "spot-mirror":
+    case "spot-shear": {
+      // a spot under a parent that is mirrored (scale (-1,1,1)) or sheared (scale (2.5, 0.4, 1) over a child that is pitched and yawed): the cone axis is the local -Z carried
+      // through the WORLD matrix (mirror flips x, the stretch bends the axis towards x). The "plain" probe sits where the axis would hit if the parent's scale were dropped from the
+      // direction (rotation of the child alone): it must stay dark.
+      const shear = id === "spot-shear";
+      const parent: Trs = { t: [0.1, 0, 0], s: shear ? [2.5, 0.4, 1] : [-1, 1, 1] };
+      const child: Trs = shear ? { t: [0.04, 0.1, 0.5], r: qMul(axisAngle("y", deg(20)), axisAngle("x", deg(-30))) } : { t: [0.12, 0.1, 0.5], r: qMul(axisAngle("y", deg(30)), axisAngle("x", deg(-15))) };
+      const def: LightDef = { type: "spot", intensity: 0, spot: { innerConeAngle: 0.1, outerConeAngle: 0.3 } };
+      const chain = [parent, child];
+      const w = worldOf(chain);
+      const wl: WorldLight = { def, pos: w.pos, dir: dirOf(w), scale: w.s };
+      const a = aim(wl);
+      const plainPos = worldOf([{ t: [0, 0, 0] }, { t: [w.pos[0], w.pos[1], w.pos[2]], r: child.r }]);
+      const plain = aim({ def, pos: plainPos.pos, dir: dirOf(plainPos), scale: 1 });
+      def.intensity = cd(0.9, len(sub(a.hit, w.pos)));
+      return {
+        lights: [{ def, chain }],
+        probes: [{ id: "hit", at: [a.hit[0], a.hit[1]] }, { id: "plain", at: [plain.hit[0], plain.hit[1]] }, ...(shear ? [] : [{ id: "mirror", at: [a.mirror[0], a.mirror[1]] as [number, number] }])]
+      };
+    }
+    case "intensity-zero": {
+      // two lights: A (intensity 0, explicit) over probe "off", B over probe "on". An explicit zero must add nothing: a viewer that treats 0 as "unset" (default 1 cd) lights "off"
+      // to 1 / d^2 / PI = 1.3 (white, not green); B proves the extension works at all (a lit probe turns red-X when no light is applied)
+      const I = cd(0.9, 0.3);
+      return {
+        lights: [L({ type: "point", intensity: 0 }, [-0.25, 0, 0.3 + Z0]), L({ type: "point", intensity: I, range: 0.45 }, [0.25, 0, 0.3 + Z0])],
+        probes: [{ id: "off", at: [-0.25, 0] }, { id: "on", at: [0.25, 0] }]
       };
     }
     case "hidden-node": {
@@ -353,7 +401,7 @@ export function build(p: Params, cell: CellBuilder): void {
       const node: Record<string, unknown> = { name: k === ls.chain.length - 1 ? `light.${i}` : `light.${i}.parent${k}` };
       if (t.t && t.t.some((x) => x !== 0)) node.translation = rv(t.t);
       if (t.r) node.rotation = rv(t.r);
-      if (t.s !== undefined && t.s !== 1) node.scale = [t.s, t.s, t.s];
+      if (t.s !== undefined && t.s !== 1) node.scale = typeof t.s === "number" ? [t.s, t.s, t.s] : t.s;
       return node;
     });
     const last = nodes[nodes.length - 1];
@@ -391,7 +439,7 @@ export function build(p: Params, cell: CellBuilder): void {
 const clean = (o: Record<string, unknown>): Record<string, unknown> => JSON.parse(JSON.stringify(o));
 
 /* ---------------------------------------------------------------- the independent reader: glTF JSON -> colours (what a spec-conforming viewer renders) */
-const nodeTrs = (n: GltfJson): Trs => ({ t: n.translation, r: n.rotation, s: n.scale ? n.scale[0] : undefined });
+const nodeTrs = (n: GltfJson): Trs => ({ t: n.translation, r: n.rotation, s: n.scale ? (n.scale[0] === n.scale[1] && n.scale[1] === n.scale[2] ? n.scale[0] : n.scale) : undefined });
 
 export interface Shaded { id: string; colours: Colour[] }
 
@@ -406,7 +454,7 @@ export function shadeAsset(json: GltfJson, opts: EvalOpts = {}): Shaded[] {
     const w = compose(parent, nodeTrs(n));
     const hid = hidden || (hiddenOk && n.extensions?.[VIS]?.visible === false);
     const li = n.extensions?.[EXT]?.light;
-    if (li !== undefined && !hid && lightDefs[li]) lights.push({ def: lightDefs[li], pos: w.pos, dir: qRot(w.q, [0, 0, -1]), scale: w.s });
+    if (li !== undefined && !hid && lightDefs[li]) lights.push({ def: lightDefs[li], pos: w.pos, dir: dirOf(w), scale: w.s });
     if (String(n.name ?? "").startsWith("probe.")) probes.push({ name: String(n.name).slice(6), w, node: n });
     for (const c of n.children ?? []) walk(c, w, hid);
   };
@@ -471,7 +519,7 @@ function shadeRatios(j: GltfJson, opts: EvalOpts): Map<string, number> {
     const n = j.nodes[idx];
     const w = compose(parent, nodeTrs(n));
     const li = n.extensions?.[EXT]?.light;
-    if (li !== undefined) lights.push({ def: lightDefs[li], pos: w.pos, dir: qRot(w.q, [0, 0, -1]), scale: w.s });
+    if (li !== undefined) lights.push({ def: lightDefs[li], pos: w.pos, dir: dirOf(w), scale: w.s });
     if (String(n.name ?? "").startsWith("probe.")) probes.push({ name: String(n.name).slice(6), w });
     for (const c of n.children ?? []) walk(c, w);
   };
@@ -636,6 +684,26 @@ const SPECS: Spec[] = [
     rewrite: (j) => { for (const l of lightsOf(j)) if (l.type === "point") { l.type = "spot"; l.spot = {}; } }
   },
   {
+    id: "world-scale-dropped-for-axis", cases: ["dir-mirror", "spot-mirror", "spot-shear"],
+    description: "the light's axis is taken from the rotation alone: a mirrored or non-uniformly scaled parent does not bend / flip it (the position still follows the full matrix)",
+    covers: ["KHR_lights_punctual/behaviour.light-axis-from-world-matrix"],
+    rewrite: (j) => {
+      for (const n of lightNodes(j)) {
+        const parent = j.nodes.find((q: GltfJson) => (q.children ?? []).includes(j.nodes.indexOf(n)) && q.scale);
+        if (!parent) continue;
+        const sv: V3 = parent.scale;
+        delete parent.scale;
+        if (n.translation) n.translation = rv([n.translation[0] * sv[0], n.translation[1] * sv[1], n.translation[2] * sv[2]]);
+      }
+    }
+  },
+  {
+    id: "zero-intensity-as-default", cases: ["intensity-zero"],
+    description: "an explicit intensity of 0 is treated as unset (falsy zero): the light falls back to the default intensity 1",
+    covers: ["KHR_lights_punctual/behaviour.zero-intensity-adds-nothing"],
+    rewrite: (j) => { for (const l of lightsOf(j)) if (l.intensity === 0) delete l.intensity; }
+  },
+  {
     id: "ignores-node-visibility", cases: ["hidden-node"],
     description: "KHR_node_visibility visible=false is not applied to the light on that node",
     covers: [],
@@ -667,7 +735,7 @@ const mutants: Mutant[] = SPECS.map((s) => ({
 
 const allCovers = ["light", "light.spot", "behaviour.color-linear-multiplier", "behaviour.directional-ignores-position", "behaviour.point-omnidirectional", "light.type=directional", "light.type=point", "light.type=spot", "light.color", "light.intensity", "light.range", "light.spot.innerConeAngle", "light.spot.outerConeAngle", 
   "behaviour.light-must-render", "behaviour.default-direction-neg-z", "behaviour.light-inherits-node-transform", "behaviour.properties-ignore-node-scale", "behaviour.intensity-units", "behaviour.inverse-square-attenuation", "behaviour.range-cutoff",
-  "behaviour.range-cutoff", "behaviour.spot-cone-falloff", "behaviour.spot-cone-angle-defaults"].filter((x, i, a) => a.indexOf(x) === i).map((x) => `KHR_lights_punctual/${x}`);
+  "behaviour.range-cutoff", "behaviour.spot-cone-falloff", "behaviour.spot-cone-angle-defaults", "behaviour.light-axis-from-world-matrix", "behaviour.zero-intensity-adds-nothing"].filter((x, i, a) => a.indexOf(x) === i).map((x) => `KHR_lights_punctual/${x}`);
 const K = (x: string) => `KHR_lights_punctual/${x}`;
 
 export const lightsPunctualModule: FeatureModule = registerFeature({
@@ -681,27 +749,29 @@ export const lightsPunctualModule: FeatureModule = registerFeature({
   sheet: false,
   covers: allCovers,
   coverWhere: {
-    [K("light.type=directional")]: { case: ["dir-default", "dir-tilt", "dir-colour", "dir-scale", "dir-position"] },
-    [K("light.type=point")]: { case: ["point-falloff", "point-range", "point-default", "point-scale-down", "point-scale-up", "multiple", "hidden-node", "point-rotated"] },
-    [K("light.spot")]: { case: ["spot-default", "spot-cone", "spot-aim", "node-parent"] },
+    [K("light.type=directional")]: { case: ["dir-default", "dir-tilt", "dir-colour", "dir-scale", "dir-position", "dir-mirror"] },
+    [K("light.type=point")]: { case: ["point-falloff", "point-range", "point-default", "point-scale-down", "point-scale-up", "multiple", "hidden-node", "point-rotated", "intensity-zero"] },
+    [K("light.spot")]: { case: ["spot-default", "spot-cone", "spot-aim", "node-parent", "spot-mirror", "spot-shear"] },
     [K("behaviour.color-linear-multiplier")]: { case: ["dir-colour"] },
     [K("behaviour.directional-ignores-position")]: { case: ["dir-position"] },
     [K("behaviour.point-omnidirectional")]: { case: ["point-rotated"] },
-    [K("light.type=spot")]: { case: ["spot-default", "spot-cone", "spot-aim", "node-parent"] },
+    [K("light.type=spot")]: { case: ["spot-default", "spot-cone", "spot-aim", "node-parent", "spot-mirror", "spot-shear"] },
     [K("light.color")]: { case: ["dir-colour"] },
-    [K("light.intensity")]: { case: ["dir-tilt", "dir-scale", "dir-default", "point-falloff", "point-default", "spot-cone"] },
+    [K("light.intensity")]: { case: ["dir-tilt", "dir-scale", "dir-default", "point-falloff", "point-default", "spot-cone", "intensity-zero"] },
     [K("light.range")]: { case: ["point-range", "point-scale-down", "point-scale-up", "multiple", "hidden-node"] },
     [K("light.spot.innerConeAngle")]: { case: ["spot-cone"] },
     [K("light.spot.outerConeAngle")]: { case: ["spot-cone", "spot-default"] },
     [K("behaviour.light-must-render")]: {},
     [K("behaviour.default-direction-neg-z")]: { case: ["dir-default", "dir-tilt", "spot-aim"] },
-    [K("behaviour.light-inherits-node-transform")]: { case: ["dir-tilt", "spot-aim", "node-parent", "point-falloff"] },
+    [K("behaviour.light-inherits-node-transform")]: { case: ["dir-tilt", "spot-aim", "node-parent", "point-falloff", "dir-mirror", "spot-mirror", "spot-shear"] },
     [K("behaviour.properties-ignore-node-scale")]: { case: ["dir-scale", "point-scale-down", "point-scale-up"] },
     [K("behaviour.intensity-units")]: { case: ["dir-tilt", "dir-scale"] },
     [K("behaviour.inverse-square-attenuation")]: { case: ["point-falloff"] },
     [K("behaviour.range-cutoff")]: { case: ["point-range", "point-default"] },
     [K("behaviour.spot-cone-falloff")]: { case: ["spot-cone"] },
-    [K("behaviour.spot-cone-angle-defaults")]: { case: ["spot-default"] }
+    [K("behaviour.spot-cone-angle-defaults")]: { case: ["spot-default"] },
+    [K("behaviour.light-axis-from-world-matrix")]: { case: ["dir-mirror", "spot-mirror", "spot-shear"] },
+    [K("behaviour.zero-intensity-adds-nothing")]: { case: ["intensity-zero"] }
   },
   coverNotes: {
     [K("behaviour.spot-cone-falloff")]: "only that a penumbra exists (probes at f = 0.92 lit, 0.15 dark); the exact curve is not normative and engines differ",

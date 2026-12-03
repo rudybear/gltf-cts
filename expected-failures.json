@@ -1231,6 +1231,12 @@
       "where": "target=matrixTranslation",
       "expect": "red",
       "reason": "Khronos Sample Renderer 1.2.0 (gltf-viewer, dist/gltf-viewer.module.js GltfNode.getLocalTransform l.14135): a node that was loaded with `matrix` keeps that matrix as its local transform whenever it is defined (applyMatrix decomposes it only into the translation / rotation / scale fields), so an animated /nodes/N/translation updates the decomposed translation field but is never used: the plate stays at the matrix's rest translation and the X shows. ObjectModel.adoc: the translation pointer of a node with `matrix` is always defined (only rotation and scale are not)."
+    },
+    {
+      "featureId": "khr.lightsPunctual",
+      "where": "case=dir-mirror,spot-mirror,spot-shear",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer 1.2.0 (gltf-viewer, dist/gltf-viewer.module.js gltfLight.toUniform l.68843-68859): the light axis is -Z rotated by a quaternion that mat4.getRotation extracts from the world matrix after dividing its columns by their lengths (mat4.getScaling returns POSITIVE lengths). For a mirrored world matrix (negative determinant) that matrix is an improper rotation and for a sheared one it is not orthogonal, so the quaternion is not the transformed -Z axis: the cone / light direction points elsewhere, the lit probe stays dark and shows the red ghost X. three.js and Babylon.js carry the world matrix through (axis = M * (0,0,-1)). README l.77 says only that the light inherits the node's transform; for a mirrored parent the transformed axis is the only well-defined reading, for the sheared parent (spot-shear) the spec defines no 'rotation' of a sheared matrix, so that cell is a MAY-level interpretation (transformed -Z axis, normalised)."
     }
   ]
 }

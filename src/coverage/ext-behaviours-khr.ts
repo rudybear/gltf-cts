@@ -27,6 +27,8 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
   // ---- KHR_lights_punctual
   eb("KHR_lights_punctual", "light-must-render", "Lights", "A conforming renderer loads the light definitions and shades the scene with them", "README.md l.36"),
   eb("KHR_lights_punctual", "light-inherits-node-transform", "Lights", "A light instance takes position and orientation from the world transform of its node", "README.md l.34, l.77"),
+  eb("KHR_lights_punctual", "light-axis-from-world-matrix", "Lights", "The light's direction and position come from the node's WORLD matrix: a mirrored (negative scale) ancestor flips the -Z axis; a non-uniformly scaled, rotated ancestor bends it (the spec defines no rotation of a sheared matrix: for that part the transformed axis is an interpretation, MAY-level)", "README.md l.77-78"),
+  eb("KHR_lights_punctual", "zero-intensity-adds-nothing", "Lights", "A light with an explicit intensity of 0 contributes no light (0 is not 'unset' and does not fall back to the default 1)", "README.md l.88-92"),
   eb("KHR_lights_punctual", "default-direction-neg-z", "Lights", "Directional and spot lights point along local -Z, so an untransformed node aims down -Z", "README.md l.78"),
   eb("KHR_lights_punctual", "color-linear-multiplier", "Lights", "Light colour is linear RGB and multiplies the intensity as a per-wavelength factor (default white)", "README.md l.89, l.96"),
   eb("KHR_lights_punctual", "intensity-units", "Lights", "Point and spot intensity is candela, directional is lux; intensity is not affected by node scale", "README.md l.90, l.94", { testable: false, note: "photometric units need an exposure-calibrated reference render" }),
