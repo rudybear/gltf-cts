@@ -10,7 +10,16 @@ import "./types";
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 const gl = canvas.getContext("webgl2", { alpha: false, antialias: true, preserveDrawingBuffer: true })!;
 const view = new GltfView(gl);
-const loader = view.createResourceLoader((o: { onModuleLoaded(x: unknown): void }) => o.onModuleLoaded(null));
+// KHR_draco_mesh_compression: the Sample Renderer takes the Draco decoder as a factory (the Emscripten module of libs/draco_decoder_gltf.js, served at /libs/ by harness/server.ts);
+// the factory is called while the resource loader is created and the script loads asynchronously (loadGltf awaits the decoder's readiness).
+// KHR_meshopt_compression needs no wiring: the renderer bundles its own meshopt decoder.
+const dracoLib = (o: { onModuleLoaded(x: unknown): void }) => {
+  const script = document.createElement("script");
+  script.src = new URL("libs/draco_decoder_gltf.js", document.baseURI).href;
+  script.onload = () => (window as unknown as { DracoDecoderModule(o: unknown): void }).DracoDecoderModule(o);
+  document.head.appendChild(script);
+};
+const loader = view.createResourceLoader(dracoLib);
 const state = view.createState();
 const rp = state.renderingParameters;
 rp.toneMap = GltfState.ToneMaps.NONE;
@@ -68,8 +77,9 @@ window.harnessRender = async (req) => {
   canvas.width = req.width;
   canvas.height = req.height;
   const lit = req.lighting === "lit";
-  rp.usePunctual = lit;
-  rp.iblIntensity = lit ? LIT.ambient : 1;
+  const assetOnly = req.lighting === "asset"; // no harness light: punctual lights of the asset only, no environment light
+  rp.usePunctual = lit || assetOnly;
+  rp.iblIntensity = lit ? LIT.ambient : assetOnly ? 0 : 1;
   let source: string | Uint8Array = req.gltf;
   if (lit && !req.glb) source = JSON.stringify(withSun(JSON.parse(req.gltf)));
   const file = req.glb

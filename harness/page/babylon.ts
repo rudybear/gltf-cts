@@ -30,7 +30,7 @@ window.harnessRender = async (req) => {
   engine.setHardwareScalingLevel(1);
   engine.setSize(req.width, req.height);
   const lit = req.lighting === "lit";
-  ambient.intensity = lit ? LIT.ambient : 1;
+  ambient.intensity = lit ? LIT.ambient : req.lighting === "asset" ? 0 : 1; // "asset": only the asset's own KHR_lights_punctual lights
   sun.intensity = lit ? LIT.sun * Math.PI : 0; // Babylon's PBR divides a directional light's Lambert term by PI, unlike its ambient
   const container = req.glb
     ? await loadIntoScene(scene, Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb")

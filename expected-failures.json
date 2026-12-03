@@ -75,6 +75,12 @@
       "featureId": "ext.retroreflection",
       "mutant": "factor-ignored",
       "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a factor-0 swatch) renders exactly like the real asset and is not distinguishable. three.js r180 GLTFLoader (examples/jsm/loaders/GLTFLoader.js) has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "khr.lightsPunctual",
+      "where": "case=hidden-node",
+      "expect": "not-green",
+      "reason": "GLTFLoader (r180) implements no KHR_node_visibility, so the light on the node with visible=false still shines and washes out the probe that must stay dark (KHR_node_visibility README l.26: visibility covers light sources)."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -114,6 +120,12 @@
       "featureId": "ext.retroreflection",
       "mutant": "factor-ignored",
       "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a factor-0 swatch) renders exactly like the real asset and is not distinguishable. Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) has no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "khr.lightsPunctual",
+      "where": "case=hidden-node",
+      "expect": "not-green",
+      "reason": "Babylon.js 9.38 KHR_node_visibility (onReady) sets isVisible=false only on the node's TransformNode and its primitive meshes; a Light created by KHR_lights_punctual is not switched off, so the hidden light still shines (KHR_node_visibility README l.26)."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -136,6 +148,13 @@
       "where": "case=tail;interpolation=STEP",
       "expect": "red",
       "reason": "After the last STEP keyframe (t > 2.5 s, keys at 0 / 1.5 / 2.5) the Sample Renderer shows the second-to-last key's value (0.18, 0.12) instead of holding the last one (0.02, -0.15); the spec clamps to the last keyframe. Same off-by-one STEP lookup as at exact key times (noticed in its source). three.js and Babylon.js hold the last value."
+    },
+    {
+      "featureId": "ext.meshQuantization",
+      "where": "attr=morph;type=i8,i16",
+      "test": "*",
+      "expect": "fail",
+      "reason": "Khronos Sample Renderer ignores quantized morph target deltas stored as NON-normalized BYTE / SHORT (spec l.63): the plate stays at its half-size base shape and the X shows. Normalized byte / short deltas (same data, normalized: true) work, so the asset is right; the renderer does not convert integer morph accessors (suspected: reads them as if normalized or drops them)."
     }
   ]
 }

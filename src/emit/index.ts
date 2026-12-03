@@ -27,8 +27,8 @@ export interface ManifestEntry {
   bounds: Box;
   /** Animated tests: the animation times (seconds) at which the render check judges the asset; every one must be green. */
   times?: number[];
-  /** Staging hint: render with the harness's fixed directional light instead of flat ambient. */
-  lighting?: "lit";
+  /** Staging hint: "lit" = the harness's fixed directional light instead of flat ambient; "asset" = no harness light at all (the asset's own lights only). */
+  lighting?: "lit" | "asset";
   /** "glb": the oracle depends on the container bytes, so the render harness loads the glTF-Binary file (and mutants rewrite its bytes). */
   container?: "glb";
   markers: MarkerMeta[];

@@ -76,8 +76,10 @@ export interface FeatureModule {
    * Staging hint for the render harness: "lit" renders with a fixed directional light plus a dim ambient (see
    * harness/page/*) instead of the default flat ambient. A function decides per permutation; a sheet is lit only when
    * every cell is. Needed by oracles that compare shading (normals, tangents, metalness, back faces).
+   * "asset": the harness adds NO light of its own (no sun, ambient intensity 0, no image-based light), so the only light a viewer
+   * has is what the asset declares (KHR_lights_punctual); a viewer that ignores the asset's lights renders black.
    */
-  lighting?: "lit" | ((p: Params) => "lit" | undefined);
+  lighting?: "lit" | "asset" | ((p: Params) => "lit" | "asset" | undefined);
   /**
    * "glb": the render harness loads the glTF-Binary rendition instead of the embedded .gltf, because the oracle is about the
    * container (chunk layout, padding). Mutants of such a module use `rewriteGlb`.
