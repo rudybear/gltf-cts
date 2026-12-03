@@ -29,7 +29,7 @@ import { sampleNearest, WRAP_GL, type WrapName } from "../../oracle/uvselect";
 import type { Colour, MarkerMeta } from "../../oracle/types";
 import { registerFeature } from "../registry";
 import type { FeatureModule, Mutant, Params } from "../types";
-import { addUvQuad, atQuad, atlasName, checkAtlas, NEAREST_REPEAT, TILE_SAMPLES, tileWindow, type GltfJson, type V2, writeFloats, materialNamed, meshNamed } from "./uvCommon";
+import { addUvQuad, atQuad, atlasName, checkAtlas, NEAREST_CLAMP, NEAREST_REPEAT, TILE_SAMPLES, tileWindow, type GltfJson, type V2, writeFloats, materialNamed, meshNamed } from "./uvCommon";
 
 export interface TT { offset: V2; rotation: number; scale: V2 }
 export const EXT = "KHR_texture_transform";
@@ -48,6 +48,8 @@ export const TRANSFORMS: Record<string, TT & { tile?: number }> = {
 };
 const NAMES = Object.keys(TRANSFORMS);
 const MIRROR_TRANSFORMS = ["offset", "scale", "rotation90", "all"];
+/** CLAMP_TO_EDGE: the pre-transform UVs of the quad lie OUTSIDE [0,1] (offset moves the window), the transformed ones inside (README l.60: "or if the result of the final UV transformation is within [0, 1]"). */
+const CLAMP_TRANSFORMS = ["offsetScale"];
 const NEAREST_MIRROR = { ...NEAREST_REPEAT, wrapS: WRAP_GL.MIRRORED_REPEAT, wrapT: WRAP_GL.MIRRORED_REPEAT };
 
 const apply = (t: TT, [u, v]: V2): V2 => {
@@ -65,7 +67,7 @@ const invert = (t: TT, [u, v]: V2): V2 => {
 export type ViewerId =
   | "correct" | "ignores-extension" | "ignores-offset" | "ignores-scale" | "ignores-rotation" | "ignores-texCoord"
   | "rotation-clockwise" | "rotation-degrees" | "offset-first" | "scale-after-rotation" | "flips-v"
-  | "offset-in-texels" | "scale-inverted" | "mirror-as-repeat" | "mirror-as-clamp" | "ignores-emissive-slot" | "zero-texcoord-as-absent";
+  | "offset-in-texels" | "scale-inverted" | "mirror-as-repeat" | "mirror-as-clamp" | "ignores-emissive-slot" | "zero-texcoord-as-absent" | "clamp-before-transform";
 /** The atlas is 2 x 2 tiles of 128 texels. */
 const ATLAS_TEXELS = 256;
 
@@ -86,8 +88,13 @@ export function viewerMap(t: TT, id: ViewerId): (uv: V2) => V2 {
       return [t.scale[0] * (c * u + s * v) + t.offset[0], t.scale[1] * (-s * u + c * v) + t.offset[1]];
     };
     case "flips-v": return ([u, v]) => { const r = apply(t, [u, 1 - v]); return [r[0], 1 - r[1]]; };
+    // the sampler's CLAMP_TO_EDGE applied to the UVs BEFORE the transform (the wrap of the untransformed coordinates), then transformed
+    case "clamp-before-transform": return ([u, v]) => apply(t, [Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v))]);
   }
 }
+
+/** A bug that only exists for one sampler wrap mode is a no-op for the others. */
+const effectiveViewer = (d: { wrap: WrapName }, id: ViewerId): ViewerId => (id === "clamp-before-transform" && d.wrap !== "CLAMP_TO_EDGE" ? "correct" : id);
 
 export interface Design {
   tt: TT;
@@ -112,9 +119,11 @@ export function colours(d: Design, viewer: ViewerId): Colour[] {
   const img = checkAtlas(d.tile);
   const wrap = wrapOf(d, viewer);
   const set = ignoresOverride(d, viewer) ? d.baseSet : d.extSet!;
-  const f = viewerMap(d.tt, viewer);
+  const f = viewerMap(d.tt, effectiveViewer(d, viewer));
+  // clamp-before-transform is not affine: like its baked rewrite it clamps the quad's CORNER UVs and the sampled UV is interpolated between the clamped corners
+  const corners = viewer === "clamp-before-transform" ? d.sets[set].map(f) : undefined;
   return TILE_SAMPLES.map((p) => {
-    const uv = f(atQuad(d.sets[set], p.s, p.t));
+    const uv = corners ? atQuad(corners, p.s, p.t) : f(atQuad(d.sets[set], p.s, p.t));
     return classifyColour(sampleNearest(img, uv[0], uv[1], wrap, wrap)) as Colour;
   });
 }
@@ -165,7 +174,7 @@ function bakeRewrite(id: ViewerId) {
     const mat = materialNamed(json, "tt")!;
     const info = mat.pbrMetallicRoughness?.baseColorTexture ?? mat.emissiveTexture;
     const set = ignoresOverride(d, id) ? d.baseSet : d.extSet!;
-    const f = viewerMap(d.tt, id);
+    const f = viewerMap(d.tt, effectiveViewer(d, id));
     // bake the wrong viewer's UVs into the set it samples, drop the extension (a plain core texture reads them as they are)
     writeFloats(json, prim.attributes[`TEXCOORD_${set}`], d.sets[set].flatMap((c) => f(c)));
     info.texCoord = set;
@@ -183,6 +192,7 @@ function bakeRewrite(id: ViewerId) {
 const effective = (id: ViewerId) => (p: Params): boolean => {
   const d = designOf(p);
   if ((id === "mirror-as-repeat" || id === "mirror-as-clamp") && d.wrap !== "MIRRORED_REPEAT") return false;
+  if (id === "clamp-before-transform" && d.wrap !== "CLAMP_TO_EDGE") return false;
   if (id === "ignores-texCoord" && d.extSet === undefined) return false;
   if (id === "zero-texcoord-as-absent" && d.extSet !== 0) return false;
   if (id === "ignores-emissive-slot" && p.slot !== "emissive") return false;
@@ -196,6 +206,7 @@ const spec: { id: ViewerId; description: string; covers: string[] }[] = [
   { id: "ignores-scale", description: "scale is ignored", covers: ["KHR_texture_transform/scale", "KHR_texture_transform/behaviour.scale-factor"] },
   { id: "offset-in-texels", description: "offset is read in texels instead of fractions of the texture size (divided by 256 for the atlas)", covers: ["KHR_texture_transform/offset", "KHR_texture_transform/behaviour.offset-units"] },
   { id: "scale-inverted", description: "scale divides the UV instead of multiplying it (the reciprocal factor)", covers: ["KHR_texture_transform/scale", "KHR_texture_transform/behaviour.scale-factor"] },
+  { id: "clamp-before-transform", description: "the sampler's CLAMP_TO_EDGE is applied to the untransformed UVs (clamped to [0,1] first), then the transform: the quad's pre-image UVs below 0 collapse onto the edge", covers: ["KHR_texture_transform/behaviour.wrap-mode-interaction"] },
   { id: "mirror-as-repeat", description: "the sampler's MIRRORED_REPEAT is applied as REPEAT to the transformed coordinates", covers: ["KHR_texture_transform/behaviour.wrap-mode-interaction"] },
   { id: "mirror-as-clamp", description: "the sampler's MIRRORED_REPEAT is applied as CLAMP_TO_EDGE to the transformed coordinates", covers: ["KHR_texture_transform/behaviour.wrap-mode-interaction"] },
   { id: "ignores-rotation", description: "rotation is ignored", covers: ["KHR_texture_transform/rotation"] },
@@ -223,10 +234,13 @@ export const textureTransformModule: FeatureModule = registerFeature({
     { name: "transform", values: NAMES },
     { name: "slot", values: ["baseColor", "emissive"] },
     { name: "texCoord", values: ["absent", "override", "overrideToZero"], describe: (v) => (v === "overrideToZero" ? "textureInfo texCoord 1, extension texCoord 0 (override to zero)" : String(v)) },
-    { name: "wrap", values: ["REPEAT", "MIRRORED_REPEAT"], describe: (v) => (v === "MIRRORED_REPEAT" ? "sampler MIRRORED_REPEAT, transformed coordinates in [1, 2]" : "sampler REPEAT") }
+    { name: "wrap", values: ["REPEAT", "MIRRORED_REPEAT", "CLAMP_TO_EDGE"], describe: (v) => (v === "MIRRORED_REPEAT" ? "sampler MIRRORED_REPEAT, transformed coordinates in [1, 2]" : v === "CLAMP_TO_EDGE" ? "sampler CLAMP_TO_EDGE, transformed coordinates in [0, 1], untransformed ones outside" : "sampler REPEAT") }
   ],
   oracle: "uvSelect",
-  valid: (p) => (p.wrap === "MIRRORED_REPEAT" && (p.slot !== "baseColor" || p.texCoord !== "absent" || !MIRROR_TRANSFORMS.includes(String(p.transform))) ? "MIRRORED_REPEAT is tested on baseColor, no texCoord override, four transforms" : true),
+  valid: (p) =>
+    p.wrap === "MIRRORED_REPEAT" && (p.slot !== "baseColor" || p.texCoord !== "absent" || !MIRROR_TRANSFORMS.includes(String(p.transform))) ? "MIRRORED_REPEAT is tested on baseColor, no texCoord override, four transforms"
+      : p.wrap === "CLAMP_TO_EDGE" && (p.slot !== "baseColor" || p.texCoord !== "absent" || !CLAMP_TRANSFORMS.includes(String(p.transform))) ? "CLAMP_TO_EDGE is tested on baseColor, no texCoord override, the offset + scale transform"
+      : true,
   extensionsUsed: [EXT],
   covers: [
     "KHR_texture_transform/offset", "KHR_texture_transform/rotation", "KHR_texture_transform/scale", "KHR_texture_transform/texCoord",
@@ -248,7 +262,7 @@ export const textureTransformModule: FeatureModule = registerFeature({
     "KHR_texture_transform/behaviour.scale-factor": { transform: ["scale", "offsetScale", "scaleNonUniform", "all"] },
     "KHR_texture_transform/behaviour.texcoord-override": { texCoord: ["override", "overrideToZero"] },
     "KHR_texture_transform/behaviour.texcoord-override-to-zero": { texCoord: ["overrideToZero"] },
-    "KHR_texture_transform/behaviour.wrap-mode-interaction": { wrap: ["MIRRORED_REPEAT"] }
+    "KHR_texture_transform/behaviour.wrap-mode-interaction": { wrap: ["MIRRORED_REPEAT", "CLAMP_TO_EDGE"] }
   },
   coverNotes: {
     "KHR_texture_transform/behaviour.applies-per-textureinfo": "the extension on emissiveTexture of a black-based material (emission is the only visible colour)"
@@ -258,7 +272,7 @@ export const textureTransformModule: FeatureModule = registerFeature({
     const d = designOf(p);
     const scene = cell.scene;
     const img = scene.image(atlasName("tt", d.tile), checkAtlas(d.tile));
-    const tex = scene.texture(img, scene.sampler(d.wrap === "MIRRORED_REPEAT" ? NEAREST_MIRROR : NEAREST_REPEAT));
+    const tex = scene.texture(img, scene.sampler(d.wrap === "MIRRORED_REPEAT" ? NEAREST_MIRROR : d.wrap === "CLAMP_TO_EDGE" ? NEAREST_CLAMP : NEAREST_REPEAT));
     const ext: Record<string, unknown> = {};
     const t = d.tt;
     if (t.offset[0] !== 0 || t.offset[1] !== 0) ext.offset = t.offset;

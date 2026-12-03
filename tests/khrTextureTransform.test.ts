@@ -40,7 +40,7 @@ function readAsset(json: GltfJson) {
 
 describe("KHR_texture_transform (ext.textureTransform)", () => {
   it("has the full cartesian set and lists the extension", () => {
-    expect(valid).toHaveLength(Object.keys(TRANSFORMS).length * 6 + 4); // + the MIRRORED_REPEAT cells
+    expect(valid).toHaveLength(Object.keys(TRANSFORMS).length * 6 + 4 + 1); // + the MIRRORED_REPEAT and CLAMP_TO_EDGE cells
     for (const p of valid.slice(0, 3)) expect(asset(p).extensionsUsed).toContain("KHR_texture_transform");
   });
   it("the spec example (README l.72-89) maps the unit square onto the lower-left quadrant", () => {
