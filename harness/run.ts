@@ -196,7 +196,7 @@ async function renderOne(
     payload = { gltf: JSON.stringify(doc) };
   }
   try {
-    const out = await page.render({ ...payload, width: size.width, height: size.height, camera: cam, ...lighting, ...(viaAsset ? { assetCamera: t.assetCamera } : {}), ...(time !== undefined ? { time } : {}) });
+    const out = await page.render({ ...payload, width: size.width, height: size.height, camera: cam, ...lighting, ...(viaAsset ? { assetCamera: t.assetCamera } : {}), ...(time !== undefined ? { time } : {}) }, { retry: !base.mutant });
     infos[rid] = out.info;
     base.retries = out.retries || undefined;
     const px: Pixels = { width: size.width, height: size.height, data: out.rgba };

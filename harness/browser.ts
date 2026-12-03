@@ -19,7 +19,7 @@ export const COLD_RENDER_TIMEOUT_MS = 240_000;
 export const MAX_RETRIES = 2;
 
 export interface RendererPage {
-  render(req: RenderRequest): Promise<{ png: Uint8Array; rgba: Uint8Array; info: string; retries: number }>;
+  render(req: RenderRequest, opts?: { retry?: boolean }): Promise<{ png: Uint8Array; rgba: Uint8Array; info: string; retries: number }>;
   /** Console errors / page errors seen since the last call. */
   drainLog(): string[];
   close(): Promise<void>;
@@ -48,7 +48,9 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
   };
   let renders = 0;
   return {
-    async render(req) {
+    async render(req, opts) {
+      // Mutants are deliberately broken assets: a hang there is an outcome (skipped), not flakiness worth a cold restart.
+      const maxRetries = opts?.retry === false ? 0 : MAX_RETRIES;
       // Recycle the page regularly: hundreds of assets in one WebGL context exhaust SwiftShader.
       if (++renders % 150 === 0) {
         await withTimeout(page.close(), 5000).catch(() => undefined);
@@ -62,7 +64,15 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
         try {
           return { ...(await once(req)), retries };
         } catch (e) {
-          if (!/crashed|closed|Target/i.test(String((e as Error).message)) || retries >= MAX_RETRIES) throw Object.assign(e as Error, { retries });
+          if (!/crashed|closed|Target/i.test(String((e as Error).message)) || retries >= maxRetries) {
+            // a hung page must still be replaced before the next asset, retried or not
+            if (/Target|crashed|closed/i.test(String((e as Error).message))) {
+              await withTimeout(page.close(), 5000).catch(() => undefined);
+              page = await open();
+              fresh = true;
+            }
+            throw Object.assign(e as Error, { retries });
+          }
           await withTimeout(page.close(), 5000).catch(() => undefined);
           page = await open();
           fresh = true;

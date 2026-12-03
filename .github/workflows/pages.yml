@@ -17,26 +17,36 @@ jobs:
   # Sharded like ci.yml (renderer x shard); every shard emits golden candidates (goldens/<renderer>/...), the deploy merge picks sample > babylon > three per test.
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # The Khronos Sample Renderer is ~85% of render time (about 75 min of runner time), so it gets more shards.
+        # The Khronos Sample Renderer is ~85% of render time (about 75 min of runner time), so it gets more shards (20).
         include:
           - { renderer: three, shard: 1, of: 2 }
           - { renderer: three, shard: 2, of: 2 }
           - { renderer: babylon, shard: 1, of: 2 }
           - { renderer: babylon, shard: 2, of: 2 }
-          - { renderer: sample, shard: 1, of: 10 }
-          - { renderer: sample, shard: 2, of: 10 }
-          - { renderer: sample, shard: 3, of: 10 }
-          - { renderer: sample, shard: 4, of: 10 }
-          - { renderer: sample, shard: 5, of: 10 }
-          - { renderer: sample, shard: 6, of: 10 }
-          - { renderer: sample, shard: 7, of: 10 }
-          - { renderer: sample, shard: 8, of: 10 }
-          - { renderer: sample, shard: 9, of: 10 }
-          - { renderer: sample, shard: 10, of: 10 }
+          - { renderer: sample, shard: 1, of: 20 }
+          - { renderer: sample, shard: 2, of: 20 }
+          - { renderer: sample, shard: 3, of: 20 }
+          - { renderer: sample, shard: 4, of: 20 }
+          - { renderer: sample, shard: 5, of: 20 }
+          - { renderer: sample, shard: 6, of: 20 }
+          - { renderer: sample, shard: 7, of: 20 }
+          - { renderer: sample, shard: 8, of: 20 }
+          - { renderer: sample, shard: 9, of: 20 }
+          - { renderer: sample, shard: 10, of: 20 }
+          - { renderer: sample, shard: 11, of: 20 }
+          - { renderer: sample, shard: 12, of: 20 }
+          - { renderer: sample, shard: 13, of: 20 }
+          - { renderer: sample, shard: 14, of: 20 }
+          - { renderer: sample, shard: 15, of: 20 }
+          - { renderer: sample, shard: 16, of: 20 }
+          - { renderer: sample, shard: 17, of: 20 }
+          - { renderer: sample, shard: 18, of: 20 }
+          - { renderer: sample, shard: 19, of: 20 }
+          - { renderer: sample, shard: 20, of: 20 }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
