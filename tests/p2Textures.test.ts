@@ -76,3 +76,10 @@ describe("Material_Shared (material.shared)", () => {
     expect(valid.length).toBe(4);
   });
 });
+
+describe("Texture_MinFilter (sampler.minFilter)", () => {
+  it("correct reading green; the un-mipmapped / averaged readings show red", () => {
+    const { valid } = proveModule("sampler.minFilter");
+    expect(valid.length).toBe(5);
+  });
+});

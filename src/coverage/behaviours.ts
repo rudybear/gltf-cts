@@ -70,7 +70,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("occlusion-gba-ignored", "Materials", "Only the red channel of the occlusion texture is read: green, blue and alpha are ignored", "Occlusion texture (l.2889)"),
   b("emissive-factor-default-zero", "Materials", "emissiveFactor defaults to (0, 0, 0): an emissiveTexture alone has no effect", "Emissive (l.2808)"),
   b("vertex-color-linear", "Materials", "COLOR_0 is linear and used as is (no sRGB decoding) as a multiplier of the base colour", "Metallic-roughness material (l.2705)"),
-  b("mipmap-generation", "Textures/Images/Samplers", "Mipmap minFilters require the viewer to generate mipmaps", "Samplers"),
+  b("mipmap-generation", "Textures/Images/Samplers", "SHOULD (l.2579): mipmap minFilters are served from mipmaps the viewer generates at runtime (the fallback without them is NEAREST / LINEAR): a minified checker shows its average", "Samplers"),
   b("skinning-joint-matrices", "Skins", "Skin matrix = joint world * inverseBindMatrix; vertices blend by weights; the mesh node's own transform is not part of it (see skin-ignores-mesh-node-transform)", "Skins"),
   b("animation-interpolation-math", "Animations", "STEP, LINEAR (slerp for rotation) and CUBICSPLINE (tangent layout) interpolation", "Animations"),
   b("animation-time-clamping", "Animations", "Time outside the keyframe range clamps to the first / last keyframe", "Animations"),
@@ -125,6 +125,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("metallic-default-one", "Materials", "metallicFactor defaults to 1: a pbrMetallicRoughness without it is a metal (no diffuse term) (l.2682)", "Metallic-roughness material"),
   b("default-material-metallic", "Materials", "The default material (a primitive without material) is a metal: metallicFactor 1, roughnessFactor 1, so it has no diffuse term (l.2970)", "Default material"),
   b("shared-material-attribute-sets", "Materials", "One material used by primitives with different attribute sets (with / without NORMAL, TEXCOORD_1, COLOR_0, morph targets) shades each primitive from its own data, not from the first primitive's shader variant (l.1601)", "Meshes: primitives"),
+  b("min-filter-nearest-pure", "Textures/Images/Samplers", "SHOULD (l.2551): a NEAREST minFilter selects a single texel per sample: a minified texture shows pure texel colours, not an average", "Samplers (Filtering)"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
