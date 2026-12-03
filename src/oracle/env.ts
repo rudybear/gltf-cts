@@ -41,24 +41,28 @@ export function envRadiance(deg: number): RGB {
 /** Where the softbox band reflects on a sphere seen from +Z (fractions of the radius R, measured from the centre): y in [HOT.y0, HOT.y1] R. */
 export const HOT = { y0: 0.3, y1: 0.52, halfWidth: 0.45 } as const;
 
+export type EnvKind = "softbox" | "furnace";
+/** The "furnace" staging: radiance 1 in every direction. */
+const radianceOf = (kind: EnvKind, deg: number): RGB => (kind === "furnace" ? [1, 1, 1] : envRadiance(deg));
+
 /** Equirectangular map, RGBA float, row 0 = the SOUTH pole (three.js DataTexture order). */
-export function envFloats(): Float32Array {
+export function envFloats(kind: EnvKind = "softbox"): Float32Array {
   const out = new Float32Array(ENV_WIDTH * ENV_HEIGHT * 4);
   for (let j = 0; j < ENV_HEIGHT; j++) {
-    const rgb = envRadiance(-90 + ((j + 0.5) / ENV_HEIGHT) * 180);
+    const rgb = radianceOf(kind, -90 + ((j + 0.5) / ENV_HEIGHT) * 180);
     for (let i = 0; i < ENV_WIDTH; i++) out.set([...rgb, 1], (j * ENV_WIDTH + i) * 4);
   }
   return out;
 }
 
 /** Radiance .hdr (flat, un-run-length-encoded RGBE scanlines, top row = north pole): for engines that load an HDR file. */
-export function envHdr(): Uint8Array {
+export function envHdr(kind: EnvKind = "softbox"): Uint8Array {
   const head = new TextEncoder().encode(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${ENV_HEIGHT} +X ${ENV_WIDTH}\n`);
   const out = new Uint8Array(head.length + ENV_WIDTH * ENV_HEIGHT * 4);
   out.set(head);
   let at = head.length;
   for (let row = 0; row < ENV_HEIGHT; row++) {
-    const rgb = envRadiance(90 - ((row + 0.5) / ENV_HEIGHT) * 180);
+    const rgb = radianceOf(kind, 90 - ((row + 0.5) / ENV_HEIGHT) * 180);
     const m = Math.max(...rgb);
     const e = Math.floor(Math.log2(m)) + 1; // frexp: m = f 2^e with f in [0.5, 1)
     const k = 256 / 2 ** e;

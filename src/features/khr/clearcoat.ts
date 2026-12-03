@@ -11,8 +11,7 @@
  *   factor      a                same     clearcoatFactor 1 x clearcoatTexture.r (128) vs factor 128/255 (l.74: strength = factor x texture.r).
  *                                          The texel's G / B carry decoys, so a wrong channel, an ignored factor or an ignored texture breaks it.
  *               b                same     clearcoatFactor 0 (l.69: disables the whole layer) with a full clearcoatTexture vs no extension.
- *   roughness   a / b            same     clearcoatRoughnessTexture.g x factor (l.75) vs the equivalent factor; R / B decoys (a: texture alone,
- *                                          b: factor 0.6 x texel 0.5).
+ *   roughness   a / b            same     clearcoatRoughnessTexture.g x factor (l.75) vs the equivalent factor; R / B decoys (a: texture alone, alpha-free; b: factor 0.1 x texel G 1).
  *   texCoord    a / b            same     clearcoatTexture (a) / clearcoatRoughnessTexture (b) read through TEXCOORD_1 (the right texel of the
  *                                          image; TEXCOORD_0 lands on a decoy texel) vs the factor the right texel encodes.
  *   normal      a                differ   clearcoatNormalTexture (a constant tilt) moves the coat's reflection out of the softbox band (l.78, l.93-95:
@@ -60,8 +59,8 @@ export const clearcoat = registerFeature(khrModule({
       design: (v) => v === "a"
         ? pair("same", mat({ clearcoatFactor: 1, clearcoatRoughnessFactor: dq(64) }),
             mat({ clearcoatFactor: 1, clearcoatRoughnessFactor: 1, clearcoatRoughnessTexture: slot("cc_rough", [255, 64, 20, 255], [255, 64, 20, 255]) }))
-        : pair("same", mat({ clearcoatFactor: 1, clearcoatRoughnessFactor: dq(64) }),
-            mat({ clearcoatFactor: 1, clearcoatRoughnessFactor: 0.5, clearcoatRoughnessTexture: slot("cc_rough_half", [0, 128, 255, 255], [0, 128, 255, 255]) }))
+        : pair("same", mat({ clearcoatFactor: 1, clearcoatRoughnessFactor: 0.1 }),
+            mat({ clearcoatFactor: 1, clearcoatRoughnessFactor: 0.1, clearcoatRoughnessTexture: slot("cc_rough_full", [0, 255, 0, 255], [0, 255, 0, 255]) }))
     },
     texCoord: {
       variants: ["a", "b"],
@@ -103,9 +102,9 @@ export const clearcoat = registerFeature(khrModule({
     { id: "factor-dropped", description: "clearcoatFactor missing (default 0: no coat)", covers: [`${EXT}/clearcoatFactor`], rewrite: dropProperty(EXT, "clearcoatFactor"), appliesTo: (p) => p.property === "presence" },
     { id: "ignores-clearcoatTexture", description: "clearcoatTexture ignored", covers: [`${EXT}/clearcoatTexture`, `${EXT}/behaviour.intensity-factor-times-texture-r`], rewrite: dropProperty(EXT, "clearcoatTexture"), appliesTo: (p) => p.property === "factor" && p.variant === "a" },
     { id: "clearcoat-reads-G", description: "clearcoatTexture read from the G channel instead of R", covers: [`${EXT}/clearcoatTexture`, `${EXT}/behaviour.intensity-factor-times-texture-r`], rewrite: mapTexture(EXT, "clearcoatTexture", (t) => [t[1], t[1], t[1], t[3]]), appliesTo: (p) => p.property === "factor" && p.variant === "a" },
-    { id: "ignores-clearcoatRoughnessFactor", description: "clearcoatRoughnessFactor ignored (treated as 1)", covers: [`${EXT}/clearcoatRoughnessFactor`], rewrite: setProperty(EXT, "clearcoatRoughnessFactor", 1), appliesTo: (p) => p.property === "roughness" && p.variant === "b" },
-    { id: "ignores-clearcoatRoughnessTexture", description: "clearcoatRoughnessTexture ignored", covers: [`${EXT}/clearcoatRoughnessTexture`, `${EXT}/behaviour.roughness-factor-times-texture-g`], rewrite: dropProperty(EXT, "clearcoatRoughnessTexture"), appliesTo: (p) => p.property === "roughness" || (p.property === "texCoord" && p.variant === "b") },
-    { id: "roughness-reads-R", description: "clearcoatRoughnessTexture read from the R channel instead of G", covers: [`${EXT}/clearcoatRoughnessTexture`, `${EXT}/behaviour.roughness-factor-times-texture-g`], rewrite: mapTexture(EXT, "clearcoatRoughnessTexture", (t) => [t[0], t[0], t[0], t[3]]), appliesTo: (p) => p.property === "roughness" },
+    { id: "ignores-clearcoatRoughnessFactor", description: "clearcoatRoughnessFactor ignored (treated as 1)", covers: [`${EXT}/clearcoatRoughnessFactor`], rewrite: setProperty(EXT, "clearcoatRoughnessFactor", 1, "test"), appliesTo: (p) => p.property === "roughness" && p.variant === "b" },
+    { id: "ignores-clearcoatRoughnessTexture", description: "clearcoatRoughnessTexture ignored", covers: [`${EXT}/clearcoatRoughnessTexture`, `${EXT}/behaviour.roughness-factor-times-texture-g`], rewrite: dropProperty(EXT, "clearcoatRoughnessTexture"), appliesTo: (p) => (p.property === "roughness" && p.variant === "a") || (p.property === "texCoord" && p.variant === "b") },
+    { id: "roughness-reads-R", description: "clearcoatRoughnessTexture read from the R channel instead of G", covers: [`${EXT}/clearcoatRoughnessTexture`, `${EXT}/behaviour.roughness-factor-times-texture-g`], rewrite: mapTexture(EXT, "clearcoatRoughnessTexture", (t) => [t[0], t[0], t[0], t[3]]), appliesTo: (p) => p.property === "roughness" && p.variant === "a" },
     { id: "ignores-texCoord-clearcoatTexture", description: "clearcoatTexture.texCoord ignored (TEXCOORD_0 read)", covers: [`${EXT}/clearcoatTexture`], rewrite: ignoreTexCoord(EXT, "clearcoatTexture"), appliesTo: (p) => p.property === "texCoord" && p.variant === "a" },
     { id: "ignores-texCoord-roughnessTexture", description: "clearcoatRoughnessTexture.texCoord ignored (TEXCOORD_0 read)", covers: [`${EXT}/clearcoatRoughnessTexture`], rewrite: ignoreTexCoord(EXT, "clearcoatRoughnessTexture"), appliesTo: (p) => p.property === "texCoord" && p.variant === "b" },
     { id: "ignores-clearcoatNormalTexture", description: "clearcoatNormalTexture ignored (the coat uses the geometric normal)", covers: [`${EXT}/clearcoatNormalTexture`], rewrite: dropProperty(EXT, "clearcoatNormalTexture"), appliesTo: (p) => p.property === "normal" && p.variant === "a" },

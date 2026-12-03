@@ -43,3 +43,11 @@ export { samplerFilter } from "./samplerFilter";
 // KHR_materials_* (PBR material extensions)
 import "./khr/clearcoat";
 import "./khr/sheen";
+import "./khr/specular";
+import "./khr/ior";
+import "./khr/iridescence";
+import "./khr/anisotropy";
+import "./khr/transmission";
+import "./khr/volume";
+import "./khr/dispersion";
+import "./khr/diffuseTransmission";

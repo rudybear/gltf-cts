@@ -141,7 +141,7 @@ function renderAsset(
 const supported = (f: FeatureModule, plans: Params[], formats: Format[]): Format[] =>
   formats.filter((fmt) => !plans.some((p) => f.unsupportedFormats?.(p).includes(fmt)));
 
-const lightingOf = (f: FeatureModule, p: Params): "lit" | "env" | undefined => (typeof f.lighting === "function" ? f.lighting(p) : f.lighting);
+const lightingOf = (f: FeatureModule, p: Params): "lit" | "env" | "furnace" | undefined => (typeof f.lighting === "function" ? f.lighting(p) : f.lighting);
 const lightingExtra = (f: FeatureModule, ps: Params[]): Partial<ManifestEntry> => {
   const first = ps.length ? lightingOf(f, ps[0]) : undefined;
   return {

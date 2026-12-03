@@ -42,7 +42,7 @@ export interface Mat {
   ext?: Record<string, Record<string, unknown>>;
 }
 /** hot: the softbox band of a sphere; whole: the whole swatch; refractLeft: a small square on the left part of the sphere (refraction tests, see volume.ts). */
-export type Region = "hot" | "whole" | "refractLeft";
+export type Region = "hot" | "whole" | "refractLeft" | "rim";
 export interface Design {
   kind: "same" | "differ";
   shape: "sphere" | "plate";
@@ -51,6 +51,8 @@ export interface Design {
   test: Mat;
   /** Content behind a swatch (backdrops for transmission); called once per swatch with its centre x. */
   backdrop?: (cell: CellBuilder, x: number) => void;
+  /** Plates only: emit TANGENT (needed by anisotropy / coat normal; plates of the other modules have none, the validator flags unused tangents). */
+  tangent?: boolean;
   /** Plate layer of the swatch (default 2). */
   layer?: number;
 }
@@ -75,7 +77,20 @@ export function slot(name: string, left: RGBA, right: RGBA, use: 0 | 1 = 0, extr
 const LAT = 24;
 const LON = 40;
 /** Sphere of radius R at the swatch position, with NORMAL, TANGENT (along +u, around the Y axis) and both UV sets (see the header). */
+/** Texture slots of a material's extensions: any, and the UV sets they read. */
+function texUse(v: unknown, acc: { any: boolean; uv1: boolean } = { any: false, uv1: false }): { any: boolean; uv1: boolean } {
+  if (typeof v !== "object" || v === null) return acc;
+  if ("__tex" in v) {
+    acc.any = true;
+    if ((v as { __tex: { texCoord?: number } }).__tex.texCoord === 1) acc.uv1 = true;
+    return acc;
+  }
+  for (const x of Object.values(v)) texUse(x, acc);
+  return acc;
+}
+
 function addSphere(cell: CellBuilder, name: string, x: number, mat: MatSpec): number {
+  const use = texUse(mat.extensions);
   const scene = cell.scene;
   const doc = scene.doc;
   const pos: number[] = [], nor: number[] = [], tan: number[] = [], uv0: number[] = [], uv1: number[] = [], idx: number[] = [];
@@ -101,9 +116,9 @@ function addSphere(cell: CellBuilder, name: string, x: number, mat: MatSpec): nu
   const attributes: Record<string, number> = {
     POSITION: doc.addPositions(pos, [-R, -R, -R], [R, R, R]),
     NORMAL: doc.addFloats(nor, "VEC3"),
-    TANGENT: doc.addFloats(tan, "VEC4"),
-    TEXCOORD_0: doc.addTexCoords(uv0),
-    TEXCOORD_1: doc.addTexCoords(uv1)
+    ...(mat.extensions?.KHR_materials_anisotropy || mat.extensions?.KHR_materials_clearcoat?.clearcoatNormalTexture ? { TANGENT: doc.addFloats(tan, "VEC4") } : {}),
+    ...(use.any ? { TEXCOORD_0: doc.addTexCoords(uv0) } : {}),
+    ...(use.uv1 ? { TEXCOORD_1: doc.addTexCoords(uv1) } : {})
   };
   const material = materialIndex(scene, mat);
   const mesh = doc.push("meshes", { name, primitives: [{ attributes, indices: doc.addIndices16(idx), material, mode: 4 }] });
@@ -120,6 +135,7 @@ function swatchBox(cell: CellBuilder, d: Design, x: number): Box {
   const size = d.shape === "sphere" ? R : PLATE / 2;
   const [x0, x1, y0, y1] = d.shape === "sphere" && d.region === "hot"
     ? [-HOT.halfWidth * R, HOT.halfWidth * R, HOT.y0 * R, HOT.y1 * R]
+    : d.shape === "sphere" && d.region === "rim" ? [-0.4 * R, 0.4 * R, 0.55 * R, 0.85 * R]
     : d.region === "refractLeft" ? [-0.15, -0.1, -0.025, 0.025]
     : [-size, size, -size, size];
   return { min: [r6(ox + x0), r6(oy + y0), z], max: [r6(ox + x1), r6(oy + y1), z] };
@@ -133,8 +149,9 @@ export function buildDesign(cell: CellBuilder, d: Design): void {
     if (d.shape === "sphere") addSphere(cell, role, x, spec);
     else
       addMaterialQuad(cell, {
-        name: role, center: [x, Y0], size: [PLATE, PLATE], layer: d.layer ?? 2, material: spec, tangent: true,
-        uv0: { u: [0.05, 0.45], v: [0, 1] }, uv1: { u: [0.55, 0.95], v: [0, 1] }
+        name: role, center: [x, Y0], size: [PLATE, PLATE], layer: d.layer ?? 2, material: spec, tangent: !!d.tangent,
+        ...(texUse(spec.extensions).any ? { uv0: { u: [0.05, 0.45] as [number, number], v: [0, 1] as [number, number] } } : {}),
+        ...(texUse(spec.extensions).uv1 ? { uv1: { u: [0.55, 0.95] as [number, number], v: [0, 1] as [number, number] } } : {})
       });
   }
   const oracle: OracleKind = d.kind === "same" ? "comparePair" : "mustDiffer";
@@ -192,7 +209,7 @@ export const KHR_DEFAULTS: Pick<FeatureModule, "oracle" | "golden"> = { oracle: 
 export const cover = (ext: string, ...props: string[]): string[] => props.map((p) => `${ext}/${p}`);
 
 /** Set a property of the swatches' extension to `value` ("viewer ignores the factor": treated as the neutral 1). */
-export const setProperty = (ext: string, prop: string, value: unknown) => (j: GltfJson): void => { for (const m of swatchMaterials(j)) if (extOf(m, ext)) extOf(m, ext)[prop] = value; };
+export const setProperty = (ext: string, prop: string, value: unknown, only?: string) => (j: GltfJson): void => { for (const m of swatchMaterials(j)) if (extOf(m, ext) && (!only || m.name === only)) extOf(m, ext)[prop] = value; };
 /** Remove `scale` from a normal-texture-style slot ("scale ignored"). */
 export const dropScale = (ext: string, slotName: string) => (j: GltfJson): void => { for (const i of slotInfos(j, ext, slotName)) delete i.scale; };
 

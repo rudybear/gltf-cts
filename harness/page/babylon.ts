@@ -30,20 +30,21 @@ const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
 const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
 
 /** "env" staging: the procedural environment as a prefiltered HDR cube texture (src/oracle/env.ts; built once, served from a blob URL). */
-let envTexture: BaseTexture | undefined;
-const environment = async (): Promise<BaseTexture> => {
-  if (envTexture) return envTexture;
-  const url = URL.createObjectURL(new Blob([envHdr().slice().buffer], { type: "application/octet-stream" }));
+const envTextures = new Map<string, BaseTexture>();
+const environment = async (kind: "softbox" | "furnace"): Promise<BaseTexture> => {
+  const hit = envTextures.get(kind);
+  if (hit) return hit;
+  const url = URL.createObjectURL(new Blob([envHdr(kind).slice().buffer], { type: "application/octet-stream" }));
   const tex = new HDRCubeTexture(url, scene, 128, false, true, false, true);
   await new Promise<void>((ok, fail) => { tex.onLoadObservable.addOnce(() => ok()); setTimeout(() => fail(new Error("HDR environment did not load")), 20000); });
-  envTexture = tex;
+  envTextures.set(kind, tex);
   return tex;
 };
 
 window.harnessRender = async (req) => {
   engine.setHardwareScalingLevel(1);
-  const env = req.lighting === "env";
-  scene.environmentTexture = env ? await environment() : null;
+  const env = req.lighting === "env" || req.lighting === "furnace";
+  scene.environmentTexture = env ? await environment(req.lighting === "furnace" ? "furnace" : "softbox") : null;
   engine.setSize(req.width, req.height);
   const lit = req.lighting === "lit";
   ambient.intensity = env ? 0 : lit ? LIT.ambient : 1;

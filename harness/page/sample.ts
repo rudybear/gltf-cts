@@ -72,7 +72,7 @@ function withSun(json: Record<string, any>): Record<string, any> { // eslint-dis
 
 window.harnessRender = async (req) => {
   const [white, gradient] = await envReady;
-  const env = req.lighting === "env";
+  const env = req.lighting === "env"; // "furnace" is what the flat staging already is here: a uniform white environment
   state.environment = env ? gradient : white;
   rp.useUniformEnvironment = !env;
   canvas.width = req.width;

@@ -4,7 +4,7 @@ import {
   AmbientLight, Box3, DataTexture, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, LinearSRGBColorSpace, PMREMGenerator, RGBAFormat, DataUtils, type Camera, type Mesh, type PerspectiveCamera, type Texture, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { ENV_HEIGHT, ENV_WIDTH, envFloats } from "../src/oracle/env";
+import { ENV_HEIGHT, ENV_WIDTH, envFloats, type EnvKind } from "../src/oracle/env";
 
 /** A fixed orthographic front camera (world units) and an exact pixel size: used by the render harness. */
 export interface FixedView {
@@ -19,7 +19,7 @@ export interface FixedView {
   /** Harness "lit" staging: dim ambient plus a fixed directional light (see harness/page/lighting.ts). */
   lit?: { direction: [number, number, number]; ambient: number; sun: number };
   /** Harness "env" staging: the procedural environment of src/oracle/env.ts as the only light (PMREM from an equirect half-float texture). */
-  env?: boolean;
+  env?: EnvKind;
 }
 
 /** Animated assets: every clip plays on one mixer; `setTime` jumps to an absolute time (clamping at the clips' ends) and redraws. */
@@ -56,10 +56,11 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
   scene.add(sun);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
   /** PMREM of the procedural environment, built on first use. */
-  let envMap: Texture | undefined;
-  const environment = (): Texture => {
-    if (envMap) return envMap;
-    const f = envFloats();
+  const envMaps = new Map<EnvKind, Texture>();
+  const environment = (kind: EnvKind): Texture => {
+    const hit = envMaps.get(kind);
+    if (hit) return hit;
+    const f = envFloats(kind);
     const half = new Uint16Array(f.length);
     for (let i = 0; i < f.length; i++) half[i] = DataUtils.toHalfFloat(f[i]);
     const eq = new DataTexture(half, ENV_WIDTH, ENV_HEIGHT, RGBAFormat, HalfFloatType);
@@ -69,10 +70,11 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     eq.minFilter = LinearFilter;
     eq.needsUpdate = true;
     const pmrem = new PMREMGenerator(renderer);
-    envMap = pmrem.fromEquirectangular(eq).texture;
+    const tex = pmrem.fromEquirectangular(eq).texture;
+    envMaps.set(kind, tex);
     pmrem.dispose();
     eq.dispose();
-    return envMap;
+    return tex;
   };
   const loader = new GLTFLoader();
   let current: Object3D | undefined;
@@ -124,7 +126,7 @@ export function createPreview(canvas: HTMLCanvasElement): Preview {
     mixer?.stopAllAction();
     mixer = undefined;
     scene.add(root);
-    scene.environment = fixed?.env ? environment() : null;
+    scene.environment = fixed?.env ? environment(fixed.env) : null;
     ambient.intensity = fixed?.env ? 0 : Math.PI * (fixed?.lit?.ambient ?? 1);
     sun.intensity = Math.PI * (fixed?.lit?.sun ?? 0);
     if (fixed?.lit) {
