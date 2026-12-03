@@ -40,14 +40,18 @@ export const VISIBILITY_EXT = "KHR_node_visibility";
 export const KEY_TIMES = [0, 1, 3];
 const DURATION = 3;
 
-type PropName = "baseColorFactor" | "emissiveFactor" | "emissiveStrength" | "alphaCutoff";
+type PropName = "baseColorFactor" | "emissiveFactor" | "emissiveStrength" | "alphaCutoff" | "baseColorFactorDefault" | "emissiveFactorDefault";
 interface PropDef { dims: number; rest: number[]; keys: number[][]; ptr: (m: number) => string; float?: true }
 const GREENS3 = [[0, 0.305, 0.045], [0, 0.5, 0.1], [0.02, 0.4, 0]];
 export const PROPS: Record<PropName, PropDef> = {
   baseColorFactor: { dims: 4, rest: [0.8, 0, 0, 1], keys: GREENS3.map((g) => [...g, 1]), ptr: (m) => `/materials/${m}/pbrMetallicRoughness/baseColorFactor` },
   emissiveFactor: { dims: 3, rest: [0.8, 0, 0], keys: GREENS3, ptr: (m) => `/materials/${m}/emissiveFactor` },
   emissiveStrength: { dims: 1, rest: [0], keys: [[1], [1.6], [1.3]], ptr: (m) => `/materials/${m}/extensions/${EMISSIVE_STRENGTH_EXT}/emissiveStrength`, float: true },
-  alphaCutoff: { dims: 1, rest: [0.9], keys: [[0.1], [0.45], [0.3]], ptr: (m) => `/materials/${m}/alphaCutoff` }
+  alphaCutoff: { dims: 1, rest: [0.9], keys: [[0.1], [0.45], [0.3]], ptr: (m) => `/materials/${m}/alphaCutoff` },
+  // README l.43-45: a property that is only IMPLIED by its default (the parent object exists) is a valid target. The JSON omits the property: its value at rest is the default
+  // (baseColorFactor [1, 1, 1, 1] = a white plate, emissiveFactor [0, 0, 0] on a black base = a black plate), neither is green
+  baseColorFactorDefault: { dims: 4, rest: [1, 1, 1, 1], keys: GREENS3.map((g) => [...g, 1]), ptr: (m) => `/materials/${m}/pbrMetallicRoughness/baseColorFactor` },
+  emissiveFactorDefault: { dims: 3, rest: [0, 0, 0], keys: GREENS3, ptr: (m) => `/materials/${m}/emissiveFactor` }
 };
 export const BASE_ALPHA = 0.6;
 export const MAT = "fx.anim";
@@ -67,20 +71,26 @@ export const animationPointerMaterial: FeatureModule = registerFeature({
   summary:
     "KHR_animation_pointer on material properties: baseColorFactor, emissiveFactor, emissiveStrength, alphaCutoff animated by pointer channels (STEP, LINEAR, CUBICSPLINE; float and normalized outputs). The rest value is the failing one (red plate / discarded plate), every key is green, so the plate is green at any instant only if the channel is applied.",
   axes: [
-    { name: "property", values: ["baseColorFactor", "emissiveFactor", "emissiveStrength", "alphaCutoff"] },
+    { name: "property", values: ["baseColorFactor", "emissiveFactor", "emissiveStrength", "alphaCutoff", "baseColorFactorDefault", "emissiveFactorDefault"] },
     { name: "interpolation", values: ["STEP", "LINEAR", "CUBICSPLINE"] },
     { name: "output", values: ["float32", "unorm8", "unorm16"] }
   ],
-  valid: (p) => (propOf(p) === "emissiveStrength" && p.output !== "float32" ? "emissiveStrength exceeds the normalized range" : true),
+  valid: (p) =>
+    propOf(p) === "emissiveStrength" && p.output !== "float32" ? "emissiveStrength exceeds the normalized range"
+      : p.property.toString().endsWith("Default") && (p.output !== "float32" || p.interpolation === "CUBICSPLINE") ? "defaulted targets are tested with float32 STEP / LINEAR outputs"
+      : true,
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [POINTER_EXT],
-  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`],
+  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`, `${POINTER_EXT}/behaviour.pointer-path-no-node`, `${POINTER_EXT}/behaviour.default-valued-target`, `${POINTER_EXT}/behaviour.output-accessor-type-matches`],
   coverWhere: {
-    [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["unorm8", "unorm16"] }
+    [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["unorm8", "unorm16"] },
+    [`${POINTER_EXT}/behaviour.default-valued-target`]: { property: ["baseColorFactorDefault", "emissiveFactorDefault"] },
+    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "implicit"
   },
   coverNotes: {
-    [`${POINTER_EXT}/behaviour.unsupported-channels-ignored`]: "a viewer without the extension keeps the failing rest value"
+    [`${POINTER_EXT}/behaviour.unsupported-channels-ignored`]: "a viewer without the extension keeps the failing rest value",
+    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "weak: every channel's output accessor has the type of the animated property (VEC4 colour, VEC3 emissive, SCALAR cutoff / strength); a viewer that reads another type would also lose the channel, but no mutant isolates the type"
   },
   times: () => segmentTimes(KEY_TIMES, DURATION),
   build(p, cell) {
@@ -95,6 +105,8 @@ export const animationPointerMaterial: FeatureModule = registerFeature({
     m.name = MAT;
     if (prop === "baseColorFactor") m.pbrMetallicRoughness.baseColorFactor = [...def.rest];
     else m.pbrMetallicRoughness.baseColorFactor = prop === "alphaCutoff" ? [0, 0.305, 0.045, BASE_ALPHA] : [0, 0, 0, 1];
+    if (prop === "baseColorFactorDefault") delete m.pbrMetallicRoughness.baseColorFactor; // implied by its default (white)
+    // emissiveFactorDefault: the material has no emissiveFactor (default [0, 0, 0]) over the black base colour
     m.pbrMetallicRoughness.metallicFactor = 0;
     m.pbrMetallicRoughness.roughnessFactor = 1;
     if (prop === "emissiveFactor") m.emissiveFactor = [...def.rest];
@@ -132,6 +144,16 @@ function materialMutants(): Mutant[] {
       effective: () => true,
       rewrite: (j) => (j.animations ?? []).forEach((a: any) => (a.channels = a.channels.filter((c: any) => !isPtr(c))))
     }),
+    { ...mutant({
+      id: "default-target-unresolved",
+      description: "Viewer resolves a pointer only against properties that are present in the JSON: a target implied by its default (README l.43-45) is not found and the channel is dropped",
+      effective: (p) => String(propOf(p)).endsWith("Default"),
+      rewrite: (j) =>
+        (j.animations ?? []).forEach((a: any) => {
+          const present = (ptr: string) => { let o: any = j; for (const seg of ptr.split("/").slice(1)) { if (o === undefined || o === null || !(seg in Object(o))) return false; o = o[seg]; } return true; };
+          a.channels = a.channels.filter((c: any) => !isPtr(c) || present(ptrOf(c)));
+        })
+    }), covers: [`${POINTER_EXT}/behaviour.default-valued-target`] },
     mutant({
       id: "pointer-material-index-offset",
       description: "Viewer resolves /materials/N against the wrong list (N + 1): the animated material is never touched",
@@ -141,7 +163,7 @@ function materialMutants(): Mutant[] {
     mutant({
       id: "pointer-base-emissive-swapped",
       description: "Viewer confuses baseColorFactor and emissiveFactor (the pointer is applied to the other colour slot)",
-      effective: (p) => propOf(p) === "baseColorFactor" || propOf(p) === "emissiveFactor",
+      effective: (p) => propOf(p) === "baseColorFactor" || propOf(p) === "emissiveFactor" || propOf(p) === "baseColorFactorDefault",
       rewrite: (j) =>
         (j.animations ?? []).forEach((a: any) =>
           a.channels.filter(isPtr).forEach((c: any) => setPtr(c, ptrOf(c).endsWith("/baseColorFactor") ? ptrOf(c).replace("/pbrMetallicRoughness/baseColorFactor", "/emissiveFactor") : ptrOf(c).replace(/\/emissiveFactor$/, "/pbrMetallicRoughness/baseColorFactor")))
@@ -184,7 +206,7 @@ export const animationPointerVisibility: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [POINTER_EXT, VISIBILITY_EXT],
-  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.int-bool-outputs`, `${POINTER_EXT}/behaviour.int-bool-step-only`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`, `${VISIBILITY_EXT}/behaviour.pointer-mutable`],
+  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.int-bool-outputs`, `${POINTER_EXT}/behaviour.int-bool-step-only`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`, `${POINTER_EXT}/behaviour.pointer-path-no-node`, `${VISIBILITY_EXT}/behaviour.pointer-mutable`],
   coverWhere: {},
   times: () => segmentTimes(VIS_KEYS, VIS_DURATION),
   build(p, cell) {

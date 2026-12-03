@@ -115,6 +115,12 @@
     },
     {
       "featureId": "khr.animationPointer.material",
+      "where": "property=baseColorFactorDefault,emissiveFactorDefault",
+      "expect": "not-green",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: a property implied by its default (baseColorFactor [1, 1, 1, 1] = white plate, emissiveFactor [0, 0, 0] on a black base = black plate) is never animated, so the plate stays white / black (not green)."
+    },
+    {
+      "featureId": "khr.animationPointer.material",
       "where": "property=emissiveStrength",
       "expect": "not-green",
       "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: emissiveStrength keeps its rest value 0, the plate stays black (not green)."
