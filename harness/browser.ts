@@ -14,7 +14,10 @@ const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T> =>
 
 /** Per-asset render limit on a warm page, and for the first render on a freshly opened page (start-up costs). */
 export const RENDER_TIMEOUT_MS = 90_000;
-export const COLD_RENDER_TIMEOUT_MS = 240_000;
+export const COLD_RENDER_TIMEOUT_MS = 480_000;
+/** Hangs in a row (fresh browsers included) after which the renderer is declared unusable on this machine: the run then
+ * stops with a clear error instead of spending the rest of the CI job limit on cold-start timeouts. */
+export const MAX_CONSECUTIVE_HANGS = 4;
 
 /** Page errors that mean a wasm module trapped or aborted: the render will never complete. */
 const WASM_TRAP = /RuntimeError|unreachable|Aborted\(|memory access out of bounds|wasm/i;
@@ -131,6 +134,11 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
     fresh = true;
   };
   let renders = 0;
+  let hangsInARow = 0;
+  const noteHang = (e: unknown) => {
+    if (++hangsInARow >= MAX_CONSECUTIVE_HANGS)
+      throw Object.assign(new Error(`${renderer} renderer unusable: ${hangsInARow} hangs or crashes in a row, the last: ${String((e as Error).message).slice(0, 160)}`), { fatal: true });
+  };
   return {
     async render(req, opts) {
       // Mutants are deliberately broken assets: a hang there is an outcome (skipped), not flakiness worth a cold restart.
@@ -146,8 +154,12 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
       // corrupt asset) are thrown at once and never retried.
       for (let retries = 0; ; retries++) {
         try {
-          return { ...(await once(req)), retries };
+          const out = await once(req);
+          hangsInARow = 0;
+          return { ...out, retries };
         } catch (e) {
+          // wasm traps in corrupted mutants ("renderer crashed: RuntimeError…") are outcomes, not an unusable renderer
+          if (/Target|closed/i.test(String((e as Error).message))) noteHang(e);
           if (!/crashed|closed|Target/i.test(String((e as Error).message)) || retries >= maxRetries) {
             // a hung page must still be replaced before the next asset, retried or not
             if (/Target|crashed|closed/i.test(String((e as Error).message))) await recover(String((e as Error).message));

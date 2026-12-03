@@ -50,13 +50,20 @@ function whitePngDataUrl(level = 255): string {
   ctx.fillRect(0, 0, 8, 8);
   return c.toDataURL("image/png");
 }
+// Environment prefiltering (cubemap GGX/Lambertian/Charlie mips + BRDF LUTs) is the Sample Renderer's whole cold-start cost.
+// At the package defaults (256² cube, 1024/2048 samples, 1024² LUTs) it took ~200 s per environment under SwiftShader on a
+// 2-core CI runner, and over the 240 s first-render limit on slower ones. Both environments are smooth (uniform white, and
+// a soft procedural gradient), so lower settings change nothing visible (patches/@khronosgroup__gltf-viewer@1.2.0.patch).
+(globalThis as { __gltfCtsIblSampler?: object }).__gltfCtsIblSampler = { textureSize: 128, ggxSampleCount: 256, lambertianSampleCount: 512, sheenSamplCount: 32, lutResolution: 256 };
+const timed = <T>(label: string, p: Promise<T>): Promise<T> => { const t0 = performance.now(); return p.then((v) => { console.info(`${label}: ${Math.round(performance.now() - t0)} ms`); return v; }); };
 const lut = whitePngDataUrl();
-const whiteEnv = loader.loadEnvironment(whiteHdr(), { lut_sheen_E_file: lut });
+const whiteEnv = timed("white environment", loader.loadEnvironment(whiteHdr(), { lut_sheen_E_file: lut }));
 /** "env" staging: the procedural environment of src/oracle/env.ts (a flat .hdr), the only light. */
 // The package does not ship the Charlie-sheen directional albedo LUT (lut_sheen_E.png). A flat 0.2 stands in for it (typical E of a
 // rough sheen lobe); the flat white one above would make the sheen albedo scaling (1 - max3(sheenColor) * E) black out the base layer.
-const gradientEnv = loader.loadEnvironment(envHdr().slice().buffer, { lut_sheen_E_file: whitePngDataUrl(51) });
-const envReady = Promise.all([whiteEnv, gradientEnv]);
+// Loaded on first use: only "env" staging tests need it, and every fresh page would otherwise pay for it at start-up.
+let gradientEnv: ReturnType<typeof loader.loadEnvironment> | undefined;
+const gradient = () => (gradientEnv ??= timed("gradient environment", loader.loadEnvironment(envHdr().slice().buffer, { lut_sheen_E_file: whitePngDataUrl(51) })));
 /** True when the active graph declares a flow/setDelay node (the only op the Sample Renderer runs on a wall-clock timer). */
 function usesSetDelay(ext: unknown): boolean {
   const e = ext as { graph?: number; graphs?: { declarations?: { op?: string }[] }[] } | undefined;
@@ -122,9 +129,8 @@ registerSession({
     state.hoverPositions[0] = { x: undefined, y: undefined } as never;
     state.selectionPositions[0] = { x: undefined, y: undefined } as never;
     state.triggerSelection = false;
-    const [white, gradient] = await envReady;
     const env = req.lighting === "env"; // "furnace" is what the flat staging already is here: a uniform white environment
-    state.environment = env ? gradient : white;
+    state.environment = env ? await gradient() : await whiteEnv;
     rp.useUniformEnvironment = !env;
     canvas.width = req.width;
     canvas.height = req.height;

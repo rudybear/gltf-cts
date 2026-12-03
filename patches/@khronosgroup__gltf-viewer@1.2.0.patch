@@ -1,0 +1,13 @@
+diff --git a/dist/gltf-viewer.module.js b/dist/gltf-viewer.module.js
+index ae33796cef508fc27adabbded8e3ba9a7a021cff..3d0de4f46b94774d01a3de3bac65f28a0b8e19b1 100644
+--- a/dist/gltf-viewer.module.js
++++ b/dist/gltf-viewer.module.js
+@@ -78391,6 +78391,8 @@ var iblSampler = class {
+ 		shaderSources.set("ibl_filtering.frag", ibl_filtering_default);
+ 		shaderSources.set("debug.frag", debug_default);
+ 		this.shaderCache = new ShaderCache(shaderSources, view.renderer.webGl);
++		// gltf-cts: optional quality overrides (textureSize, sample counts, lutResolution) for software-rendered CI
++		if (globalThis.__gltfCtsIblSampler) Object.assign(this, globalThis.__gltfCtsIblSampler);
+ 	}
+ 	prepareTextureData(image) {
+ 		const numPixels = image.dataFloat.length / 3;

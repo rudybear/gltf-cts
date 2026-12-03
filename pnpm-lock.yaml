@@ -12,6 +12,9 @@ overrides:
   '@gltfi/three-adapter': file:vendor/gltfi-three-adapter-0.2.0.tgz
   '@gltfi/parse-ts': file:vendor/gltfi-parse-ts-0.0.1.tgz
 
+patchedDependencies:
+  '@khronosgroup/gltf-viewer@1.2.0': 29050f9f5d21ff3bc8021b028f3dcbc1ffd29029579c5463b45fb70a89f48e3e
+
 importers:
 
   .:
@@ -30,7 +33,7 @@ importers:
         version: 4.4.0(three@0.180.0)
       '@khronosgroup/gltf-viewer':
         specifier: 1.2.0
-        version: 1.2.0
+        version: 1.2.0(patch_hash=29050f9f5d21ff3bc8021b028f3dcbc1ffd29029579c5463b45fb70a89f48e3e)
       gltf-validator:
         specifier: ^2.0.0-dev.3.10
         version: 2.0.0-dev.3.10
@@ -1486,7 +1489,7 @@ snapshots:
     dependencies:
       gl-matrix: 3.4.4
 
-  '@khronosgroup/gltf-viewer@1.2.0':
+  '@khronosgroup/gltf-viewer@1.2.0(patch_hash=29050f9f5d21ff3bc8021b028f3dcbc1ffd29029579c5463b45fb70a89f48e3e)':
     dependencies:
       '@khronosgroup/gltf-interactivity-engine': 1.2.1
       fast-png: 8.0.0

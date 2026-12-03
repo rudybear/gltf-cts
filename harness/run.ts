@@ -248,6 +248,7 @@ async function renderOne(
     }
     return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status: v, markers: stats.map(slim), note } };
   } catch (e) {
+    if ((e as { fatal?: boolean }).fatal) throw e;
     page.drainLog();
     base.retries = (e as { retries?: number }).retries || undefined;
     const note = String((e as Error).message ?? e).split("\n")[0].replace(/^page\.evaluate: /, "").slice(0, 300);

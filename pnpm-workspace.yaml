@@ -12,3 +12,5 @@ overrides:
   "@gltfi/runtime": "file:vendor/gltfi-runtime-0.3.0.tgz"
   "@gltfi/three-adapter": "file:vendor/gltfi-three-adapter-0.2.0.tgz"
   "@gltfi/parse-ts": "file:vendor/gltfi-parse-ts-0.0.1.tgz"
+patchedDependencies:
+  '@khronosgroup/gltf-viewer@1.2.0': patches/@khronosgroup__gltf-viewer@1.2.0.patch
