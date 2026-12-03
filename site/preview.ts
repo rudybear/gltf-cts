@@ -10,6 +10,20 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { ENV_HEIGHT, ENV_WIDTH, envFloats, type EnvKind } from "../src/oracle/env";
 
 /** A fixed orthographic front camera (world units) and an exact pixel size: used by the render harness. */
+/** Does this .gltf text / GLB declare KHR_interactivity at the root (JSON chunk of a GLB v2)? */
+function isInteractive(data: ArrayBuffer | string): boolean {
+  try {
+    let text: string;
+    if (typeof data === "string") text = data;
+    else {
+      const dv = new DataView(data);
+      if (dv.getUint32(0, true) !== 0x46546c67) return false;
+      text = new TextDecoder().decode(new Uint8Array(data, 20, dv.getUint32(12, true)));
+    }
+    return !!(JSON.parse(text) as { extensions?: Record<string, unknown> }).extensions?.KHR_interactivity;
+  } catch { return false; }
+}
+
 export interface FixedView {
   width: number;
   height: number;
@@ -60,7 +74,11 @@ export interface PickHit { node: string; selectable: boolean; hoverable: boolean
 
 /** Optional hooks (KHR_interactivity: three.js has no built-in support; the harness page / site viewer plug @gltfi/three-adapter in here). */
 export interface PreviewHooks {
-  /** Called once with the GLTFLoader (register loader plugins). */
+  /**
+   * Called once with the GLTFLoader used for KHR_interactivity assets (register the interactivity plugin). Every other asset
+   * is parsed by a plain GLTFLoader: the interactivity adapter also applies KHR_node_visibility, visibility animation tracks
+   * and glTF 2.1 down-levelling, which would make three.js pass tests of features its own loader does not implement.
+   */
   configureLoader?(loader: GLTFLoader): void;
   /** Called after a model was parsed and shown; may run asynchronous scene updates (graph ticks). The preview redraws afterwards. */
   afterLoad?(gltf: GLTF, root: Object3D, redraw: () => void, camera: Camera): void | Promise<void>;
@@ -101,14 +119,19 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
     eq.dispose();
     return tex;
   };
-  const loader = new GLTFLoader();
-  hooks.configureLoader?.(loader);
   // KHR_draco_mesh_compression: DRACOLoader with the decoder served next to the page under draco/ (harness/server.ts, site/vite.config.ts), no CDN.
   // Only EXT_meshopt_compression is implemented by this GLTFLoader (r180); KHR_meshopt_compression is ignored (README engine findings).
-  loader.setDRACOLoader(new DRACOLoader().setDecoderPath(new URL("draco/", document.baseURI).href));
-  loader.setMeshoptDecoder(MeshoptDecoder);
   // KHR_texture_basisu: the Basis transcoder (basis_transcoder.{js,wasm}) is served next to the page under basis/ (harness/server.ts, site/vite.config.ts)
-  loader.setKTX2Loader(new KTX2Loader().setTranscoderPath(new URL("basis/", document.baseURI).href).detectSupport(renderer));
+  const draco = new DRACOLoader().setDecoderPath(new URL("draco/", document.baseURI).href);
+  const ktx2 = new KTX2Loader().setTranscoderPath(new URL("basis/", document.baseURI).href).detectSupport(renderer);
+  const makeLoader = (): GLTFLoader => new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(ktx2);
+  const loader = makeLoader();
+  let interactiveLoader: GLTFLoader | undefined;
+  const loaderFor = (data: ArrayBuffer | string): GLTFLoader => {
+    if (!hooks.configureLoader || !isInteractive(data)) return loader;
+    if (!interactiveLoader) { interactiveLoader = makeLoader(); hooks.configureLoader(interactiveLoader); }
+    return interactiveLoader;
+  };
   let lastGltf: GLTF | undefined;
   let current: Object3D | undefined;
   let mixer: AnimationMixer | undefined;
@@ -228,7 +251,7 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
   const raycaster = new Raycaster();
   const parse = (data: ArrayBuffer | string): Promise<Object3D> =>
     new Promise((ok, fail) =>
-      loader.parse(data, "", (g) => {
+      loaderFor(data).parse(data, "", (g) => {
         parser = g.parser as unknown as typeof parser;
         lastGltf = g;
         gltfCameras = g.cameras;
