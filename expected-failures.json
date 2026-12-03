@@ -155,10 +155,9 @@
       "reason": "three.js r180 GLTFLoader has no KHR_materials_variants support: the variant cannot be selected through the loader, so every primitive keeps its own (default) material and the red X shows (the `unmapped` cells keep the check as their own material and so pass without support). Community plugins (three-gltf-extensions) add it, but this suite reports what three.js itself does."
     },
     {
-      "test": "Interactivity_Ptr_Animation_01",
-      "mutant": "anim-speed-halved@all-01",
+      "test": "Interactivity_Semantics_01",
       "expect": "red",
-      "reason": "three.js + @gltfi/three-adapter: the speed-halved rewrite of animation/start leaves every animation cell green; the adapter's animation playback does not make a half-speed start distinguishable at the sampled playhead / progress values (observed in the render, not isolated)"
+      "reason": "Four cells of the Part 3 semantics asset are red in three.js because @gltfi/three-adapter runs the same @gltfi/runtime 0.3.0 as the headless judge, whose deviations are entries of KNOWN_INTERPRETER_DEVIATIONS (tests/interactivity.test.ts, docs/interactivity-notes.md 'Reference interpreter deviations found in Part 3'): 'unconnected and unknown flow sockets' (a flow into an input flow the node does not have activates the node, spec l.5412-5415), 'unsupported operation is a no-op' (the interpreter runs `out`, spec l.339-346), 'length pointers of absent arrays' (/skins.length and /animations.length are invalid, ObjectModel.adoc l.260), 'node with a static matrix' (translation reads (0, 0, 0), ObjectModel.adoc l.198, l.205). The other cells pass."
     },
     {
       "featureId": "ext.materialGates",
@@ -172,6 +171,11 @@
       "mutant": "specular-ignored",
       "expect": "missed",
       "reason": "Engine ignores KHR_materials_retroreflection (no handler in GLTFLoader.js, MeshPhysicalMaterial has no retroreflection lobe), so the mutant (KHR_materials_specular removed from the retroreflective dielectric) looks exactly like the real asset: a dark core swatch either way."
+    },
+    {
+      "test": "Interactivity_Semantics_Edge_01",
+      "expect": "red",
+      "reason": "@gltfi/runtime resolves a template parameter with the raw socket id: `/nodes/[my~1index]/translation` looks for an input `my~1index` and `[a~0b]` for `a~0b`, although the ids are `my/index` and `a~b` (spec l.3893-4021: ~1 stands for / and ~0 for ~). The pointer/get nodes are invalid for it and the cell stays red."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -464,6 +468,21 @@
       "mutant": "specular-ignored",
       "expect": "missed",
       "reason": "Engine ignores KHR_materials_retroreflection (no loader extension, PBRMaterial has no retroreflection lobe), so the mutant (KHR_materials_specular removed from the retroreflective dielectric) looks exactly like the real asset: a dark core swatch either way."
+    },
+    {
+      "test": "Interactivity_Semantics_01",
+      "expect": "red",
+      "reason": "Babylon.js: cell 'length pointers of absent arrays' stays red. objectModelMapping.js l.244 and l.1198 read `animations.length` / `skins.length` of the glTF root without a fallback (contrast l.182 `children?.length ?? 0`), so pointer/get of /animations.length and /skins.length is invalid when the asset has neither array; ObjectModel.adoc l.260 says the length is zero. The other cells pass (carrier nodes are in the scene, so Babylon.js finding C does not apply)."
+    },
+    {
+      "test": "Interactivity_Semantics_02",
+      "expect": "red",
+      "reason": "Babylon.js: cell 'variable of type ref' stays red (observed): a ref variable declared with the initial value \"/nodes/0\" does not compare equal (ref/eq) to the reference pointer/get returns for /nodes/0 and/or a ref variable without initial value is not a null reference (spec l.364-383, l.5043: a ref initial value is a JSON pointer to the object, the default is null). The other types (bool, int, float, float2-4, float2x2-4x4) pass."
+    },
+    {
+      "test": "Interactivity_Semantics_Edge_01",
+      "expect": "red",
+      "reason": "Babylon.js loader rejects the whole graph: 'KHR_interactivity: /extensions/KHR_interactivity/graphs/0: Could not find data input with name my/index in block FlowGraphJsonPointerParserBlock'. The loader wires the decoded socket id (`~1` -> `/`, spec l.3893-4021) while FlowGraphJsonPointerParserBlock registers the input under the raw path segment, so a pointer template with an escaped parameter id cannot be loaded."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -612,6 +631,16 @@
       "where": "path=rotation;interpolation=LINEAR,CUBICSPLINE",
       "expect": "red",
       "reason": "Khronos Sample Renderer 1.2.0 (gltf-viewer, AnimationTimeline interpolator): the rotation-specific branch (slerp for LINEAR, renormalised Hermite for CUBICSPLINE) is taken only when channel.target.path === ROTATION; a pointer channel has target.path \"pointer\", so /nodes/N/rotation falls into the generic switch and is interpolated component-wise (plain lerp / unnormalised cubic spline). Rotation spans > 150 degrees then diverge from the plain node channel. STEP rotation pointers and translation / scale / weights pointers are correct."
+    },
+    {
+      "test": "Interactivity_Semantics_01",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer 1.2.0: the cells 'variable of type float / float2 / float3' stay red: gltf-viewer.module.js l.12100-12102 (`if (variable.value === void 0) variable.value = [0]`) gives every variable without an initial value the value [0] instead of the type default (spec l.364-383: NaN components for floats, vectors and matrices, null for ref). bool and int variables pass (the default is 0 / false)."
+    },
+    {
+      "test": "Interactivity_Semantics_02",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer 1.2.0: the cells 'variable of type float4 / float2x2 / float3x3 / float4x4 / ref' stay red for the same reason as in Interactivity_Semantics_01: a variable without an initial value starts at [0] (gltf-viewer.module.js l.12100-12102), not NaN / null (spec l.364-383)."
     }
   ]
 }

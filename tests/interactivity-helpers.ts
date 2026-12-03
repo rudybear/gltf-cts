@@ -1,4 +1,5 @@
 import { InteractivityRuntime } from "@gltfi/runtime";
+import { validateExtension } from "@gltfi/verify";
 import { buildCellAsset, planTests, type Params } from "../src";
 import { listFeatures } from "../src/features/registry";
 import type { FeatureModule } from "../src";
@@ -52,9 +53,11 @@ export interface HeadlessInput { events: InputEvent[]; bounds: Box; pixelWidth: 
  * (harness/steps.ts `planInput`: after the same frame step as in the renderers) goes through the runtime's selection / hover API after `pickQuads`:
  * `move` hovers the first hoverable hit (-1 on a miss, like the three.js adapter's Picker), `down` selects the first selectable hit, `click` = move + down + up.
  */
-export function runHeadless(json: Record<string, any>, duration: number, hz = 60, input?: HeadlessInput, bin?: Uint8Array): HeadlessResult { // eslint-disable-line @typescript-eslint/no-explicit-any
+export function runHeadless(json: Record<string, any>, duration: number, hz = 60, input?: HeadlessInput, bin?: Uint8Array, strict = false): HeadlessResult { // eslint-disable-line @typescript-eslint/no-explicit-any
   // validate:false so that a node the interpreter rejects (see KNOWN_DEVIATIONS) only fails its own cell, not the whole asset
   const ext = json.extensions.KHR_interactivity;
+  // strict (the interactivity.graph assets): the whole extension is validated first (spec "Validation": an invalid default graph rejects it) and nothing runs when it is rejected
+  if (strict && !(validateExtension(ext) as { ok: boolean }).ok) return { writes: new Map(), vars: new Map(), byIndex: [] };
   const rt = new InteractivityRuntime(ext.graphs[ext.graph ?? 0], json, bin ?? null, { validate: false });
   const writes: HeadlessResult["writes"] = new Map();
   rt.bindAdapter({ applyPointer: (p, v) => writes.set(p, v) });
@@ -101,14 +104,17 @@ export function judgeAsset(f: FeatureModule, params: Params, mutate?: (json: any
   const bin = doc.bin();
   mutate?.(json);
   const spec = f.interactivity!(params, { bounds });
-  const res = runHeadless(json, spec.duration, spec.tickHz ?? 60, spec.input?.length ? { events: spec.input, bounds, pixelWidth: f.pixelWidth ?? 400 } : undefined, bin);
+  const strict = markers.some((m) => (m.sim as { strict?: boolean; refuse?: boolean } | undefined)?.strict || (m.sim as { refuse?: boolean } | undefined)?.refuse);
+  const res = runHeadless(json, spec.duration, spec.tickHz ?? 60, spec.input?.length ? { events: spec.input, bounds, pixelWidth: f.pixelWidth ?? 400 } : undefined, bin, strict);
   const outcomes = markers.filter((m) => m.sim).map((m) => {
-    const { cell, pointer, value } = m.sim as { cell: string; pointer: string; value?: unknown };
+    const { cell, pointer, value, refuse } = m.sim as { cell: string; pointer: string; value?: unknown; refuse?: boolean };
     const w = res.writes.get(pointer);
     // the written value must be the one that reveals the check: translation z in front of the backplate, alpha 1, visible, offset (0,0)
     const same = (a: unknown, b: unknown): boolean => (Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((x, i) => same(x, b[i])) : typeof a === "number" && typeof b === "number" ? Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b)) : a === b);
     const moved = value !== undefined ? w !== undefined && same(w, value) : w !== undefined && (pointer.endsWith("/translation") ? (w as number[])[2] > 0.015 : pointer.endsWith("baseColorFactor") ? (w as number[])[3] === 1 : pointer.endsWith("/visible") ? w === true : (w as number[])[0] === 0);
-    const passVar = (res.vars.get(`TestResult_HasPassed_${cell}`) as boolean[] | undefined)?.[0] === true;
+    // refusal cells (interactivity.graph): the graph must NOT run, so the plate is never written and there is no HasPassed variable
+    if (refuse) return { cell, marker: m.id, moved: w === undefined, passVar: true, rows: [] };
+    const passVar = (m.sim as { strict?: boolean }).strict ? true : (res.vars.get(`TestResult_HasPassed_${cell}`) as boolean[] | undefined)?.[0] === true;
     const rows: boolean[] = [];
     for (let k = 0; ; k++) {
       const v = res.vars.get(`TestResult_Row_${cell}#${k}`) as boolean[] | undefined;

@@ -13,7 +13,7 @@ import { LAYER_DZ } from "../../../cell/cell";
 import { addSampler, addTrack, getAnimation } from "../../anim/common";
 import type { CellDef, StageApi, SubCtx } from "../asset";
 import type { GraphBuilder, Sig, Src } from "../graph";
-import { PTR_NODES, P, N, close, pget, pset } from "./kit";
+import { PTR_NODES, PTR_SET, P, N, close, pget, pset } from "./kit";
 
 const PASS_Z = CHECK_LAYER * LAYER_DZ;
 const REST_Z = -0.0625;
@@ -90,6 +90,15 @@ const finishRevealed = (env: Env, rows: Src[], visible: boolean) => {
   else env.c.finish(pass, rows);
 };
 
+/**
+ * Cells whose animation moves the check plate itself (rest -> front): a failed row must put the plate back behind the backplate, otherwise a wrong animation
+ * (forward instead of backward, no loop, ...) would end in front of the X on its own and show the green check although a row failed (RED MEANS FAIL).
+ */
+const finishHidden = (env: Env, rows: Src[]): void => {
+  const g = env.g;
+  env.c.finish(g.and(rows), rows, undefined, () => pset(g, env.S.ptr, "float3", g.konst("float3", (env.S as unknown as { rest: number[] }).rest)));
+};
+
 export function animationCells(): CellDef[] {
   const cells: CellDef[] = [];
   const add = (id: string, label: string[], spec: string, covers: string[], form: "int" | "ref", body: (env: Env) => void, stage: (st: StageApi) => unknown = (st) => stagePlate(st)): void => {
@@ -136,7 +145,7 @@ export function animationCells(): CellDef[] {
       c.step(st, "in", "out");
       const dn = flag(env, st, "done", "Done");
       const rows = timeline(env, [{ t: 0.25, name: "Mid", expr: () => approx(g, state(env, ["playhead"]).playhead, 0.5) }, { t: 0.8, name: "End", expr: () => { const s = state(env, ["isPlaying", "playhead", "virtualPlayhead"]); return g.and([dn, g.not(s.isPlaying), approx(g, s.playhead, 0.75, 1e-6), approx(g, s.virtualPlayhead, 0.75, 1e-6), approx(g, zProgress(env), 0.75, 1e-4)]); } }]);
-      env.c.finish(g.and(rows), rows);
+      finishHidden(env, rows);
     });
   add("animation/start reverse", ["animation/start", "start 1, end 0 (backwards)"], `${SPEC} l.4349-4352: startTime > endTime plays backwards: at 0.25 s the playhead is 0.75, at the end 0 and the plate is behind the backplate again`,
     [N("animation/start")], "int", (env) => {
@@ -145,7 +154,7 @@ export function animationCells(): CellDef[] {
       c.step(st, "in", "out");
       const dn = flag(env, st, "done", "Done");
       const rows = timeline(env, [{ t: 0.25, name: "Mid", expr: () => { const s = state(env, ["isPlaying", "playhead"]); return g.and([s.isPlaying, approx(g, s.playhead, 0.75)]); } }, { t: 1.2, name: "End", expr: () => { const s = state(env, ["isPlaying", "playhead", "virtualPlayhead"]); return g.and([dn, g.not(s.isPlaying), approx(g, s.playhead, 0, 1e-6), approx(g, s.virtualPlayhead, 0, 1e-6), approx(g, zProgress(env), 0, 1e-4)]); } }]);
-      env.c.finish(g.and(rows), rows);
+      finishHidden(env, rows);
     });
   add("animation/start loop, stop", ["animation/start + stop", "end = Inf; stop keeps pose"], `${SPEC} l.4312 (endTime +Infinity loops), l.4291-4297 (effective timestamp wraps), l.4410-4423 (animation/stop: values kept, done never fires): after 1.5 s the playhead is 0.5 and the virtual playhead 1.5`,
     [N("animation/start"), N("animation/stop")], "int", (env) => {
@@ -160,7 +169,7 @@ export function animationCells(): CellDef[] {
       c.step(setVar(g, hold, state(env, ["playhead"]).playhead));
       const after = timeline(env, [{ t: 1.8, name: "Stopped", expr: () => { const s = state(env, ["isPlaying", "playhead"]); return g.and([g.not(s.isPlaying), g.eq(s.playhead, g.get(hold)), g.not(dn)]); } }]);
       void during;
-      env.c.finish(g.and([...during, ...after]), [...during, ...after]);
+      finishHidden(env, [...during, ...after]);
     });
   add("animation/stopAt", ["animation/stopAt", "loop, stop at 1.5"], `${SPEC} l.4426-4457, l.4361-4366: stopAt(1.5) on a looping animation: the stopAt done flow fires at 1.5 s (the start done never), the animation applies the pose at 1.5 (playhead 0.5, virtualPlayhead 1.5) and stops`,
     [N("animation/start"), N("animation/stopAt")], "int", (env) => {
@@ -172,7 +181,7 @@ export function animationCells(): CellDef[] {
       c.step(sa, "in", "out");
       const stopDone = flag(env, sa, "done", "StopDone");
       const rows = timeline(env, [{ t: 1.3, name: "Before", expr: () => state(env, ["isPlaying"]).isPlaying }, { t: 1.8, name: "After", expr: () => { const s = state(env, ["isPlaying", "playhead", "virtualPlayhead"]); return g.and([g.not(s.isPlaying), stopDone, g.not(startDone), approx(g, s.playhead, 0.5, 1e-6), approx(g, s.virtualPlayhead, 1.5, 1e-6)]); } }]);
-      env.c.finish(g.and(rows), rows);
+      finishHidden(env, rows);
     });
   add("animation/stop", ["animation/stop", "keeps the current pose"], `${SPEC} l.4399-4425: stopping at 0.4 s keeps the animated property at its current value, the start done flow is never activated`,
     [N("animation/start"), N("animation/stop")], "int", (env) => {
@@ -186,7 +195,7 @@ export function animationCells(): CellDef[] {
       const z0 = g.variable("float", -1, `TestResult_Z_${c.id}`);
       c.step(setVar(g, z0, zProgress(env)));
       const t2 = timeline(env, [{ t: 1.4, name: "Held", expr: () => { const s = state(env, ["isPlaying", "playhead"]); return g.and([g.not(s.isPlaying), g.not(dn), approx(g, s.playhead, 0.4, 0.07), approx(g, zProgress(env), 0.4, 0.07), g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a: zProgress(env), b: g.get(z0) }) }), b: g.f(1e-6) })]); } }]);
-      env.c.finish(g.and([...t1, ...t2]), [...t1, ...t2]);
+      finishHidden(env, [...t1, ...t2]);
     });
   add("animation/start restart", ["animation/start twice", "second replaces the first"], `${SPEC} l.4332-4336 (step 6): a second animation/start of the same animation removes the running entry; the first done flow MUST NOT be activated`,
     [N("animation/start")], "int", (env) => {
@@ -199,7 +208,7 @@ export function animationCells(): CellDef[] {
       c.step(s2, "in", "out");
       const d2 = flag(env, s2, "done", "Done2");
       const rows = timeline(env, [{ t: 1.0, name: "Second", expr: () => g.and([g.not(d1), g.not(d2), state(env, ["isPlaying"]).isPlaying]) }, { t: 1.7, name: "Done", expr: () => g.and([g.not(d1), d2, g.not(state(env, ["isPlaying"]).isPlaying)]) }]);
-      env.c.finish(g.and(rows), rows);
+      finishHidden(env, rows);
     });
   add("animation/start equal times", ["animation/start", "start = end = 0.5"], `${SPEC} l.4337-4344 (update step 1): startTime = endTime applies the pose at that time once, then done: playhead 0.5, not playing`,
     [N("animation/start")], "int", (env) => {
@@ -208,8 +217,32 @@ export function animationCells(): CellDef[] {
       c.step(st, "in", "out");
       const dn = flag(env, st, "done", "Done");
       const rows = timeline(env, [{ t: 0.3, name: "Applied", expr: () => { const s = state(env, ["isPlaying", "playhead", "virtualPlayhead"]); return g.and([dn, g.not(s.isPlaying), approx(g, s.playhead, 0.5, 1e-6), approx(g, s.virtualPlayhead, 0.5, 1e-6), approx(g, zProgress(env), 0.5, 1e-4)]); } }]);
-      env.c.finish(g.and(rows), rows);
+      finishHidden(env, rows);
     });
+
+  // an asset with a behaviour graph: animations never play unless the graph starts them (l.182-186)
+  cells.push({
+    id: "animation not autoplayed", label: ["animation, no start", "graph-controlled"], covers: [...PTR_NODES, ...PTR_SET, N("flow/setDelay"), N("pointer/set")],
+    spec: `${SPEC} l.182-186: in an asset that has a behaviour graph all glTF animations are controlled by the graph and MUST NOT play automatically. The check plate's animation (it keeps the plate behind the backplate for 5 s) is never started by the graph, which writes the plate's translation at 0.4 s: an engine that auto-plays the animation keeps overwriting that write and the red X stays`,
+    stage: (st) => {
+      const [cx, cy] = st.center;
+      st.doc.json.nodes[st.checkNode].translation = [cx, cy, REST_Z];
+      const anim = getAnimation(st.doc, st.doc.json.animations?.length ?? 0);
+      addTrack(st.doc, anim, st.checkNode, { path: "translation", interp: "LINEAR", times: [0, 5], values: [[cx, cy, REST_Z], [cx, cy, REST_Z]] });
+      st.sim.pointer = `/nodes/${st.checkNode}/translation`;
+      st.sim.value = [cx, cy, PASS_Z];
+      return { anim: st.doc.json.animations.length - 1 };
+    },
+    emit(c, S) {
+      c.duration = 0.7;
+      const g = c.g;
+      const d = g.node("flow/setDelay", { values: { duration: g.f(0.4) } });
+      g.nodes[d].extras = { anim: S.anim } as never;
+      c.step(d, "in", "done");
+      // the cell's own reveal (pointer/set of the plate's translation) is the check; nothing else to compare
+      c.finish(g.b(true));
+    }
+  });
 
   // err flows
   cells.push({

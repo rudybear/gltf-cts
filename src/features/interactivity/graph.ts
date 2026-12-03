@@ -45,7 +45,7 @@ export interface GNode {
   values?: Record<string, unknown>;
   flows?: Record<string, { node: number; socket?: string }>;
   /** `extras.cts` names the cell whose operation this node is (the node under test); graph mutants (mutantsTable.ts) rewrite only tagged nodes. */
-  extras?: { cts: string };
+  extras?: { cts?: string; sem?: string };
 }
 
 export interface NodeOpts {
@@ -155,7 +155,12 @@ export class GraphBuilder {
   }
   /** Mark node `n` as the operation under test of cell `cellId` (`extras.cts`). */
   tag(n: number, cellId: string): number {
-    this.nodes[n].extras = { cts: cellId };
+    this.nodes[n].extras = { ...this.nodes[n].extras, cts: cellId };
+    return n;
+  }
+  /** Give node `n` a role name (`extras.sem`) that the graph rewrites of the semantics module (semanticsCases.ts) look for. */
+  role(n: number, name: string): number {
+    this.nodes[n].extras = { ...this.nodes[n].extras, sem: name };
     return n;
   }
   /** Connect an output flow socket to the `in` (or named) input flow of a LATER node. */

@@ -20,7 +20,7 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
 
 ## What it covers
 
-**1179 test assets** in three sections (the site shows one at a time: *Core*, *Extensions*, *KHR_interactivity*):
+**1249 test assets** in three sections (the site shows one at a time: *Core*, *Extensions*, *KHR_interactivity*):
 
 - **Core glTF 2.0** (473 assets, 36 groups):
   - **Data:** buffer layouts, accessor component types (signed and unsigned, normalized), sparse accessors (with
@@ -35,26 +35,26 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
     (the *lockstep* oracle, judgeable at any moment).
   - **Cameras:** perspective, orthographic, clipping (including infinite far), camera node poses, multiple cameras.
   - **Extension handling:** unknown optional extensions must be ignored; unknown *required* ones must be refused.
-- **Khronos extensions** (663 assets): every ratified and release-candidate KHR extension with a visible effect.
+- **Khronos extensions** (693 assets): every ratified and release-candidate KHR extension with a visible effect.
   - All PBR material extensions: clearcoat, sheen, specular, ior, iridescence, anisotropy, transmission, volume,
     dispersion, diffuse transmission, emissive strength, unlit and retroreflection.
   - Also: texture transform, mesh quantization, Draco, meshopt (KHR and EXT), KTX2/BasisU, punctual lights,
     node visibility, animation pointer, materials variants, Gaussian splatting, selectability, hoverability and XMP.
-- **KHR_interactivity** (43 assets with hundreds of cells): every node and type overload, flow control, variables,
+- **KHR_interactivity** (83 assets with hundreds of cells): every node and type overload, flow control, variables,
   events (including scripted pointer select and hover input), and Object Model pointers on real glTF and extension
   properties.
   - Every cell is wired to a visible effect: the graph moves the ✓ plate into place only when the result is right.
   - The graphs are written with the [gltf-interactivity](https://github.com/rudybear/gltf-interactivity) toolchain
     (`interactivity/tests/*.ts`, compiled by `pnpm interactivity:compile`). See [docs/interactivity.md](docs/interactivity.md).
 
-Coverage is **63.7% of 1224 testable items covered and 86.5% at least touched**:
+Coverage is **80.1% of 1212 testable items covered and 99.8% at least touched**:
 
 | Section | Covered |
 | --- | ---: |
 | Core | 78.4% |
-| Ratified KHR | 29.7% |
-| Release candidates | 67.7% |
-| KHR_interactivity | 70% |
+| Ratified KHR | 55.7% |
+| Release candidates | 77.4% |
+| KHR_interactivity | 87.7% |
 
 See [Coverage](#coverage). Planned follow-ups: glTF 2.1 and negative (invalid) cases.
 
@@ -178,11 +178,11 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | Khronos Sample Renderer 1.2.0 | After the last STEP keyframe it shows the second-to-last value instead of holding the last one |
 | three.js r180, Babylon.js 9.38 | Only `EXT_meshopt_compression` is implemented: a `KHR_meshopt_compression` asset is read from its parent bufferViews (the decoy, or no data in the required form); their bundled meshopt decoder (0.22) also cannot decode the v1 bitstream. The same v0 assets renamed to EXT decode fine (the `namespace=EXT` control) |
 | Babylon.js 9.38 | KHR_draco_mesh_compression: primitive attributes that are NOT listed in the extension's `attributes` (here a plain TEXCOORD_0) are never loaded; the spec says they are processed as usual (README l.133) |
-
 | Babylon.js 9.38 | Clearcoat textures and iridescence thickness textures are sRGB-decoded (they hold linear data) |
 | Babylon.js 9.38 | Thin-walled transmission (no KHR_materials_volume) does not show the scene behind; IOR on a volume without attenuation renders opaque white |
 | Babylon.js 9.38 | KHR_node_visibility hides the node's meshes but not a KHR_lights_punctual light on it (also through the animation pointer) |
 | Babylon.js 9.38 | An animated `/materials/N/alphaCutoff` pointer never changes what is drawn |
+| Babylon.js 9.38 | KHR_gaussian_splatting `colorSpace` is never read: linear splat colours are shown without conversion to the display |
 | three.js r180 | No KHR_animation_pointer, KHR_node_visibility, KHR_materials_variants, diffuse transmission, retroreflection or Gaussian splatting support |
 | Sample Renderer 1.2.0 | Quantized morph deltas stored as non-normalized BYTE/SHORT are ignored; a single-mip KTX2 image uploads with INVALID_OPERATION and renders black (under SwiftShader's uncompressed fallback) |
 | Sample Renderer 1.2.0 | A KHR_animation_pointer channel on `/nodes/N/rotation` is interpolated component-wise (no slerp / renormalisation), unlike the plain rotation channel |
@@ -195,10 +195,17 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 - Pointer problems: reference-typed pointers don't resolve, null references throw, and read-only pointers accept writes.
 - Pointer writes to material extensions and lights are missing.
 - `animation/start` semantics differ.
+- Sample Renderer 1.2.0: a variable without an initial value starts at `[0]` instead of its type's default (float vectors, matrices, ref).
+- Babylon.js 9.38: `/animations.length` and `/skins.length` are invalid when the asset has no such array (the Object Model says 0);
+  a pointer template whose parameter id uses `~1` / `~0` escapes makes the loader reject the whole graph; `ref` variables don't compare equal.
+- Graphs that break the spec's validation rules must not run: 37 assets each carry one invalid graph (`interactivity.graph`, oracle
+  mustRefuse; the mutant is the repaired graph).
 
 Each item is in [docs/interactivity-notes.md](docs/interactivity-notes.md) and `expected-failures.json`. The same work
 found and fixed deviations in our own interpreter: the gltf-interactivity kernel and its five runtimes now match the
-spec registry and the Object Model table.
+spec registry and the Object Model table. Five deviations remain in @gltfi/runtime 0.3.0 (unknown input flows activate a node,
+unsupported operations run `out`, absent-array lengths, matrix-only node translation, escaped template ids); they are listed in
+`KNOWN_INTERPRETER_DEVIATIONS` and docs/interactivity-notes.md, and three.js inherits them through the adapter.
 
 One earlier "finding" turned out to be our own bug. The Sample Renderer crashed on morph targets whose base mesh
 was all zeros: valid glTF, but degenerate triangles broke its tangent generation. The assets now use a

@@ -8,6 +8,7 @@ import { registerFeature } from "../registry";
 import type { FeatureModule, Mutant, Params } from "../types";
 import catalogue from "../../coverage/ext-catalogue.json";
 import { INTERACTIVITY_BEHAVIOURS } from "../../coverage/ext-behaviours-interactivity";
+import { KHR_BEHAVIOURS } from "../../coverage/ext-behaviours-khr";
 import { MAX_CELLS, buildGrid, gridSize, type CellDef } from "./asset";
 
 export interface GridModuleSpec {
@@ -61,7 +62,7 @@ const BEHAVIOUR_RULES: [RegExp, string[]][] = [
   [/^math\/(clz|ctz|popcnt)#int/, ["int-bit-counting"]],
   [/^type\/floatToInt/, ["float-to-int-wrap"]],
   [/^type\/intToFloat/, ["int-to-float-no-negative-zero"]],
-  [/^math\/random/, ["random-stable-between-flows"]],
+  [/^math\/random/, ["random-stable-between-flows", "output-values-retained"]],
   [/^math\/select#/, ["select-same-type"]],
   [/^math\/switch#/, ["config-int-array-sockets", "config-defaults-fallback"]],
   [/^flow\/sequence/, ["flow-sequence-order"]],
@@ -83,11 +84,39 @@ const BEHAVIOUR_RULES: [RegExp, string[]][] = [
   [/^event\/send/, ["custom-event-send-receive"]],
   [/^default output/, ["default-socket-value"]],
   [/^default input/, ["flow-default-socket-in"]],
-  [/outside the scene/, ["pointer-scene-independent"]]
+  [/outside the scene/, ["pointer-scene-independent"]],
+  // animation (ptr/animation.ts)
+  [/^animation\/start$/, ["animation-done-flow", "animation-state-pointers"]],
+  [/^animation\/start speed$/, ["animation-done-flow", "animation-direction-and-speed", "animation-state-pointers"]],
+  [/^animation\/start range$/, ["animation-done-flow"]],
+  [/^animation\/start reverse$/, ["animation-done-flow", "animation-direction-and-speed"]],
+  [/^animation\/start loop, stop$/, ["animation-direction-and-speed", "animation-timeline-mapping", "animation-stop-keeps-values", "animation-state-pointers"]],
+  [/^animation\/stopAt$/, ["animation-stopat-scheduling"]],
+  [/^animation\/stop$/, ["animation-stop-keeps-values"]],
+  [/^animation\/start restart$/, ["animation-restart-no-done"]],
+  [/^animation\/start equal times$/, ["animation-done-flow"]],
+  [/^animation err flows$/, ["animation-start-arguments", "animation-stopat-nan-err"]],
+  [/^animation not autoplayed$/, ["animations-not-autoplay"]],
+  [/^KHR_node_visibility/, ["onstart-after-load"]],
+  [/^pointer\/interpolate rotation/, ["pointer-interpolate-slerp-quaternion"]],
+  [/^activeCamera\//, ["active-camera-nan-when-unavailable"]],
+  [/^KHR_animation_pointer /, ["pointer-animated-state-first"]],
+  [/^\/nodes\/\{\}\/weights\.length$/, ["pointer-get-weights-array"]],
+  [/^\/nodes\/\{\}\/(matrix|globalMatrix)$/, ["pointer-node-global-matrix"]],
+  // Object Model (ptr/valid.ts, ptr/own.ts, ptr/struct.ts)
+  [/^isValid /, ["pointer-get-isvalid"]],
+  [/^template parameters$/, ["pointer-get-isvalid", "pointer-effective-generation"]],
+  [/^pointer\/set err for invalid pointers$/, ["pointer-set-errors"]],
+  [/^asset\/majorVersion/, ["asset-capability-version"]],
+  [/^asset\/extensions\//, ["asset-capability-extensions"]],
+  [/^limits\//, ["limits-pointers-min-one"]],
+  [/^(delays|events)\/\{\}$/, ["delay-and-event-ref-pointers"]]
 ];
 export const behavioursOf = (id: string): string[] => BEHAVIOUR_RULES.filter(([re]) => re.test(id)).flatMap(([, b]) => b.map((x) => `KHR_interactivity/behaviour.${x}`));
 
-export const KNOWN = new Set([...(catalogue.items as { id: string }[]).map((i) => i.id), ...INTERACTIVITY_BEHAVIOURS.map((i) => i.id)]);
+/** Interaction events of KHR_node_selectability / KHR_node_hoverability (onSelect, onHoverIn / onHoverOut) are exercised through KHR_interactivity graphs, so those two extensions' behaviours are claimable here too. */
+const NODE_INTERACTION_BEHAVIOURS = KHR_BEHAVIOURS.filter((i) => i.id.startsWith("KHR_node_selectability/") || i.id.startsWith("KHR_node_hoverability/"));
+export const KNOWN = new Set([...(catalogue.items as { id: string }[]).map((i) => i.id), ...INTERACTIVITY_BEHAVIOURS.map((i) => i.id), ...NODE_INTERACTION_BEHAVIOURS.map((i) => i.id)]);
 /** Cell coverage ids that the catalogue (src/coverage/ext-catalogue.json) does not list: dropped from `covers` (e.g. an `#overload` of an op with a single overload). */
 export const droppedCovers = new Set<string>();
 

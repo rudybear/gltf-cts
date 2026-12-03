@@ -492,7 +492,40 @@ const DEGENERATE_MUTS: TagMut[] = [
     rewrite: (c) => c.keepWith({ duration: c.e.lit("float", 0) })
   }))
 ];
+// mutants that need more than a swap of the operation
+MUTS.push(
+  {
+    id: "int-arith-saturates", description: "int add, sub and mul saturate at the int32 range instead of wrapping (computed in doubles, clamped, converted back)", ops: ["math/add", "math/sub", "math/mul"], ok: (sig) => sig === "int",
+    rewrite: (c) => {
+      const r = c.v(c.e.opOf(c.n), { a: c.v("type/intToFloat", { a: c.src("a") }), b: c.v("type/intToFloat", { a: c.src("b") }) });
+      return c.e.op("type/floatToInt", { a: c.v("math/clamp", { a: r, b: c.e.lit("float", -2147483648), c: c.e.lit("float", 2147483647) }) });
+    }
+  },
+  {
+    id: "int-div-rem-by-zero-passthrough", description: "int division and remainder by zero return the dividend instead of 0", ops: ["math/div", "math/rem"], ok: (sig) => sig === "int",
+    rewrite: (c) => { const k = c.e.keep(c.n); return c.e.op("math/select", { condition: c.v("math/eq", { a: c.src("b"), b: c.e.lit("int", 0) }), a: c.src("a"), b: c.e.out(k) }); }
+  },
+  {
+    id: "intToFloat-negative-zero", description: "type/intToFloat of 0 returns negative zero", ops: ["type/intToFloat"],
+    rewrite: (c) => { const k = c.e.keep(c.n); return c.e.op("math/select", { condition: c.v("math/eq", { a: c.src("a"), b: c.e.lit("int", 0) }), a: c.v("math/neg", { a: c.e.lit("float", 0) }), b: c.e.out(k) }); }
+  }
+);
+/** Behaviour slugs (ext-behaviours-interactivity.ts) a table mutant isolates; a cell that carries the behaviour must flip (tests/interactivity.test.ts). */
+const MUT_BEHAVIOURS: Record<string, string[]> = {
+  "E-single-precision": ["float-double-precision"], "Pi-single-precision": ["float-double-precision"], "Tau-single-precision": ["float-double-precision"],
+  "vector-ops-first-component-only": ["float-componentwise"], "eq-first-component-only": ["float-componentwise"],
+  "combine2x2-swapped-first-two": ["matrix-column-major"], "combine3x3-swapped-first-two": ["matrix-column-major"], "combine4x4-swapped-first-two": ["matrix-column-major"],
+  "extract2x2-swapped-first-two": ["matrix-column-major"], "extract3x3-swapped-first-two": ["matrix-column-major"], "extract4x4-swapped-first-two": ["matrix-column-major"],
+  "transform-transposed-matrix": ["matrix-column-major"],
+  "int-arith-saturates": ["int-overflow-wraps"], "int-div-rem-by-zero-passthrough": ["int-division-by-zero"], "intToFloat-negative-zero": ["int-to-float-no-negative-zero"],
+  "clz-as-ctz": ["int-bit-counting"], "ctz-as-clz": ["int-bit-counting"], "popcnt-as-clz": ["int-bit-counting"],
+  "flow-switch-selection-shift": ["flow-switch-cases"], "variable-set-first-variable-only": ["variable-set-multiple"],
+  "onTick-no-delta-nan": ["tick-first-values"], "onTick-time-since-start-nan": ["tick-first-values"],
+  "event-receive-payload-defaults": ["custom-event-send-receive"], "event-send-wrong-event": ["custom-event-send-receive"], "event-receive-wrong-event": ["custom-event-send-receive"]
+};
+for (const m of [...MUTS, ...FLOW_MUTS]) if (MUT_BEHAVIOURS[m.id]) m.behaviours = [...(m.behaviours ?? []), ...MUT_BEHAVIOURS[m.id].map(B)];
 for (const m of [...MUTS, ...FLOW_MUTS, ...DEGENERATE_MUTS]) TABLE_MUTANT_IDS.add(m.id);
+TABLE_MUTANT_IDS.add("default-output-socket-not-applied").add("default-input-flow-socket-not-applied");
 
 /** Mutants of the degenerate-input cells. */
 export function degenerateMutants(cells: (p: Params) => CellDef[]): Mutant[] {
