@@ -74,6 +74,10 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // ignoring them and generating the tangent space is the behaviour under test, so the validator's two warnings are inherent to that one cell.
     if ((issue.code === "MESH_PRIMITIVE_TANGENT_WITHOUT_NORMAL" || issue.code === "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE") && /Mesh_MorphNormals_05/.test(asset))
       return "tangents without normals are ignored and the tangent space is generated: the behaviour under test";
+    // Mesh_MorphTangentSpace (glTF-Sample-Assets issue #308): every plate has a normalTexture and most originals lack TANGENT (tangent generation per morph state is
+    // the behaviour under test, l.2011); base T carries a TANGENT without NORMAL (and garbage TANGENT deltas) on purpose: the spec says they are ignored (l.1818, l.2011).
+    if ((issue.code === "MESH_PRIMITIVE_TANGENT_WITHOUT_NORMAL" || issue.code === "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE") && /Mesh_MorphTangentSpace/.test(asset))
+      return "generated tangent space / tangents without normals (ignored) are the behaviour under test";
     // gltf-validator 2.0.0-dev.3.10 does not know KHR_texture_basisu: rejects image/ktx2 and cannot sniff KTX2.
     if ((issue.code === "VALUE_NOT_IN_LIST" || issue.code === "IMAGE_UNRECOGNIZED_FORMAT") && /KHR_texture_basisu/.test(asset))
       return "validator does not know KHR_texture_basisu / KTX2";
