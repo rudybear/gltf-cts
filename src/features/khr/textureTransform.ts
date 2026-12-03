@@ -64,7 +64,7 @@ const invert = (t: TT, [u, v]: V2): V2 => {
 export type ViewerId =
   | "correct" | "ignores-extension" | "ignores-offset" | "ignores-scale" | "ignores-rotation" | "ignores-texCoord"
   | "rotation-clockwise" | "rotation-degrees" | "offset-first" | "scale-after-rotation" | "flips-v"
-  | "offset-in-texels" | "scale-inverted" | "mirror-as-repeat" | "mirror-as-clamp";
+  | "offset-in-texels" | "scale-inverted" | "mirror-as-repeat" | "mirror-as-clamp" | "ignores-emissive-slot";
 /** The atlas is 2 x 2 tiles of 128 texels. */
 const ATLAS_TEXELS = 256;
 
@@ -73,7 +73,7 @@ export function viewerMap(t: TT, id: ViewerId): (uv: V2) => V2 {
     case "correct": case "ignores-texCoord": case "mirror-as-repeat": case "mirror-as-clamp": return (uv) => apply(t, uv);
     case "offset-in-texels": return (uv) => apply({ ...t, offset: [t.offset[0] / ATLAS_TEXELS, t.offset[1] / ATLAS_TEXELS] }, uv);
     case "scale-inverted": return (uv) => apply({ ...t, scale: [1 / t.scale[0], 1 / t.scale[1]] }, uv);
-    case "ignores-extension": return (uv) => uv;
+    case "ignores-extension": case "ignores-emissive-slot": return (uv) => uv;
     case "ignores-offset": return (uv) => apply({ ...t, offset: [0, 0] }, uv);
     case "ignores-scale": return (uv) => apply({ ...t, scale: [1, 1] }, uv);
     case "ignores-rotation": return (uv) => apply({ ...t, rotation: 0 }, uv);
@@ -107,7 +107,7 @@ const wrapOf = (d: Design, viewer: ViewerId): WrapName => (viewer === "mirror-as
 export function colours(d: Design, viewer: ViewerId): Colour[] {
   const img = checkAtlas(d.tile);
   const wrap = wrapOf(d, viewer);
-  const set = viewer === "ignores-texCoord" || viewer === "ignores-extension" || d.extSet === undefined ? d.baseSet : d.extSet;
+  const set = viewer === "ignores-texCoord" || viewer === "ignores-extension" || viewer === "ignores-emissive-slot" || d.extSet === undefined ? d.baseSet : d.extSet;
   const f = viewerMap(d.tt, viewer);
   return TILE_SAMPLES.map((p) => {
     const uv = f(atQuad(d.sets[set], p.s, p.t));
@@ -152,12 +152,13 @@ export function designOf(p: Params): Design {
 
 function bakeRewrite(id: ViewerId) {
   return (json: GltfJson, p: Params): void => {
+    if (id === "ignores-emissive-slot" && p.slot !== "emissive") return;
     const d = designOf(p);
     const mesh = meshNamed(json, "marker.tt")!;
     const prim = mesh.primitives[0];
     const mat = materialNamed(json, "tt")!;
     const info = mat.pbrMetallicRoughness?.baseColorTexture ?? mat.emissiveTexture;
-    const set = id === "ignores-texCoord" || id === "ignores-extension" || d.extSet === undefined ? d.baseSet : d.extSet;
+    const set = id === "ignores-texCoord" || id === "ignores-extension" || id === "ignores-emissive-slot" || d.extSet === undefined ? d.baseSet : d.extSet;
     const f = viewerMap(d.tt, id);
     // bake the wrong viewer's UVs into the set it samples, drop the extension (a plain core texture reads them as they are)
     writeFloats(json, prim.attributes[`TEXCOORD_${set}`], d.sets[set].flatMap((c) => f(c)));
@@ -177,11 +178,13 @@ const effective = (id: ViewerId) => (p: Params): boolean => {
   const d = designOf(p);
   if ((id === "mirror-as-repeat" || id === "mirror-as-clamp") && d.wrap !== "MIRRORED_REPEAT") return false;
   if (id === "ignores-texCoord" && d.extSet === undefined) return false;
+  if (id === "ignores-emissive-slot" && p.slot !== "emissive") return false;
   return colours(d, id).some((c) => c !== "green");
 };
 
 const spec: { id: ViewerId; description: string; covers: string[] }[] = [
   { id: "ignores-extension", description: "Viewer does not implement KHR_texture_transform: the untransformed UVs of the base texCoord set are sampled", covers: ["KHR_texture_transform/offset", "KHR_texture_transform/rotation", "KHR_texture_transform/scale"] },
+  { id: "ignores-emissive-slot", description: "the transform is applied to baseColorTexture only: the textureInfo of emissiveTexture is read untransformed", covers: ["KHR_texture_transform/behaviour.applies-per-textureinfo"] },
   { id: "ignores-offset", description: "offset is ignored", covers: ["KHR_texture_transform/offset"] },
   { id: "ignores-scale", description: "scale is ignored", covers: ["KHR_texture_transform/scale", "KHR_texture_transform/behaviour.scale-factor"] },
   { id: "offset-in-texels", description: "offset is read in texels instead of fractions of the texture size (divided by 256 for the atlas)", covers: ["KHR_texture_transform/offset", "KHR_texture_transform/behaviour.offset-units"] },
