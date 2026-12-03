@@ -106,10 +106,11 @@ export const xmpModule: FeatureModule = registerFeature({
   },
   oracle: "occlude",
   sheet: false,
-  covers: [`${EXT}/packets`, `${EXT}/packet`, `${EXT}/behaviour.no-rendering-effect`],
-  coverWhere: { [`${EXT}/packets`]: "implicit", [`${EXT}/packet`]: "implicit", [`${EXT}/behaviour.no-rendering-effect`]: "implicit" },
+  covers: [`${EXT}/packets`, `${EXT}/packets.@context`, `${EXT}/packet`, `${EXT}/behaviour.no-rendering-effect`],
+  coverWhere: { [`${EXT}/packets`]: "implicit", [`${EXT}/packets.@context`]: "implicit", [`${EXT}/packet`]: "implicit", [`${EXT}/behaviour.no-rendering-effect`]: "implicit" },
   coverNotes: {
     [`${EXT}/packets`]: "metadata is not observable: every asset carries it, the only check is 'loads and the picture is unchanged' (mutants rejects-asset / reads-decoy-as-content)",
+    [`${EXT}/packets.@context`]: "same: every packet carries an `@context` dictionary (one prefix, two, several namespaces, the language-alternative terms); a viewer that chokes on it is the rejects-asset mutant, nothing isolates the dictionary itself",
     [`${EXT}/packet`]: "same: seven host kinds, no behaviour to observe",
     [`${EXT}/behaviour.no-rendering-effect`]: "README l.40: metadata has no normative effect on rendering"
   },

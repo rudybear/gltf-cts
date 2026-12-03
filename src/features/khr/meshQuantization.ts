@@ -61,7 +61,7 @@ export const QTYPES: Record<QT, QType> = {
 export const ALL_TYPES = Object.keys(QTYPES) as QT[];
 const MORPH_TYPES: QT[] = ["i8", "i8n", "i16", "i16n"];
 const VECTOR_TYPES: QT[] = ["i8n", "i16n"];
-const ATTRS = ["position", "skin", "morph", "texcoord", "normal", "tangent"] as const;
+const ATTRS = ["position", "skin", "morph", "texcoord", "normal", "tangent", "normalLong"] as const;
 type Attr = (typeof ATTRS)[number];
 
 /** int-to-float per spec l.100-103. */
@@ -267,8 +267,15 @@ export function quantUnit(v: V3, t: QType): number[] {
 }
 export const tangentW = (t: QType): number => (t.size === 1 ? -128 : -32768);
 export interface LitDesign { rows: number[][]; decoded: number[][] }
-export function litDesign(attr: "normal" | "tangent", name: QT): LitDesign {
+/** normalLong: a quantized normal that is NOT unit length (decoded (-1.00, -0.70, 0.90), length 1.5): the viewer must renormalize it (README l.53). */
+const LONG: V3 = [-1, -0.7, 0.9];
+export function litDesign(attr: "normal" | "tangent", name: QT, long = false): LitDesign {
   const t = QTYPES[name];
+  if (long) {
+    const k = t.size === 1 ? 127 : 32767;
+    const row = LONG.map((x) => Math.round(x * k));
+    return { rows: [row, row, row, row], decoded: [row.map((x) => decodeComp(t, x))] };
+  }
   const c = quantUnit(attr === "normal" ? N0 : T0, t);
   const row = attr === "normal" ? c : [...c, tangentW(t)];
   return { rows: [row, row, row, row], decoded: [row.map((x) => decodeComp(t, x))] };
@@ -280,10 +287,10 @@ function addSwatch(cell: CellBuilder, name: string, x: number, attrs: (doc: Gltf
   const mesh = doc.push("meshes", { name, primitives: [{ attributes, indices: doc.addIndices16(INDICES), material: materialIndex(scene, mat), mode: 4 }] });
   cell.addChild(scene.node({ name, mesh, translation: [x, SW_Y, 0.01] }));
 }
-function buildLit(cell: CellBuilder, attr: "normal" | "tangent", name: QT): void {
+function buildLit(cell: CellBuilder, attr: "normal" | "tangent", name: QT, long = false): void {
   const doc = cell.scene.doc;
   const t = QTYPES[name];
-  const design = litDesign(attr, name);
+  const design = litDesign(attr, name, long);
   const dec = design.decoded[0];
   const base: MatSpec = { name: "mq.lit", baseColorFactor: [0.9, 0.9, 0.9, 1], metallicFactor: 0, roughnessFactor: 1 };
   const flat = (n: V3): RGBAImage => new RGBAImage(8, 8, [...rad8(n), 255] as [number, number, number, number]);
@@ -292,7 +299,8 @@ function buildLit(cell: CellBuilder, attr: "normal" | "tangent", name: QT): void
   const uvs = (): number => doc.addTexCoords([0, 1, 1, 1, 1, 0, 0, 0]);
   const nz = (): number => doc.addFloats(Array(4).fill([0, 0, 1]).flat(), "VEC3");
   if (attr === "normal") {
-    addSwatch(cell, "reference", -0.235, () => ({ NORMAL: doc.addFloats(Array(4).fill(dec).flat(), "VEC3") }), mat);
+    // the reference holds the (renormalized) decoded normal as floats
+    addSwatch(cell, "reference", -0.235, () => ({ NORMAL: doc.addFloats(Array(4).fill(long ? norm3(dec as V3) : dec).flat(), "VEC3") }), mat);
     addSwatch(cell, "test", 0.235, () => ({ NORMAL: addQuantized(cell, design.rows, t, "VEC3") }), mat);
   } else {
     addSwatch(cell, "reference", -0.235, () => ({ NORMAL: nz(), TEXCOORD_0: uvs(), TANGENT: doc.addFloats(Array(4).fill([...dec]).flat(), "VEC4") }), mat);
@@ -317,7 +325,7 @@ export function litFromAttribute(attr: "normal" | "tangent", row: number[]): num
 
 /* ---- mutants ---- */
 type Viewer =
-  | "ignores-normalized" | "treats-as-normalized" | "signed-read-as-unsigned" | "unsigned-read-as-signed" | "ignores-dequantization" | "ignores-stride-padding" | "ignores-attribute" | "morph-delta-outside-node-transform";
+  | "ignores-normalized" | "treats-as-normalized" | "signed-read-as-unsigned" | "unsigned-read-as-signed" | "ignores-dequantization" | "ignores-stride-padding" | "ignores-attribute" | "morph-delta-outside-node-transform" | "no-renormalization";
 
 const q = (p: Params): QType => QTYPES[p.type as QT];
 const attrOf = (p: Params): Attr => p.attr as Attr;
@@ -351,7 +359,18 @@ const wire: Record<Viewer, (json: GltfJson, p: Params) => void> = {
     mesh.weights = (mesh.weights as number[]).map((w) => w / node.scale[0]);
   },
   "ignores-stride-padding": (j) => quantizedAccessors(j).forEach((i) => delete j.bufferViews[j.accessors[i].bufferView].byteStride),
+  // a viewer that shades with the quantized normal as it is: diffuse light scales with its length (1.4), modelled as the test swatch's base colour times that length
+  "no-renormalization": (j, p) => {
+    if (attrOf(p) !== "normalLong") return;
+    const prim = j.meshes.find((m: GltfJson) => m.name === "test").primitives[0];
+    const dec = litDesign("normal", p.type as QT, true).decoded[0];
+    const len = Math.hypot(dec[0], dec[1], dec[2]);
+    const m = structuredClone(j.materials[prim.material]);
+    m.pbrMetallicRoughness.baseColorFactor = m.pbrMetallicRoughness.baseColorFactor.map((x: number, i: number) => (i < 3 ? x * len : x));
+    prim.material = j.materials.push(m) - 1;
+  },
   "ignores-attribute": (j, p) => {
+    if (attrOf(p) === "normalLong") return;
     const key = attrOf(p) === "normal" ? "NORMAL" : "TANGENT";
     for (const pr of checkPrims(j)) if (pr.attributes[key] !== undefined && j.meshes.find((m: GltfJson) => m.primitives.includes(pr)).name === "test") delete pr.attributes[key];
   }
@@ -369,18 +388,20 @@ function effective(id: Viewer, p: Params): boolean {
     case "ignores-dequantization": return a === "position" || a === "skin" || a === "morph" || (a === "texcoord" && p.xform === "dequant");
     case "ignores-stride-padding": return a === "texcoord" ? t.size === 1 : geo; // the lit swatches use one constant vector: a garbled stride is below the pair tolerance
     case "ignores-attribute": return a === "normal" || a === "tangent";
+    case "no-renormalization": return a === "normalLong";
     case "morph-delta-outside-node-transform": return a === "morph";
   }
 }
 
 const SPEC: { id: Viewer; description: string; covers: string[] }[] = [
-  { id: "ignores-normalized", description: "accessor.normalized is ignored: normalized integers are read as raw integers (positions / UVs / deltas are 127x .. 65535x too big)", covers: ["KHR_mesh_quantization/behaviour.normalized-int-decoding"] },
+  { id: "ignores-normalized", description: "accessor.normalized is ignored: normalized integers are read as raw integers (positions / UVs / deltas are 127x .. 65535x too big)", covers: ["KHR_mesh_quantization/behaviour.normalized-int-decoding", "KHR_mesh_quantization/behaviour.morph-target-types"] },
   { id: "treats-as-normalized", description: "non-normalized integers are treated as normalized (value / 127 .. 65535): the quantized range collapses", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
-  { id: "signed-read-as-unsigned", description: "BYTE / SHORT data is read as UNSIGNED_BYTE / UNSIGNED_SHORT (negative values wrap)", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
+  { id: "signed-read-as-unsigned", description: "BYTE / SHORT data is read as UNSIGNED_BYTE / UNSIGNED_SHORT (negative values wrap)", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types", "KHR_mesh_quantization/behaviour.morph-target-types"] },
   { id: "unsigned-read-as-signed", description: "UNSIGNED_BYTE / UNSIGNED_SHORT data is read as BYTE / SHORT (large values turn negative)", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
   { id: "ignores-dequantization", description: "the dequantization transform is dropped: node scale + translation (position, morph), inverseBindMatrices (skin) or KHR_texture_transform (texcoord) are ignored", covers: ["KHR_mesh_quantization/behaviour.position-dequant-node-transform", "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind", "KHR_mesh_quantization/behaviour.texcoord-dequant-via-texture-transform"] },
   { id: "ignores-stride-padding", description: "elements are read tightly packed although each element is padded to 4 bytes (BYTE VEC3 stride 4, SHORT VEC3 stride 8)", covers: ["KHR_mesh_quantization/behaviour.four-byte-element-alignment"] },
   { id: "morph-delta-outside-node-transform", description: "the morph target deltas are applied after the node's dequantization transform instead of in the space of the base positions (the same transform, README l.86): the delta is not scaled by the node", covers: ["KHR_mesh_quantization/behaviour.morph-deltas-same-transform"] },
+  { id: "no-renormalization", description: "the quantized NORMAL is not renormalized (its length is 1.5): diffuse shading scales with the length of the vector, modelled as the swatch's base colour times 1.5", covers: ["KHR_mesh_quantization/behaviour.normals-renormalized"] },
   { id: "ignores-attribute", description: "a quantized NORMAL / TANGENT attribute is ignored (flat +Z normal / tangents generated from the UVs)", covers: ["KHR_mesh_quantization/behaviour.normal-tangent-normalized-types"] }
 ];
 export const mutants: Mutant[] = SPEC.map((s) => ({
@@ -403,7 +424,7 @@ export const meshQuantizationModule: FeatureModule = registerFeature({
   valid: (p) => {
     const a = attrOf(p);
     if (a === "morph" && !MORPH_TYPES.includes(p.type as QT)) return "morph target deltas allow byte / short only (spec l.63)";
-    if ((a === "normal" || a === "tangent") && !VECTOR_TYPES.includes(p.type as QT)) return "NORMAL / TANGENT allow normalized byte / short only (spec l.45-46)";
+    if ((a === "normal" || a === "tangent" || a === "normalLong") && !VECTOR_TYPES.includes(p.type as QT)) return "NORMAL / TANGENT allow normalized byte / short only (spec l.45-46)";
     if (p.xform === "direct") {
       if (a !== "texcoord") return "the xform axis only varies for texcoord";
       if (!q(p).norm) return "direct (no dequantization transform) needs normalized integers";
@@ -411,7 +432,7 @@ export const meshQuantizationModule: FeatureModule = registerFeature({
     return true;
   },
   oracle: "occlude",
-  lighting: (p) => (p.attr === "normal" || p.attr === "tangent" ? "lit" : undefined),
+  lighting: (p) => (p.attr === "normal" || p.attr === "tangent" || p.attr === "normalLong" ? "lit" : undefined),
   extensionsUsed: [EXT],
   extensionsRequired: [EXT],
   covers: [
@@ -419,7 +440,7 @@ export const meshQuantizationModule: FeatureModule = registerFeature({
     "KHR_mesh_quantization/behaviour.morph-target-types", "KHR_mesh_quantization/behaviour.must-be-required",
     "KHR_mesh_quantization/behaviour.position-dequant-node-transform", "KHR_mesh_quantization/behaviour.texcoord-dequant-via-texture-transform",
     "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind", "KHR_mesh_quantization/behaviour.normalized-int-decoding",
-    "KHR_mesh_quantization/behaviour.four-byte-element-alignment", "KHR_mesh_quantization/behaviour.morph-deltas-same-transform"
+    "KHR_mesh_quantization/behaviour.four-byte-element-alignment", "KHR_mesh_quantization/behaviour.morph-deltas-same-transform", "KHR_mesh_quantization/behaviour.normals-renormalized"
   ],
   coverWhere: {
     "KHR_mesh_quantization/behaviour.position-integer-types": { attr: ["position", "skin"] },
@@ -432,11 +453,13 @@ export const meshQuantizationModule: FeatureModule = registerFeature({
     "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind": { attr: ["skin"] },
     "KHR_mesh_quantization/behaviour.normalized-int-decoding": { type: ["i8n", "i16n", "u8n", "u16n"] },
     "KHR_mesh_quantization/behaviour.morph-deltas-same-transform": { attr: ["morph"] },
+    "KHR_mesh_quantization/behaviour.normals-renormalized": { attr: ["normalLong"] },
     "KHR_mesh_quantization/behaviour.four-byte-element-alignment": [{ attr: ["position", "skin", "morph"] }, { attr: ["texcoord"], type: ["i8", "i8n", "u8", "u8n"] }]
   },
   coverNotes: {
     "KHR_mesh_quantization/behaviour.must-be-required": "the extension is listed in extensionsRequired; a viewer without it must refuse (not tested: every engine supports it, and the unsupported case is covered by ext.required)",
     "KHR_mesh_quantization/behaviour.normalized-int-decoding": "positions are only checked to ~0.3% (a divisor of 128 instead of 127 moves a vertex < 1 pixel); NORMAL / TANGENT compare shading",
+    "KHR_mesh_quantization/behaviour.normals-renormalized": "a comparePair under lighting (weak oracle): the over-long quantized normal must shade like its normalized float twin; the viewer that skips the renormalization is modelled as a brighter swatch",
     "KHR_mesh_quantization/behaviour.normal-tangent-normalized-types": "a wrong normalization divisor is hidden by the shader's renormalization; the mutants are sign / attribute handling",
     "KHR_mesh_quantization/behaviour.four-byte-element-alignment": "checked on the geometric cells (VEC3 byte / short, VEC2 byte); VEC2 short is naturally aligned and the lit NORMAL / TANGENT swatches carry one constant vector, so a garbled stride stays below the pair tolerance"
   },
@@ -445,7 +468,7 @@ export const meshQuantizationModule: FeatureModule = registerFeature({
     const a = attrOf(p);
     const doc = cell.scene.doc;
     if (a === "texcoord" && p.xform === "dequant") doc.json.extensionsUsed = [EXT, EXT_TT];
-    if (a === "normal" || a === "tangent") { buildLit(cell, a, p.type as QT); return; }
+    if (a === "normal" || a === "tangent" || a === "normalLong") { buildLit(cell, a === "tangent" ? "tangent" : "normal", p.type as QT, a === "normalLong"); return; }
     addXPlate(cell);
     const t = q(p);
     if (a === "position") buildPosition(cell, t);

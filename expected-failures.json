@@ -385,6 +385,18 @@
     },
     {
       "featureId": "ext.gaussianSplatting",
+      "where": "splats=colourspace;colorSpace=lin_rec709_display",
+      "expect": "not-green",
+      "reason": "Babylon.js 9.38 never converts splat colours by `colorSpace`: the KHR_gaussian_splatting loader extension (loaders/glTF/2.0/Extensions/KHR_gaussian_splatting.pure.js, _loadMeshPrimitiveAsync) never reads the extension object's `colorSpace`, and gaussianColor() of the splat fragment shader (core Shaders/ShadersInclude/gaussianSplattingFragmentDeclaration.js) returns inColor.rgb unchanged. A lin_rec709_display colour (0, 0.12, 0.02) is shown as the display value (0, 31, 5) instead of the sRGB-encoded (0, 97, 38) (README l.60-62: conversion to the display after blending). Sample Renderer 1.2.0 converts and passes."
+    },
+    {
+      "featureId": "ext.gaussianSplatting",
+      "where": "splats=colourspace;colorSpace=srgb_rec709_display",
+      "mutant": "colourspace-swapped",
+      "reason": "Babylon.js 9.38 ignores `colorSpace` (see the lin_rec709_display entry), so relabelling an sRGB splat colour as linear changes nothing and the mutant renders exactly like the real asset."
+    },
+    {
+      "featureId": "ext.gaussianSplatting",
       "where": "splats=bars;storage=normalized",
       "mutant": "ignores-rotation",
       "reason": "Babylon.js 9.38 GaussianSplattingMesh renders the splat kernel wider than the spec ellipse (3 sigma quad with its own scale handling), so the upright bars of this mutant still cover the plate (borderline: the float32 cells of the same design catch it). The real asset is green; only this mutant is not distinguishable from it in Babylon.js."

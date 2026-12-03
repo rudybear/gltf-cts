@@ -62,18 +62,21 @@ function litPair(json: GltfJson, attr: "normal" | "tangent"): { ref: number; tes
     const idx = mesh.primitives[0].attributes[key];
     if (idx === undefined) return attr === "normal" ? litFromAttribute("normal", [0, 0, 1]) : litFromAttribute("tangent", [1, 0, 0, 1]);
     const rows = readAccessor(json, bufs, idx);
-    return rows.reduce((sum, r) => sum + litFromAttribute(attr, r), 0) / rows.length; // vertex data interpolates across the swatch: mean of the vertices
+    // the swatch's base colour scales the shading (a viewer that does not renormalize is modelled as a brighter base colour)
+    const material = json.materials[mesh.primitives[0].material];
+    const gain = material.pbrMetallicRoughness.baseColorFactor[0] / 0.9;
+    return gain * rows.reduce((sum, r) => sum + litFromAttribute(attr, r), 0) / rows.length; // vertex data interpolates across the swatch: mean of the vertices
   };
   return { ref: of("reference"), test: of("test") };
 }
 
-const lit = (p: Params) => p.attr === "normal" || p.attr === "tangent";
+const lit = (p: Params) => p.attr === "normal" || p.attr === "tangent" || p.attr === "normalLong";
 const srgb = (x: number) => 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
 
 describe("KHR_mesh_quantization (ext.meshQuantization)", () => {
   it("lists the extension as used AND required; permutation set", () => {
-    // position 8 + skin 8 + morph 4 + texcoord (8 dequant + 4 direct) + normal 2 + tangent 2
-    expect(valid).toHaveLength(36);
+    // position 8 + skin 8 + morph 4 + texcoord (8 dequant + 4 direct) + normal 2 + tangent 2 + normalLong 2
+    expect(valid).toHaveLength(38);
     for (const p of valid) {
       const { json } = asset(p);
       expect(json.extensionsUsed, JSON.stringify(p)).toContain("KHR_mesh_quantization");
@@ -98,7 +101,7 @@ describe("KHR_mesh_quantization (ext.meshQuantization)", () => {
     for (const p of valid) {
       const { json, markers } = asset(p);
       if (lit(p)) {
-        const r = litPair(json, p.attr as "normal" | "tangent");
+        const r = litPair(json, p.attr === "tangent" ? "tangent" : "normal");
         expect(Math.abs(r.ref - r.test), JSON.stringify(p)).toBeLessThan(0.01);
       } else expect(verdict(json, markers).fails, JSON.stringify(p)).toEqual([]);
     }
@@ -113,7 +116,7 @@ describe("KHR_mesh_quantization (ext.meshQuantization)", () => {
       const clone = structuredClone(json);
       m.rewrite!(clone, p);
       if (lit(p)) {
-        const r = litPair(clone, p.attr as "normal" | "tangent");
+        const r = litPair(clone, p.attr === "tangent" ? "tangent" : "normal");
         const diff = Math.abs(srgb(0.9 * r.ref) - srgb(0.9 * r.test));
         if (eff) { expect(diff, `${m.id} ${JSON.stringify(p)}`).toBeGreaterThan(30); bitten.set(m.id, (bitten.get(m.id) ?? 0) + 1); }
         else expect(diff, `${m.id} declared no-op ${JSON.stringify(p)}`).toBeLessThan(24); // the harness tolerance of a pair
