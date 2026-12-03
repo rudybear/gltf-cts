@@ -49,6 +49,8 @@ import "./anim/sampler";
 import "./anim/rotation";
 import "./anim/sparse";
 import "./anim/instancingWeights";
+import "./anim/skinJoints";
+import "./anim/mirrorFlip";
 import "./lit/shading";
 import "./materialDefault";
 import "./textureColorSpace";

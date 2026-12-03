@@ -127,3 +127,35 @@ for (const id of IDS) {
     });
   });
 }
+
+/* ---------- animation.mirrorFlip: the determinant rule is re-evaluated at every judged time ---------- */
+import { markerAt } from "../src/oracle/types";
+import { mirroredAt } from "../src/features/anim/mirrorFlip";
+
+describe("P2 geometry oracle: animation.mirrorFlip (timed)", () => {
+  const f = getFeature("animation.mirrorFlip")!;
+  const { valid } = validPermutations(f);
+  const at = (json: any, markers: MarkerMeta[], rects: Rect[], t: number) => fails(json, markers.map((m) => markerAt(m, t)), rects, { time: t });
+  it("correct viewer: the single-sided plate covers the X and every timed sample is green in both determinant states", () => {
+    for (const p of valid) {
+      const { json, markers } = assetJson(f, p);
+      const times = f.times!(p);
+      expect(new Set(times.map((t) => mirroredAt(p, t))).size, "both states are judged").toBe(2);
+      for (const t of times) expect(at(json, markers, xRects(json), t), `${JSON.stringify(p)} t=${t}`).toEqual([]);
+    }
+  });
+  it("every mutant shows red at some judged time", () => {
+    for (const p of valid) {
+      const { json, markers } = assetJson(f, p);
+      const rects = xRects(json);
+      for (const m of f.mutants!) {
+        const clone = structuredClone(json);
+        m.rewrite!(clone, p);
+        const bad = f.times!(p).filter((t) => at(clone, markers, rects, t).length > 0);
+        const effective = Object.keys(m.mutate(p)).some((k) => m.mutate(p)[k] !== p[k]);
+        if (effective) expect(bad.length, `${m.id} ${JSON.stringify(p)}`).toBeGreaterThan(0);
+        else expect(bad, `${m.id} ${JSON.stringify(p)}`).toEqual([]);
+      }
+    }
+  });
+});

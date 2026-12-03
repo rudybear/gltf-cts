@@ -7,7 +7,7 @@ import { colourAt, evaluate, loadBuffers, meshKind, readAccessor, visibleAt, typ
 import { geomImage } from "../src/features/geom/common";
 import { MARGIN, PLATE_C, PLATE_X } from "../src/features/anim/common";
 
-export const ANIM_IDS = ["animation.trs", "animation.weights", "animation.skin", "animation.sampler", "animation.rotation", "animation.sparse"];
+export const ANIM_IDS = ["animation.trs", "animation.weights", "animation.skin", "animation.sampler", "animation.rotation", "animation.sparse", "animation.skinJoints"];
 const dec = new TextDecoder();
 
 export function assetJson(f: FeatureModule, p: Params) {

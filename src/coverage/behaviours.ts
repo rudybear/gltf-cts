@@ -132,6 +132,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("skin-ibm-extra-elements", "Skins", "The inverseBindMatrices accessor may have more elements than there are joints: the first joints.length elements are the joints' (l.2131)", "Skins"),
   b("skin-joints-arbitrary-order", "Skins", "`skin.joints` is an arbitrary list (any order, JOINTS_n numbers its entries): joints may be listed child first and have non-joint nodes between them (l.2107, l.2154-2162)", "Skins"),
   b("skin-shared-meshes", "Skins", "One skin may serve several meshes (several nodes with different meshes): each mesh deforms with the same joint matrices and its own skin attributes (l.2176)", "Instantiation"),
+  b("negative-determinant-animated", "Scenes & Nodes", "The winding follows the CURRENT global determinant also when an animation flips its sign: it is not cached at load (l.2205-2208, l.993)", "Meshes: primitives"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
