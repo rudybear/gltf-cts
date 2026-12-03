@@ -33,11 +33,9 @@ export function validCells(): CellDef[] {
       emit(c) {
         const g = c.g;
         const len = pget(g, `/${a.arr}.length`, "int");
-        const lenLit = g.i(0);
-        c.late((doc) => { (lenLit as { value: number[] }).value[0] = a.arr === "scenes" ? 1 : (a.json(doc.json) as number); });
         const neg = pget(g, `/${a.arr}/[i]`, "ref", { i: g.i(-1) });
-        const past = pget(g, `/${a.arr}/[i]`, "ref", { i: lenLit });
-        const last = pget(g, `/${a.arr}/[i]`, "ref", { i: g.val("math/sub", { a: lenLit, b: g.i(1) }) });
+        const past = pget(g, `/${a.arr}/[i]`, "ref", { i: len.v }); // the engine's own length (the cell root node is added after the cells)
+        const last = pget(g, `/${a.arr}/[i]`, "ref", { i: g.val("math/sub", { a: len.v, b: g.i(1) }) });
         const rows: Src[] = [len.ok, g.not(neg.ok), g.not(past.ok), last.ok, g.val("ref/eq", { a: neg.v, b: g.nullRef() }), g.val("ref/eq", { a: past.v, b: g.nullRef() })];
         c.finish(g.and(rows), rows);
       }

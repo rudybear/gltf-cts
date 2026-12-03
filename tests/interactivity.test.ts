@@ -12,18 +12,7 @@ const errorsOf = (json: any) => ((validateExtension(json.extensions.KHR_interact
  * interpreter deviation; each one below was checked against the spec line. The test requires EXACTLY this set to fail (a fixed
  * interpreter turns the entry stale).
  */
-export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {
-  "/nodes/{}/matrix": "pointer/set of a read-only pointer (/nodes/{}/matrix, ObjectModel.adoc l.243) succeeds and overwrites the node: spec l.4129-4131 (step 4) requires `err`",
-  "/materials/{}/doubleSided": "pointer/set of the read-only /materials/{}/doubleSided (ObjectModel.adoc l.231) succeeds: spec l.4129-4131 requires `err`",
-  "/meshes/{}/primitives/{}": "pointer/get of /meshes/[m]/primitives/[p] (ref, ObjectModel.adoc l.235) is isValid false: spec l.4063-4066 / ObjectModel l.235 define it",
-  "/nodes/{}/extensions/KHR_lights_punctual/light": "pointer/get of /nodes/{}/extensions/KHR_lights_punctual/light (ref, ObjectModel.adoc l.314) is isValid false",
-  "isValid wrong type": "pointer/get of /nodes.length (int) with type float is isValid true: spec l.4063-4066 requires false when the Object Model type does not match T",
-  "pointer/set err for invalid pointers": "pointer/set of an unknown property (/myProperty) activates `out`: spec l.4129-4131 (step 4: unresolvable pointer) requires `err`"
-};
-for (const id of ["baseColorFactor", "emissiveFactor", "alphaCutoff"])
-  KNOWN_INTERPRETER_DEVIATIONS[`KHR_animation_pointer ${id}`] = "the interpreter's animation sampler skips channels whose target.path is `pointer` (KHR_animation_pointer): the animated material property never changes (Specification.adoc l.4342-4366 applies the glTF animation state, which includes pointer channels)";
-for (const arr of ["nodes", "meshes", "materials", "scenes", "cameras", "skins", "animations"])
-  KNOWN_INTERPRETER_DEVIATIONS[`isValid /${arr}/[i]`] = `pointer/get of /${arr}/[length] (out-of-range index) is isValid true with an empty reference: spec l.4063-4066 (step 4) requires isValid false`;
+export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {};
 
 describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi/runtime)", () => {
   for (const f of interactivityFeatures()) {

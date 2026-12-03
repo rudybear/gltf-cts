@@ -414,7 +414,7 @@ packages:
     version: 0.0.1
 
   '@gltfi/kernel@file:vendor/gltfi-kernel-0.0.1.tgz':
-    resolution: {integrity: sha512-Jobp/IJcp8xxPdKfxdokSoN25yutJV6wWG112Dg+mIsHCpZFEfakdwMAdKmRAA+lHNwjdBsOC7NOKd8vrnsobg==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
+    resolution: {integrity: sha512-FZoBC8YB3EbEAyI2He6hcm7ZhqgfgLLG3OqvU9DKvALE49whSWdjmF4JcCviJqNMwSzWIo3zXczQ8ScMwD0QNA==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/parse-ts@file:vendor/gltfi-parse-ts-0.0.1.tgz':
@@ -422,11 +422,11 @@ packages:
     version: 0.0.1
 
   '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.0.tgz':
-    resolution: {integrity: sha512-R0Jz/pYVlIq3+Y/E7sQH+m/XSZUJgyC6nFmHJQjRBQ8TPx5ZpERzcovSvGC5B5Vo2IsRb5ri4k4JVDEhO82Qxg==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
+    resolution: {integrity: sha512-keYVdqCzCmRZWFUXlg4VTrBuSEwihpcxn1jzWZcphAies9UjzXnUOcchsES4v0SnpV+NMNdSITalC5fYRLJACw==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
     version: 0.3.0
 
   '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.0.tgz':
-    resolution: {integrity: sha512-l2zB/IQhWmrnmQGUWPRVoEs9AjeH0Ei1ueLBRybGOx4N+otsAzt0B+b7zTtAI/YURy/RljQgtIcYXy0i0+tTXw==, tarball: file:vendor/gltfi-three-adapter-0.2.0.tgz}
+    resolution: {integrity: sha512-dclMUsQd8CqZP0LQ90CvVadL4XaYpzVwZ7M+c6ouo1hlyaLjVMWU/zsE/4HLylPUss+aGkfgIpKxc/A+CFYPuA==, tarball: file:vendor/gltfi-three-adapter-0.2.0.tgz}
     version: 0.2.0
     engines: {node: '>=18'}
     peerDependencies:

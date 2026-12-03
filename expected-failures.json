@@ -60,64 +60,14 @@
       "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its grey base colour instead of the transmitted colour. Our assets are fine: the Khronos Sample Renderer and Babylon.js render the same plates correctly."
     },
     {
-      "test": "Interactivity_Ptr_Valid_01",
-      "expect": "red",
-      "reason": "@gltfi/runtime 0.3.0 (the interpreter inside @gltfi/three-adapter): pointer/get of an index >= length (every Object Model array) is isValid true with an empty reference (spec l.4063-4066 step 4 requires false), /nodes.length (int) read as float is valid (type mismatch must be invalid), pointer/set of an unknown property (/myProperty) activates out (l.4129-4131 requires err)"
-    },
-    {
-      "test": "Interactivity_Ptr_Struct_01",
-      "expect": "red",
-      "reason": "@gltfi/runtime 0.3.0 (the interpreter inside @gltfi/three-adapter): pointer/get of /meshes/[m]/primitives/[p] (ObjectModel.adoc l.235) and of /nodes/{}/extensions/KHR_lights_punctual/light (l.314) answer isValid false; the other structure cells pass"
-    },
-    {
-      "test": "Interactivity_Ptr_Nodes_01",
-      "expect": "red",
-      "reason": "@gltfi/runtime 0.3.0 (the interpreter inside @gltfi/three-adapter): pointer/set of the read-only /nodes/{}/matrix (ObjectModel.adoc l.243) succeeds and overwrites the node (spec l.4129-4131 requires err)"
-    },
-    {
       "test": "Interactivity_Ptr_TextureTransform_01",
       "expect": "red",
       "reason": "metallicRoughnessTexture KHR_texture_transform offset / rotation / scale written through pointer/set do not make the pair look the same. @gltfi/three-adapter pointer-router.js l.123-130 routes them to metalnessMap and roughnessMap (cloned textures) but the render still differs; the other twelve slots pass. Root cause inside the adapter / three.js (one glTF texture feeding two maps) not isolated"
     },
     {
-      "test": "Interactivity_Ptr_Clearcoat_01",
-      "expect": "red",
-      "reason": "/materials/{}/extensions/KHR_materials_clearcoat/clearcoatNormalTexture/scale is not routed by @gltfi/three-adapter (pointer-router.js l.495-507 lists the unrouted extension properties; it reports an unknown pointer), so the write never reaches the material; all other clearcoat cells pass"
-    },
-    {
-      "test": "Interactivity_Ptr_Specular_01",
-      "expect": "red",
-      "reason": "specularTexture / specularColorTexture KHR_texture_transform are not routed by @gltfi/three-adapter (pointer-router.js l.495-507: unknown pointer); specular factors pass"
-    },
-    {
-      "test": "Interactivity_Ptr_Misc_01",
-      "expect": "red",
-      "reason": "KHR_materials_anisotropy anisotropyStrength / anisotropyRotation are not routed by @gltfi/three-adapter (pointer-router.js l.495-507: unknown pointer); ior passes; the anisotropyTexture transform cells show no decoy difference in three.js (hot-band mean equal) and pass trivially"
-    },
-    {
-      "test": "Interactivity_Ptr_Iridescence_01",
-      "expect": "red",
-      "reason": "KHR_materials_iridescence factors and texture transforms are not routed by @gltfi/three-adapter (pointer-router.js l.495-507: unknown pointer)"
-    },
-    {
-      "test": "Interactivity_Ptr_Volume_01",
-      "expect": "red",
-      "reason": "transmissionTexture transform, KHR_materials_volume thicknessFactor / attenuationDistance / attenuationColor / thicknessTexture transform are not routed by @gltfi/three-adapter (pointer-router.js l.495-507: unknown pointer); transmissionFactor and dispersion pass"
-    },
-    {
-      "test": "Interactivity_Ptr_Animation_01",
-      "expect": "red",
-      "reason": "animation/start cannot play: @gltfi/runtime decodes animation accessors only from the GLB binary chunk (index.js getDocCache: host.glbBin) and @gltfi/three-adapter takes the BIN from the GLB (host.js, KHR_binary_glTF body); the harness loads the embedded .gltf, so no keyframes are read. The KHR_animation_pointer cells additionally hit the runtime skipping pointer channels (kernel animation plan)"
-    },
-    {
       "test": "Interactivity_Event_01",
       "expect": "red",
       "reason": "'selectable=false ancestor': the adapter's Picker (@gltfi/three-adapter) selects a child whose own selectable is true although its parent has selectable = false (KHR_node_selectability README 'Extending Nodes': false applies to the whole subtree); the other event cells pass"
-    },
-    {
-      "test": "Interactivity_Ptr_Materials_01",
-      "expect": "red",
-      "reason": "@gltfi/runtime 0.3.0 (the interpreter inside @gltfi/three-adapter): pointer/set of the read-only /materials/{}/doubleSided (ObjectModel.adoc l.231) succeeds (spec l.4129-4131 requires err); the other material cells pass"
     },
     {
       "featureId": "ext.textureTransform",
@@ -196,6 +146,12 @@
       "featureId": "ext.variantSelect",
       "expect": "red",
       "reason": "three.js r180 GLTFLoader has no KHR_materials_variants support: the variant cannot be selected through the loader, so every primitive keeps its own (default) material and the red X shows. Community plugins (three-gltf-extensions) add it, but this suite reports what three.js itself does."
+    },
+    {
+      "test": "Interactivity_Ptr_Animation_01",
+      "mutant": "anim-speed-halved@all-01",
+      "expect": "red",
+      "reason": "three.js + @gltfi/three-adapter: the speed-halved rewrite of animation/start leaves every animation cell green; the adapter's animation playback does not make a half-speed start distinguishable at the sampled playhead / progress values (observed in the render, not isolated)"
     }
   ],
   "Babylon.js 9.38.1": [
