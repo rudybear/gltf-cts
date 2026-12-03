@@ -20,7 +20,7 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
 
 ## What it covers
 
-**1145 test assets** in three sections (the site shows one at a time: *Core*, *Extensions*, *KHR_interactivity*):
+**1179 test assets** in three sections (the site shows one at a time: *Core*, *Extensions*, *KHR_interactivity*):
 
 - **Core glTF 2.0** (473 assets, 36 groups):
   - **Data:** buffer layouts, accessor component types (signed and unsigned, normalized), sparse accessors (with
@@ -35,7 +35,7 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
     (the *lockstep* oracle, judgeable at any moment).
   - **Cameras:** perspective, orthographic, clipping (including infinite far), camera node poses, multiple cameras.
   - **Extension handling:** unknown optional extensions must be ignored; unknown *required* ones must be refused.
-- **Khronos extensions** (629 assets): every ratified and release-candidate KHR extension with a visible effect.
+- **Khronos extensions** (663 assets): every ratified and release-candidate KHR extension with a visible effect.
   - All PBR material extensions: clearcoat, sheen, specular, ior, iridescence, anisotropy, transmission, volume,
     dispersion, diffuse transmission, emissive strength, unlit and retroreflection.
   - Also: texture transform, mesh quantization, Draco, meshopt (KHR and EXT), KTX2/BasisU, punctual lights,
@@ -47,13 +47,13 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
   - The graphs are written with the [gltf-interactivity](https://github.com/rudybear/gltf-interactivity) toolchain
     (`interactivity/tests/*.ts`, compiled by `pnpm interactivity:compile`). See [docs/interactivity.md](docs/interactivity.md).
 
-Coverage is **62.3% of 1233 testable items covered and 83.9% at least touched**:
+Coverage is **63.7% of 1224 testable items covered and 86.5% at least touched**:
 
 | Section | Covered |
 | --- | ---: |
 | Core | 78.4% |
-| Ratified KHR | 24.9% |
-| Release candidates | 56.3% |
+| Ratified KHR | 29.7% |
+| Release candidates | 67.7% |
 | KHR_interactivity | 70% |
 
 See [Coverage](#coverage). Planned follow-ups: glTF 2.1 and negative (invalid) cases.
@@ -172,6 +172,9 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | Babylon.js 9.38 | CUBICSPLINE channels whose first key is after t = 0, or times after the last key, move instead of holding the end value |
 | Babylon.js 9.38 | `camera.aspectRatio` is never read (allowed when it differs from the viewport) |
 | Babylon.js 9.38 | The occlusion texture affects only environment light, so it is invisible without an environment |
+| Babylon.js 9.38 | KHR_materials_specular: the IOR F0 times `specularColorFactor` is not clamped to 1 before the specular weight is applied |
+| Babylon.js 9.38 | KHR_materials_diffuse_transmission is applied on top of KHR_materials_transmission (the spec: transmission overrides) |
+| Babylon.js 9.38 | A KHR_materials_volume without `attenuationDistance` (loader default Number.MAX_VALUE) draws the transmissive sphere opaque white |
 | Khronos Sample Renderer 1.2.0 | After the last STEP keyframe it shows the second-to-last value instead of holding the last one |
 | three.js r180, Babylon.js 9.38 | Only `EXT_meshopt_compression` is implemented: a `KHR_meshopt_compression` asset is read from its parent bufferViews (the decoy, or no data in the required form); their bundled meshopt decoder (0.22) also cannot decode the v1 bitstream. The same v0 assets renamed to EXT decode fine (the `namespace=EXT` control) |
 | Babylon.js 9.38 | KHR_draco_mesh_compression: primitive attributes that are NOT listed in the extension's `attributes` (here a plain TEXCOORD_0) are never loaded; the spec says they are processed as usual (README l.133) |
@@ -502,7 +505,20 @@ factor, an extension against its core or sibling-extension equivalent, e.g. `ior
 against a thin sphere with that baseColor, diffuse transmission against an opaque plate of the mixed albedo) and **mustDiffer** ("differ": the
 reference lacks the extension or has another parameter and the look must change by more than 24/255; a viewer that ignores the extension shows
 two equal swatches). Both are "weak" in the coverage matrix by design: they prove decoding and presence, never the BRDF. Mutants are JSON rewrites
-applied to both swatches (extension / factor / texture / texCoord ignored, wrong channel, sRGB vs linear, min / max swapped, ...).
+applied to both swatches (extension / factor / texture / texCoord ignored, wrong channel, sRGB vs linear, min / max swapped, ...). The pair groups
+also test behaviours that need a specific combination (a base normal map under a coat, specular 0 on a metal, F0 clamped before the weight, a
+node scale on a volume's thickness, MASK alpha on a transmissive plate, transmission with a diffuse-transmission or volume extension, ...).
+
+Two further modules go beyond pairs. `ext.materialGates` (group Material_Gates, "furnace" staging) holds **self-verifying gates**: one swatch and one
+marker, green exactly when the extension is read as specified (a transmissive plate revealing a green backdrop, an opaque plate hiding a red one
+because the default transmission factor is 0, MASK alpha discarding a tinted transmissive plate, a metal refusing to transmit, thin-walled and
+default-attenuation volumes not tinting, diffuse transmission colouring the plate), clearly not green when a mutant reads it wrongly. Their oracle
+is `reveal`, so they count as "covered". `ext.materialCombos` (group Material_Combinations, no sheet because its cells use different stagings)
+holds pair cells that mix specular, transmission and volume. KHR_materials_unlit's tilted cells also cover "no upgrade to PBR".
+
+Behaviours that no mean-colour measurement can isolate are marked n/a with a reason in `src/coverage/ext-behaviours-khr.ts` (the Cauchy fit and
+the 20 / Abbe encoding of dispersion, the iridescence angle dependence and coat interface, the coat's emission attenuation, the absence of roughness
+on the diffuse BTDF, the sheen roughness independence, retroreflection on transmissive lobes, untextured volume media).
 
 Texture slots are tested with a two-texel image and two UV sets: TEXCOORD_0 lands on a decoy texel, TEXCOORD_1 on the value texel, so a slot's
 `texCoord` is checked by the same pair as its channel.
@@ -516,8 +532,10 @@ the npm package: a flat 0.2 stands in). `"furnace"` is a uniform white environme
 Transmission, volume, dispersion and diffuse transmission use it; the flat / lit stagings are unchanged.
 
 Findings (all in `expected-failures.json` with root causes): three.js has no KHR_materials_diffuse_transmission; Babylon.js 9.38 sRGB-decodes
-`clearcoatTexture`, `iridescenceTexture` and `iridescenceThicknessTexture`, draws thin-walled transmission opaque, and draws a volume with
-KHR_materials_ior opaque (so dispersion cannot show). Known weak spots: no mutant isolates a sheen colour texture read as linear, an ignored
+`clearcoatTexture`, `iridescenceTexture` and `iridescenceThicknessTexture`, draws thin-walled transmission opaque, draws a volume with
+KHR_materials_ior opaque (so dispersion cannot show), draws a volume without `attenuationDistance` opaque (the loader's Number.MAX_VALUE default),
+does not clamp the specular F0 before applying the weight, and lets diffuse transmission act together with transmission (the spec says transmission
+overrides it). Known weak spots: no mutant isolates a sheen colour texture read as linear, an ignored
 `sheenRoughnessFactor`, or the anisotropy strength factor (the response is below the pair tolerance); the site viewers do not implement the
 `env` / `furnace` stagings yet (only the render harness does).
 

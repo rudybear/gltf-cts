@@ -23,11 +23,14 @@
  * scale, wrong channel).
  */
 import { registerFeature } from "../registry";
-import { cover, DIELECTRIC, dq, dropExtension, dropProperty, dropScale, ignoreTexCoord, khrModule, mapTexture, setProperty, slot, type Design, type Mat } from "./common";
+import { NEAREST_CLAMP } from "../materialCommon";
+import { cover, DIELECTRIC, dq, dropExtension, dropProperty, dropScale, ignoreTexCoord, khrModule, mapTexture, setProperty, slot, texels, type Design, type Mat } from "./common";
+import type { GltfJson } from "../types";
 
 const EXT = "KHR_materials_clearcoat";
 const ROUGH_BASE: Mat["base"] = { ...DIELECTRIC, roughnessFactor: 0.9 };
 const mat = (cc?: Record<string, unknown>): Mat => ({ base: ROUGH_BASE, ...(cc ? { ext: { [EXT]: cc } } : {}) });
+const ROUGH1: Mat["base"] = { ...DIELECTRIC, roughnessFactor: 1 };
 const pair = (kind: Design["kind"], ref: Mat, test: Mat): Design => ({ kind, shape: "sphere", region: "hot", ref, test });
 
 const norm = (deg: number, scale = 1): [number, number, number] => {
@@ -70,6 +73,11 @@ export const clearcoat = registerFeature(khrModule({
         : pair("same", mat({ clearcoatFactor: 1, clearcoatRoughnessFactor: 0 }),
             mat({ clearcoatFactor: 1, clearcoatRoughnessFactor: 1, clearcoatRoughnessTexture: slot("cc_rough_uv1", [0, 255, 0, 255], [255, 0, 255, 255], 1) }))
     },
+    baseNormal: {
+      variants: ["a"],
+      design: () => pair("same", { base: ROUGH1, ext: { [EXT]: { clearcoatFactor: 1, clearcoatRoughnessFactor: 0 } } },
+        { base: { ...ROUGH1, normalTex: { img: { name: "base_normal_tilt", image: texels(texel(norm(-20))) }, sampler: NEAREST_CLAMP } }, ext: { [EXT]: { clearcoatFactor: 1, clearcoatRoughnessFactor: 0 } } })
+    },
     normal: {
       variants: ["a", "b"],
       design: (v) => v === "a"
@@ -82,7 +90,7 @@ export const clearcoat = registerFeature(khrModule({
   covers: [
     ...cover(EXT, "clearcoatFactor", "clearcoatTexture", "clearcoatRoughnessFactor", "clearcoatRoughnessTexture", "clearcoatNormalTexture"),
     `${EXT}/behaviour.zero-factor-disables`, `${EXT}/behaviour.intensity-factor-times-texture-r`, `${EXT}/behaviour.roughness-factor-times-texture-g`,
-    `${EXT}/behaviour.layered-over-base-and-emission`
+    `${EXT}/behaviour.layered-over-base-and-emission`, `${EXT}/behaviour.no-coat-normal-means-geometric`
   ],
   coverWhere: {
     [`${EXT}/clearcoatFactor`]: { property: ["presence", "factor"] },
@@ -93,9 +101,13 @@ export const clearcoat = registerFeature(khrModule({
     [`${EXT}/behaviour.zero-factor-disables`]: { property: ["factor"], variant: ["b"] },
     [`${EXT}/behaviour.intensity-factor-times-texture-r`]: { property: ["factor"], variant: ["a"] },
     [`${EXT}/behaviour.roughness-factor-times-texture-g`]: { property: ["roughness"] },
-    [`${EXT}/behaviour.layered-over-base-and-emission`]: { property: ["presence"] }
+    [`${EXT}/behaviour.layered-over-base-and-emission`]: { property: ["presence"] },
+    [`${EXT}/behaviour.no-coat-normal-means-geometric`]: { property: ["baseNormal"] }
   },
-  coverNotes: { [`${EXT}/behaviour.layered-over-base-and-emission`]: "mustDiffer only: the look changes, the layering model itself is not measured" },
+  coverNotes: {
+    [`${EXT}/behaviour.layered-over-base-and-emission`]: "mustDiffer only: the look changes, the layering model itself is not measured",
+    [`${EXT}/behaviour.no-coat-normal-means-geometric`]: "comparePair: a base normal map that moves the base reflection must leave the coat's softbox reflection where the geometric normal puts it"
+  },
   mutants: [
     { id: "ignores-extension", description: "KHR_materials_clearcoat ignored", covers: [`${EXT}/clearcoatFactor`, `${EXT}/behaviour.layered-over-base-and-emission`], rewrite: dropExtension(EXT), appliesTo: (p) => p.property === "presence" || (p.property === "normal" && p.variant === "a") },
     { id: "ignores-clearcoatFactor", description: "clearcoatFactor ignored (treated as 1)", covers: [`${EXT}/clearcoatFactor`, `${EXT}/behaviour.zero-factor-disables`, `${EXT}/behaviour.intensity-factor-times-texture-r`], rewrite: setProperty(EXT, "clearcoatFactor", 1), appliesTo: (p) => p.property === "presence" ? false : p.property === "factor" },
@@ -108,6 +120,10 @@ export const clearcoat = registerFeature(khrModule({
     { id: "ignores-texCoord-clearcoatTexture", description: "clearcoatTexture.texCoord ignored (TEXCOORD_0 read)", covers: [`${EXT}/clearcoatTexture`], rewrite: ignoreTexCoord(EXT, "clearcoatTexture"), appliesTo: (p) => p.property === "texCoord" && p.variant === "a" },
     { id: "ignores-texCoord-roughnessTexture", description: "clearcoatRoughnessTexture.texCoord ignored (TEXCOORD_0 read)", covers: [`${EXT}/clearcoatRoughnessTexture`], rewrite: ignoreTexCoord(EXT, "clearcoatRoughnessTexture"), appliesTo: (p) => p.property === "texCoord" && p.variant === "b" },
     { id: "ignores-clearcoatNormalTexture", description: "clearcoatNormalTexture ignored (the coat uses the geometric normal)", covers: [`${EXT}/clearcoatNormalTexture`], rewrite: dropProperty(EXT, "clearcoatNormalTexture"), appliesTo: (p) => p.property === "normal" && p.variant === "a" },
+    {
+      id: "coat-uses-base-normal", description: "a coat without clearcoatNormalTexture takes the base material's normal map (the coat reflection tilts out of the softbox band)", covers: [`${EXT}/behaviour.no-coat-normal-means-geometric`],
+      rewrite: (j: GltfJson) => { for (const m of j.materials ?? []) if (m.name === "test" && m.normalTexture) m.extensions[EXT].clearcoatNormalTexture = { index: m.normalTexture.index }; }, appliesTo: (p) => p.property === "baseNormal"
+    },
     { id: "ignores-clearcoatNormal-scale", description: "clearcoatNormalTexture.scale ignored (treated as 1)", covers: [`${EXT}/clearcoatNormalTexture`], rewrite: dropScale(EXT, "clearcoatNormalTexture"), appliesTo: (p) => p.property === "normal" && p.variant === "b" }
   ]
 }));

@@ -152,6 +152,19 @@
       "mutant": "anim-speed-halved@all-01",
       "expect": "red",
       "reason": "three.js + @gltfi/three-adapter: the speed-halved rewrite of animation/start leaves every animation cell green; the adapter's animation playback does not make a half-speed start distinguishable at the sampled playhead / progress values (observed in the render, not isolated)"
+    },
+    {
+      "featureId": "ext.materialGates",
+      "where": "gate=dtColor",
+      "expect": "not-green",
+      "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and the plate keeps its grey base colour instead of the green transmitted colour. Our asset is fine: the Khronos Sample Renderer and Babylon.js render it green."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "where": "weight=afterSpecular",
+      "mutant": "specular-ignored",
+      "expect": "missed",
+      "reason": "Engine ignores KHR_materials_retroreflection (no handler in GLTFLoader.js, MeshPhysicalMaterial has no retroreflection lobe), so the mutant (KHR_materials_specular removed from the retroreflective dielectric) looks exactly like the real asset: a dark core swatch either way."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -381,6 +394,57 @@
       "where": "splats=bars;storage=normalized",
       "mutant": "ignores-rotation",
       "reason": "Babylon.js 9.38 GaussianSplattingMesh renders the splat kernel wider than the spec ellipse (3 sigma quad with its own scale handling), so the upright bars of this mutant still cover the plate (borderline: the float32 cells of the same design catch it). The real asset is green; only this mutant is not distinguishable from it in Babylon.js."
+    },
+    {
+      "featureId": "khr.specular",
+      "where": "property=f0clamp",
+      "expect": "not-green",
+      "reason": "Babylon.js 9.38 does not clamp the dielectric F0 (IOR F0 x specularColor) to 1 before multiplying by the specular weight, as the extension requires (README l.125, l.150: F0 = min(0.04 x specularColor, 1) x specular): shaders ShadersInclude/pbrBlockReflectivity.js l.82-87 compute dielectricF0 = reflectivityColor.a * specularWeight and dielectricColorF0 = dielectricF0 * metallicReflectanceColor with no min(..., 1), so specularColor 100 x weight 0.04 reflects four times more than specularColor 25 x weight 0.04 (both must give F0 0.04). Three.js and the Sample Renderer clamp and pass."
+    },
+    {
+      "featureId": "khr.diffuseTransmission",
+      "where": "property=override",
+      "expect": "not-green",
+      "reason": "KHR_materials_diffuse_transmission README l.338: when KHR_materials_transmission is also present its transmission overrides the diffuse one. Babylon.js 9.38's loader (loaders/glTF/2.0/Extensions/KHR_materials_diffuse_transmission.pure.js _loadTranslucentPropertiesAsync l.48-54) enables subsurface translucency (subsurfaceWeight, diffuseTransmissionTint) unconditionally and never looks at the transmission of the material, so both lobes run and the plate shows the magenta diffuse colour over the transmitted backdrop."
+    },
+    {
+      "featureId": "ext.materialGates",
+      "where": "gate=transmission,transTexture,volumeThin",
+      "expect": "not-green",
+      "reason": "Same as khr.transmission: Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface (these gates carry no volume with a non-zero thickness; volumeThin's thicknessFactor 0 makes the loader return early, KHR_materials_volume.pure.js _loadVolumePropertiesAsync `!extension.thicknessFactor`): the plate renders opaque white instead of revealing the green backdrop."
+    },
+    {
+      "featureId": "ext.materialGates",
+      "where": "gate=transDefault,transMetal,transTexZero",
+      "mutant": "*",
+      "expect": "missed",
+      "reason": "Same cause: the mutants make a thin-walled plate transmit (default factor read as 1, metal allowed to transmit, texture ignored / read from G), but Babylon.js 9.38 renders a thin-walled transmissive plate opaque in any case (see khr.transmission), so every mutant looks like the real opaque green plate and is not distinguishable."
+    },
+    {
+      "featureId": "ext.materialGates",
+      "where": "gate=volumeDistance",
+      "expect": "not-green",
+      "reason": "Babylon.js 9.38's KHR_materials_volume loader (KHR_materials_volume.pure.js _loadVolumePropertiesAsync) replaces the default infinite attenuationDistance by Number.MAX_VALUE and the transmissive sphere then renders opaque white. Isolated: the same asset with attenuationDistance 1000 shows the green backdrop through the sphere. (The Material_Volume 'distance' pair is a pair of two white spheres in Babylon.js and passes trivially.)"
+    },
+    {
+      "featureId": "ext.materialCombos",
+      "where": "property=specTransmission",
+      "expect": "not-green",
+      "reason": "Same as khr.transmission: Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface, so the reference plate is opaque white and the mirror plate (specularColor 25) cannot differ. The result depends on the render order inside one page: rendered alone the reference shows the backdrop (displaced), after other assets it is opaque white (the cell then fails)."
+    },
+    {
+      "featureId": "ext.materialCombos",
+      "where": "property=specRefraction",
+      "mutant": "*",
+      "expect": "missed",
+      "reason": "Same as khr.volume refraction: Babylon.js 9.38 renders the transmissive volume sphere opaque white when KHR_materials_ior is present without an attenuation distance, so the mutant (ior 1) looks like the real asset."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "where": "weight=afterSpecular",
+      "mutant": "specular-ignored",
+      "expect": "missed",
+      "reason": "Engine ignores KHR_materials_retroreflection (no loader extension, PBRMaterial has no retroreflection lobe), so the mutant (KHR_materials_specular removed from the retroreflective dielectric) looks exactly like the real asset: a dark core swatch either way."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [

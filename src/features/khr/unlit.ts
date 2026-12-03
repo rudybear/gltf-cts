@@ -25,6 +25,7 @@
  *   case backShown    the GREEN unlit plate itself faces away with doubleSided true: both sides still render (no normal flip is needed without light)
  * shape: flat (NORMAL +Z) or tilted (NORMAL (-0.95, 0, 0.31)). The tilt is what makes "applies lighting" visible; it exists only for the
  * non-alpha / non-side cases (valid()).
+ * no-upgrade-to-pbr (spec l.43-50): the tilted cells of factor / vertexColor / metallic / occlusion; applies-lighting, applies-metallic and applies-occlusion are the viewer that upgrades the material to PBR shading.
  * Mutants are JSON rewrites of what a defective viewer displays (see `wire`): ignores-extension (PBR fallback of the asset as authored: red),
  * applies-lighting (an unlit viewer that shades the base colour: PBR with only the base term), applies-metallic / applies-occlusion (the base colour
  * is darkened by a property that must be ignored), ignores-vertex-colour, ignores-baseColorTexture, ignores-alpha (alpha decoys drawn),
@@ -159,9 +160,9 @@ function effective(id: Viewer, p: Params): boolean {
 
 const SPEC: { id: Viewer; description: string; covers: string[] }[] = [
   { id: "ignores-extension", description: "Viewer does not implement KHR_materials_unlit: the core PBR fallback is shaded and the red emissive decoy is added", covers: ["KHR_materials_unlit/behaviour.constant-shading", "KHR_materials_unlit/behaviour.ignores-other-pbr-properties"] },
-  { id: "applies-lighting", description: "An 'unlit' viewer that still shades the base colour with the scene lights (a tilted plate goes dark)", covers: ["KHR_materials_unlit/behaviour.constant-shading"] },
-  { id: "applies-metallic", description: "An 'unlit' viewer that still applies metallicFactor (no diffuse colour): the plate turns black", covers: ["KHR_materials_unlit/behaviour.ignores-other-pbr-properties"] },
-  { id: "applies-occlusion", description: "An 'unlit' viewer that still applies occlusionTexture: the plate turns black", covers: ["KHR_materials_unlit/behaviour.ignores-other-pbr-properties"] },
+  { id: "applies-lighting", description: "An 'unlit' viewer that still shades the base colour with the scene lights (a tilted plate goes dark)", covers: ["KHR_materials_unlit/behaviour.constant-shading", "KHR_materials_unlit/behaviour.no-upgrade-to-pbr"] },
+  { id: "applies-metallic", description: "An 'unlit' viewer that still applies metallicFactor (no diffuse colour): the plate turns black", covers: ["KHR_materials_unlit/behaviour.ignores-other-pbr-properties", "KHR_materials_unlit/behaviour.no-upgrade-to-pbr"] },
+  { id: "applies-occlusion", description: "An 'unlit' viewer that still applies occlusionTexture: the plate turns black", covers: ["KHR_materials_unlit/behaviour.ignores-other-pbr-properties", "KHR_materials_unlit/behaviour.no-upgrade-to-pbr"] },
   { id: "ignores-vertex-colour", description: "Vertex colours (COLOR_0) are ignored on an unlit material", covers: ["KHR_materials_unlit/behaviour.constant-shading"] },
   { id: "ignores-baseColorTexture", description: "baseColorTexture is ignored on an unlit material", covers: ["KHR_materials_unlit/behaviour.constant-shading"] },
   { id: "ignores-alpha", description: "alphaMode / alpha are ignored on an unlit material: the alpha-0 red decoy is drawn", covers: ["KHR_materials_unlit/behaviour.alpha-and-double-sided-apply"] },
@@ -190,10 +191,12 @@ export const unlitModule: FeatureModule = registerFeature({
   extensionsUsed: [EXT],
   covers: [
     "KHR_materials_unlit/behaviour.constant-shading", "KHR_materials_unlit/behaviour.ignores-other-pbr-properties",
-    "KHR_materials_unlit/behaviour.alpha-and-double-sided-apply", "KHR_materials_unlit/behaviour.pbr-fallback-for-unsupported"
+    "KHR_materials_unlit/behaviour.alpha-and-double-sided-apply", "KHR_materials_unlit/behaviour.pbr-fallback-for-unsupported", "KHR_materials_unlit/behaviour.no-upgrade-to-pbr"
   ],
   coverWhere: {
     "KHR_materials_unlit/behaviour.alpha-and-double-sided-apply": { case: ["alphaMask", "alphaBlend", "backCulled", "backShown"] },
+    // a PBR-capable viewer that upgrades the unlit material shades it (tilted plate goes dark) or applies metallic / occlusion / emissive
+    "KHR_materials_unlit/behaviour.no-upgrade-to-pbr": { case: ["factor", "vertexColor", "metallic", "occlusion"], shape: ["tilted"] },
     "KHR_materials_unlit/behaviour.pbr-fallback-for-unsupported": "implicit"
   },
   coverNotes: {

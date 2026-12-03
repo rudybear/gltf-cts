@@ -14,5 +14,7 @@ import "./nodeSelectability";
 import "./nodeHoverability";
 import "./xmp";
 import "./retroreflection";
+import "./materialGates";
+import "./materialCombos";
 import "./gaussianSplatting";
 import "./variantSelect";

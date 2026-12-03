@@ -42,7 +42,7 @@ export interface Mat {
   ext?: Record<string, Record<string, unknown>>;
 }
 /** hot: the softbox band of a sphere; whole: the whole swatch; refractLeft: a small square on the left part of the sphere (refraction tests, see volume.ts). */
-export type Region = "hot" | "whole" | "refractLeft" | "rim";
+export type Region = "hot" | "whole" | "refractLeft" | "rim" | "centre" | "stripe";
 export interface Design {
   kind: "same" | "differ";
   shape: "sphere" | "plate";
@@ -55,6 +55,9 @@ export interface Design {
   tangent?: boolean;
   /** Plate layer of the swatch (default 2). */
   layer?: number;
+  /** Spheres only: uniform node scale of the reference / test sphere (the mesh keeps radius R; used by the mesh-space thickness cell). */
+  refScale?: number;
+  testScale?: number;
 }
 
 /** The dielectric every env swatch starts from: a near-black blue-grey (diffuse light stays small, so reflections dominate and sRGB gamma amplifies differences), glossy enough to show the softbox. */
@@ -89,8 +92,10 @@ function texUse(v: unknown, acc: { any: boolean; uv1: boolean } = { any: false, 
   return acc;
 }
 
-export function addSphere(cell: CellBuilder, name: string, x: number, mat: MatSpec, y: number = Y0): number {
+export function addSphere(cell: CellBuilder, name: string, x: number, mat: MatSpec, y: number = Y0, scale = 1): number {
   const use = texUse(mat.extensions);
+  const baseNormal = !!mat.normalTex; // a base normalTexture needs TEXCOORD_0 and TANGENT (the sphere's tangent runs along +u)
+  if (baseNormal) use.any = true;
   const scene = cell.scene;
   const doc = scene.doc;
   const pos: number[] = [], nor: number[] = [], tan: number[] = [], uv0: number[] = [], uv1: number[] = [], idx: number[] = [];
@@ -116,13 +121,14 @@ export function addSphere(cell: CellBuilder, name: string, x: number, mat: MatSp
   const attributes: Record<string, number> = {
     POSITION: doc.addPositions(pos, [-R, -R, -R], [R, R, R]),
     NORMAL: doc.addFloats(nor, "VEC3"),
-    ...(mat.extensions?.KHR_materials_anisotropy || mat.extensions?.KHR_materials_clearcoat?.clearcoatNormalTexture ? { TANGENT: doc.addFloats(tan, "VEC4") } : {}),
+    ...(baseNormal || mat.extensions?.KHR_materials_anisotropy || mat.extensions?.KHR_materials_clearcoat?.clearcoatNormalTexture ? { TANGENT: doc.addFloats(tan, "VEC4") } : {}),
     ...(use.any ? { TEXCOORD_0: doc.addTexCoords(uv0) } : {}),
     ...(use.uv1 ? { TEXCOORD_1: doc.addTexCoords(uv1) } : {})
   };
   const material = materialIndex(scene, mat);
   const mesh = doc.push("meshes", { name, primitives: [{ attributes, indices: doc.addIndices16(idx), material, mode: 4 }] });
-  const node = scene.node({ name, mesh, translation: [x, y, R + 0.01] });
+  const node = scene.node({ name, mesh, translation: [x, y, R * scale + 0.01] });
+  if (scale !== 1) doc.json.nodes[node].scale = [scale, scale, scale];
   cell.addChild(node);
   return node;
 }
@@ -137,6 +143,8 @@ function swatchBox(cell: CellBuilder, d: Design, x: number): Box {
     ? [-HOT.halfWidth * R, HOT.halfWidth * R, HOT.y0 * R, HOT.y1 * R]
     : d.shape === "sphere" && d.region === "rim" ? [-0.4 * R, 0.4 * R, 0.55 * R, 0.85 * R]
     : d.region === "refractLeft" ? [-0.15, -0.1, -0.025, 0.025]
+    : d.region === "centre" ? [-0.04, 0.04, -0.04, 0.04]
+    : d.region === "stripe" ? [-0.012, 0.012, -0.1, 0.1]
     : [-size, size, -size, size];
   return { min: [r6(ox + x0), r6(oy + y0), z], max: [r6(ox + x1), r6(oy + y1), z] };
 }
@@ -146,7 +154,7 @@ export function buildDesign(cell: CellBuilder, d: Design): void {
   for (const [role, x, mat] of [["reference", X.ref, d.ref], ["test", X.test, d.test]] as const) {
     d.backdrop?.(cell, x);
     const spec = matSpec(role, mat);
-    if (d.shape === "sphere") addSphere(cell, role, x, spec);
+    if (d.shape === "sphere") addSphere(cell, role, x, spec, Y0, (role === "reference" ? d.refScale : d.testScale) ?? 1);
     else
       addMaterialQuad(cell, {
         name: role, center: [x, Y0], size: [PLATE, PLATE], layer: d.layer ?? 2, material: spec, tangent: !!d.tangent,
@@ -227,6 +235,8 @@ export interface KhrModuleOptions {
   covers: string[];
   coverWhere?: FeatureModule["coverWhere"];
   coverNotes?: FeatureModule["coverNotes"];
+  /** false: no sheet (the cells use different stagings, which a sheet cannot carry). */
+  sheet?: false;
   mutants: MutantDef[];
 }
 /** A table-driven module: axes `property` x `variant` (only the variants a property declares are valid). */
@@ -240,6 +250,7 @@ export function khrModule(o: KhrModuleOptions): FeatureModule {
     minVersion: "2.0", extensionsUsed: o.extensions,
     covers: o.covers, ...(o.coverWhere ? { coverWhere: o.coverWhere } : {}), ...(o.coverNotes ? { coverNotes: o.coverNotes } : {}),
     ...(o.lighting ? { lighting: o.lighting } : {}),
+    ...(o.sheet === false ? { sheet: false as const } : {}),
     mutants: mutants(o.mutants),
     build: (p, cell) => buildDesign(cell, o.props[String(p.property)].design(String(p.variant)))
   };

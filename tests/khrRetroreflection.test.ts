@@ -17,6 +17,8 @@ function readHalves(json: GltfJson): [boolean, boolean] {
   const m = json.materials.find((x: any) => x.name === "retro");
   const ext = json.extensionsUsed?.includes(EXT) ? m.extensions?.[EXT] : undefined;
   if (!ext) return [false, false];
+  // README l.126: retro is applied to the BRDFs the other extensions replaced: no dielectric specular (specularFactor 0) leaves nothing to retro-reflect
+  if (m.extensions?.KHR_materials_specular?.specularFactor === 0 && m.pbrMetallicRoughness.metallicFactor === 0) return [false, false];
   const factor = ext.retroreflectionFactor ?? 0;
   if (!ext.retroreflectionTexture) return [isBright(factor), isBright(factor)];
   const img = json.images[json.textures[ext.retroreflectionTexture.index].source];
@@ -29,8 +31,8 @@ function maskR(uri: string, x: number): number {
 }
 
 describe("KHR_materials_retroreflection (ext.retroreflection)", () => {
-  it("16 cells, headlight (-Z directional light), extension listed", () => {
-    expect(valid).toHaveLength(16);
+  it("18 cells, headlight (-Z directional light), extension listed", () => {
+    expect(valid).toHaveLength(18);
     const j = asset(valid[0]);
     expect(j.extensionsUsed).toEqual(expect.arrayContaining([EXT, "KHR_lights_punctual"]));
     expect(j.extensions.KHR_lights_punctual.lights[0].type).toBe("directional");
