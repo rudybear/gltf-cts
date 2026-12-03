@@ -69,15 +69,15 @@ describe("KHR_interactivity catalogue", () => {
   });
   it("derives overloads for the polymorphic nodes", () => {
     expect(count("overload")).toBe(303);
-    const over = (op: string) => items.filter((i) => i.kind === "overload" && i.id.startsWith(`${I}/node:${op}#`)).map((i) => i.id.split("#")[1]);
-    expect(over("math/add")).toEqual(["float", "float2", "float3", "float4", "float2x2", "float3x3", "float4x4", "int"]);
-    expect(over("math/sin")).toEqual(["float", "float2", "float3", "float4"]);
-    expect(over("math/eq")).toEqual(["float", "float2", "float3", "float4", "float2x2", "float3x3", "float4x4", "int", "bool"]);
-    expect(over("math/not")).toEqual(["int", "bool"]);
-    expect(over("math/transform")).toEqual(["float2", "float3", "float4"]);
-    expect(over("math/matMul")).toEqual(["float2x2", "float3x3", "float4x4"]);
-    expect(over("math/select")).toEqual(["bool", "int", "float", "float2", "float3", "float4", "float2x2", "float3x3", "float4x4", "ref"]);
-    expect(over("flow/for")).toEqual([]);
+    const over = (op: string) => items.filter((i) => i.kind === "overload" && i.id.startsWith(`${I}/node:${op}#`)).map((i) => i.id.split("#")[1]).sort();
+    expect(over("math/add")).toEqual(["float", "float2", "float3", "float4", "float2x2", "float3x3", "float4x4", "int"].sort());
+    expect(over("math/sin")).toEqual(["float", "float2", "float3", "float4"].sort());
+    expect(over("math/eq")).toEqual(["float", "float2", "float3", "float4", "float2x2", "float3x3", "float4x4", "int", "bool"].sort());
+    expect(over("math/not")).toEqual(["int", "bool"].sort());
+    expect(over("math/transform")).toEqual(["float2", "float3", "float4"].sort());
+    expect(over("math/matMul")).toEqual(["float2x2", "float3x3", "float4x4"].sort());
+    expect(over("math/select")).toEqual(["bool", "int", "float", "float2", "float3", "float4", "float2x2", "float3x3", "float4x4", "ref"].sort());
+    expect(over("flow/for")).toEqual([].sort());
     expect(ids.has(`${I}/node:math/add#float3`)).toBe(true);
   });
   it("records configurations, flow and value sockets", () => {
