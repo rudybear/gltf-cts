@@ -12,6 +12,8 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import { envHdr } from "../../src/oracle/env";
 import { babylonCamera } from "../camera";
 import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { KHR_materials_variants } from "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_variants";
 import { capture } from "./capture";
 import { advance, installClock, stepsOf, uninstallClock } from "./clock";
 import { LIT, normalised } from "./lighting";
@@ -30,6 +32,14 @@ sun.intensity = 0;
 const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
 const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
 
+/** Gaussian splats upload and sort asynchronously (worker): keep rendering for about 1 s before the capture. */
+async function settleSplats(container: { meshes: { getClassName(): string }[] }): Promise<void> {
+  if (!container.meshes.some((m) => m.getClassName() === "GaussianSplattingMesh")) return;
+  for (let i = 0; i < 60; i++) {
+    scene.render();
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  }
+}
 /** "env" staging: the procedural environment as a prefiltered HDR cube texture (src/oracle/env.ts; built once, served from a blob URL). */
 const envTextures = new Map<string, BaseTexture>();
 const environment = async (kind: "softbox" | "furnace"): Promise<BaseTexture> => {
@@ -48,13 +58,24 @@ window.harnessRender = async (req) => {
   scene.environmentTexture = env ? await environment(req.lighting === "furnace" ? "furnace" : "softbox") : null;
   engine.setSize(req.width, req.height);
   const lit = req.lighting === "lit";
-  ambient.intensity = env ? 0 : lit ? LIT.ambient : 1;
+  ambient.intensity = env ? 0 : lit ? LIT.ambient : req.lighting === "asset" ? 0 : 1; // "asset": only the asset's own KHR_lights_punctual lights
   sun.intensity = lit ? LIT.sun * Math.PI : 0; // Babylon's PBR divides a directional light's Lambert term by PI, unlike its ambient
   // KHR_interactivity is built into the glTF loader (autoStart: the graph starts when the asset is ready); a fake clock makes ticks deterministic
   if (req.interactivity) installClock();
   const container = req.glb
     ? await loadIntoScene(scene, Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb")
     : await loadIntoScene(scene, new TextEncoder().encode(req.gltf), "gltf");
+  if (req.variant !== undefined) {
+    // KHR_materials_variants: the loader extension keeps the mappings on the glTF root node ("__root__"); select by name
+    const root = container.rootNodes[0] as TransformNode;
+    // GetAvailableVariants only lists variants that some mapping names; the index refers to the ROOT list, so read that from the JSON
+    const rootNames: { name?: string }[] = req.gltf ? JSON.parse(req.gltf).extensions?.KHR_materials_variants?.variants ?? [] : [];
+    const name = typeof req.variant === "number" ? rootNames[req.variant]?.name : req.variant;
+    if (name === undefined) throw new Error(`no variant ${req.variant} in the asset's root variants list`);
+    // a primitive-less asset (mappings ignored / absent) has nothing to select: the loader throws, the viewer then shows the default materials
+    try { KHR_materials_variants.SelectVariant(root, name); } catch { /* nothing to select */ }
+    await scene.whenReadyAsync();
+  }
   try {
     if (req.assetCamera !== undefined) {
       // Camera test: render through the camera the glTF loader created for cameras[assetCamera]. Babylon takes the aspect
@@ -62,6 +83,7 @@ window.harnessRender = async (req) => {
       const gc = gltfCameraOf(container, req.assetCamera);
       if (!gc) throw new Error(`Babylon.js loader created no camera for glTF camera ${req.assetCamera}`);
       scene.activeCamera = gc;
+      await settleSplats(container);
       scene.render();
       scene.render();
       const out = capture(canvas, dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
@@ -80,6 +102,7 @@ window.harnessRender = async (req) => {
         g.goToFrame(req.time * 60);
       }
     }
+    await settleSplats(container);
     if (req.interactivity) {
       const { n, ms } = stepsOf(req.interactivity);
       for (let i = 0; i < n; i++) {

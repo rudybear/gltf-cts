@@ -83,8 +83,10 @@ export interface FeatureModule {
    * extensions that only show in specular reflections (clearcoat, sheen, specular, iridescence, anisotropy, ior).
    * "furnace": a UNIFORM white environment (radiance 1 in every direction) as the only light: albedo-exact matte shading, light behind a plate equal
    * to light in front of it. Needed where an engine only refracts / transmits when an environment exists (Babylon.js) and by diffuse transmission.
+   * "asset": the harness adds NO light of its own (no sun, ambient intensity 0, no image-based light), so the only light a viewer
+   * has is what the asset declares (KHR_lights_punctual); a viewer that ignores the asset's lights renders black.
    */
-  lighting?: "lit" | "env" | "furnace" | ((p: Params) => "lit" | "env" | "furnace" | undefined);
+  lighting?: "lit" | "asset" | "env" | "furnace" | ((p: Params) => "lit" | "asset" | "env" | "furnace" | undefined);
   /**
    * "glb": the render harness loads the glTF-Binary rendition instead of the embedded .gltf, because the oracle is about the
    * container (chunk layout, padding). Mutants of such a module use `rewriteGlb`.
@@ -111,6 +113,8 @@ export interface FeatureModule {
   sheet?: false;
   /** Animated modules: the animation times (seconds, within the animation's duration) at which the asset is judged. */
   times?(p: Params): number[];
+  /** KHR_materials_variants: the variant (index into the root `variants` list, or its name) the harness selects before judging the asset. Recorded in the manifest as `variant`. */
+  variant?(p: Params): number | string;
   /** Runs on the finished single-cell document (scenes are set up); lets a module restructure scenes. */
   finalize?(p: Params, doc: Doc): void;
   mutants?: Mutant[];

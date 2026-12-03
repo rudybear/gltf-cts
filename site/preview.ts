@@ -1,9 +1,12 @@
 /** three.js preview: orthographic front camera looking down -Z at the XY-plane test cell. */
 import {
   AnimationMixer, LoopOnce, type AnimationClip,
-  AmbientLight, Box3, DataTexture, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, LinearSRGBColorSpace, PMREMGenerator, RGBAFormat, DataUtils, type Camera, type Mesh, type PerspectiveCamera, type Texture, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
+  AmbientLight, Box3, Raycaster, Vector2, DataTexture, EquirectangularReflectionMapping, HalfFloatType, LinearFilter, LinearSRGBColorSpace, PMREMGenerator, RGBAFormat, DataUtils, type Camera, type Mesh, type PerspectiveCamera, type Texture, DirectionalLight, NoToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D
 } from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { ENV_HEIGHT, ENV_WIDTH, envFloats, type EnvKind } from "../src/oracle/env";
 
 /** A fixed orthographic front camera (world units) and an exact pixel size: used by the render harness. */
@@ -18,6 +21,8 @@ export interface FixedView {
   assetCamera?: number;
   /** Harness "lit" staging: dim ambient plus a fixed directional light (see harness/page/lighting.ts). */
   lit?: { direction: [number, number, number]; ambient: number; sun: number };
+  /** Harness "asset" staging: no ambient, no sun; only the lights the asset declares (KHR_lights_punctual) shine. */
+  assetLightsOnly?: boolean;
   /** Harness "env" staging: the procedural environment of src/oracle/env.ts as the only light (PMREM from an equirect half-float texture). */
   env?: EnvKind;
 }
@@ -41,7 +46,13 @@ export interface Preview {
   cameras(): string[];
   /** Render through glTF camera `index` (null = the free front camera); effective aspect per spec (camera's aspectRatio, else the canvas'). */
   setCamera(index: number | null): void;
+  /**
+   * Harness pointer reference (NOT part of the viewer's rendering): every mesh hit under canvas pixel (px, py) of the current fixed view, nearest first,
+   * with the glTF node it belongs to and the node's effective KHR_node_selectability / KHR_node_hoverability (the flag is false when the node or any ancestor says so).
+   */
+  pickAt(px: number, py: number): PickHit[];
 }
+export interface PickHit { node: string; selectable: boolean; hoverable: boolean }
 
 /** Optional hooks (KHR_interactivity: three.js has no built-in support; the harness page / site viewer plug @gltfi/three-adapter in here). */
 export interface PreviewHooks {
@@ -88,6 +99,12 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
   };
   const loader = new GLTFLoader();
   hooks.configureLoader?.(loader);
+  // KHR_draco_mesh_compression: DRACOLoader with the decoder served next to the page under draco/ (harness/server.ts, site/vite.config.ts), no CDN.
+  // Only EXT_meshopt_compression is implemented by this GLTFLoader (r180); KHR_meshopt_compression is ignored (README engine findings).
+  loader.setDRACOLoader(new DRACOLoader().setDecoderPath(new URL("draco/", document.baseURI).href));
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  // KHR_texture_basisu: the Basis transcoder (basis_transcoder.{js,wasm}) is served next to the page under basis/ (harness/server.ts, site/vite.config.ts)
+  loader.setKTX2Loader(new KTX2Loader().setTranscoderPath(new URL("basis/", document.baseURI).href).detectSupport(renderer));
   let lastGltf: GLTF | undefined;
   let current: Object3D | undefined;
   let mixer: AnimationMixer | undefined;
@@ -140,7 +157,7 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
     mixer = undefined;
     scene.add(root);
     scene.environment = fixed?.env ? environment(fixed.env) : null;
-    ambient.intensity = fixed?.env ? 0 : Math.PI * (fixed?.lit?.ambient ?? 1);
+    ambient.intensity = fixed?.env ? 0 : Math.PI * (fixed?.lit?.ambient ?? (fixed?.assetLightsOnly ? 0 : 1));
     sun.intensity = Math.PI * (fixed?.lit?.sun ?? 0);
     if (fixed?.lit) {
       // the light travels along `direction`: it sits at the opposite side of the origin and shines at it
@@ -203,9 +220,12 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
     canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1);
   }
 
+  let parser: { json: any; associations: Map<unknown, { nodes?: number }> } | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const raycaster = new Raycaster();
   const parse = (data: ArrayBuffer | string): Promise<Object3D> =>
     new Promise((ok, fail) =>
       loader.parse(data, "", (g) => {
+        parser = g.parser as unknown as typeof parser;
         lastGltf = g;
         gltfCameras = g.cameras;
         clips = g.animations;
@@ -228,6 +248,25 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
       gltfCameras = [];
       cameraDefs = [];
       renderer.render(scene, camera);
+    },
+    pickAt(px, py) {
+      if (!current || !parser) return [];
+      const ndc = new Vector2((px / canvas.width) * 2 - 1, -((py / canvas.height) * 2 - 1));
+      raycaster.setFromCamera(ndc, camera);
+      const nodes = parser.json.nodes ?? [];
+      return raycaster.intersectObject(current, true).map((h) => {
+        let idx: number | undefined;
+        for (let o: Object3D | null = h.object; o && idx === undefined; o = o.parent) idx = parser!.associations.get(o)?.nodes;
+        // flags: this node and every ancestor in the glTF node tree (parents found through `children`)
+        const parentOf = (i: number): number => nodes.findIndex((n: any) => (n.children ?? []).includes(i)); // eslint-disable-line @typescript-eslint/no-explicit-any
+        let selectable = true, hoverable = true;
+        for (let i = idx ?? -1; i >= 0; i = parentOf(i)) {
+          const e = nodes[i].extensions;
+          if (e?.KHR_node_selectability?.selectable === false) selectable = false;
+          if (e?.KHR_node_hoverability?.hoverable === false) hoverable = false;
+        }
+        return { node: idx === undefined ? "?" : (nodes[idx].name ?? `node ${idx}`), selectable, hoverable };
+      });
     },
     cameras: () => cameraDefs.map((c, i) => c.name ?? `camera ${i}`),
     setCamera(index) {

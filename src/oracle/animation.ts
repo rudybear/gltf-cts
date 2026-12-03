@@ -136,18 +136,53 @@ export function sampleChannel(ch: ChannelData, tIn: number, o: AnimOptions = {})
 /** Decoded output / input readers of the evaluator (accessor index -> elements). */
 export type ReadAccessor = (index: number) => number[][];
 
-/** Channels of one animation as sampler data, in channel order (skipping channels without a node or with a bad sampler). */
+/** Node property targeted by a KHR_animation_pointer channel ("/nodes/3/translation" -> node 3, path translation), if it is one. */
+export function nodePointer(target: any): { node: number; path: AnimPath } | undefined {
+  if (target?.path !== "pointer") return undefined;
+  const m = /^\/nodes\/(\d+)\/(translation|rotation|scale|weights)$/.exec(target.extensions?.KHR_animation_pointer?.pointer ?? "");
+  return m ? { node: Number(m[1]), path: m[2] as AnimPath } : undefined;
+}
+
+/**
+ * Channels of one animation as sampler data, in channel order (skipping channels without a node or with a bad sampler).
+ * KHR_animation_pointer channels that address a node's translation / rotation / scale / weights count as node channels
+ * (the same property, the pointer is only another spelling of the target).
+ */
 export function animationChannels(json: any, read: ReadAccessor, animation: number): { node: number; data: ChannelData }[] {
   const a = json.animations?.[animation];
   const out: { node: number; data: ChannelData }[] = [];
   for (const ch of a?.channels ?? []) {
-    const node = ch.target?.node;
+    const ptr = nodePointer(ch.target);
+    const node = ptr ? ptr.node : ch.target?.node;
     const s = a.samplers?.[ch.sampler];
-    const path = ch.target?.path as AnimPath;
+    const path = (ptr ? ptr.path : ch.target?.path) as AnimPath;
     if (node === undefined || !s || !(path in DIMS)) continue;
     const mesh = json.nodes?.[node]?.mesh;
     const n = path === "weights" ? (json.meshes?.[mesh]?.primitives?.[0]?.targets?.length ?? 0) : 1;
     out.push({ node, data: { times: read(s.input).map((r) => r[0]), rows: read(s.output), interp: s.interpolation ?? "LINEAR", path, n } });
+  }
+  return out;
+}
+
+/**
+ * KHR_animation_pointer channels that are NOT node TRS / weights (material, texture transform, visibility ...): the pointer
+ * and a ChannelData of `n` float components (sampled with sampleChannel like morph weights: path "weights", n = component
+ * count of the output accessor; bool / int outputs decode to numbers). Spec: pointer README l.64-102.
+ */
+export function pointerChannels(json: any, read: ReadAccessor, animation: number): { pointer: string; data: ChannelData }[] {
+  const a = json.animations?.[animation];
+  const out: { pointer: string; data: ChannelData }[] = [];
+  for (const ch of a?.channels ?? []) {
+    if (ch.target?.path !== "pointer" || nodePointer(ch.target)) continue;
+    const pointer = ch.target.extensions?.KHR_animation_pointer?.pointer;
+    const s = a.samplers?.[ch.sampler];
+    if (typeof pointer !== "string" || !s) continue;
+    const rows = read(s.output);
+    const comps = rows[0]?.length ?? 1;
+    out.push({
+      pointer,
+      data: { times: read(s.input).map((r) => r[0]), rows: rows.flatMap((r) => r.map((x) => [x])), interp: s.interpolation ?? "LINEAR", path: "weights", n: comps }
+    });
   }
   return out;
 }

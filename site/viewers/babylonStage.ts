@@ -21,6 +21,42 @@ import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import "@babylonjs/loaders/glTF/2.0";
 import { BACKGROUND_RGB } from "./staging";
+import * as KTX2DECODER from "@babylonjs/ktx2decoder";
+import { KhronosTextureContainer2 } from "@babylonjs/core/Misc/khronosTextureContainer2";
+import { DracoCompression } from "@babylonjs/core/Meshes/Compression/dracoCompression";
+import { MeshoptCompression } from "@babylonjs/core/Meshes/Compression/meshoptCompression";
+
+/**
+ * KHR_texture_basisu: Babylon.js decodes KTX2 with its own transcoder (babylon.ktx2Decoder.js + wasm), which it loads from cdn.babylonjs.com
+ * by default. Here the ES module of @babylonjs/ktx2decoder is the decoder and its wasm / MSC transcoder files are served next to the page under
+ * ktx2/ (harness/server.ts, site/vite.config.ts), so decoding works offline. Decoding runs on the main thread (no worker pool, which would
+ * need the UMD build of the decoder).
+ */
+function configureKtx2(): void {
+  const base = new URL("ktx2/", document.baseURI).href;
+  (globalThis as unknown as { KTX2DECODER: unknown }).KTX2DECODER = KTX2DECODER;
+  KhronosTextureContainer2.DefaultNumWorkers = 0;
+  KTX2DECODER.MSCTranscoder.JSModuleURL = `${base}msc_basis_transcoder.js`;
+  KTX2DECODER.MSCTranscoder.WasmModuleURL = `${base}msc_basis_transcoder.wasm`;
+  KTX2DECODER.ZSTDDecoder.WasmModuleURL = `${base}zstddec.wasm`;
+  KTX2DECODER.LiteTranscoder_UASTC_ASTC.WasmModuleURL = `${base}uastc_astc.wasm`;
+  KTX2DECODER.LiteTranscoder_UASTC_BC7.WasmModuleURL = `${base}uastc_bc7.wasm`;
+  KTX2DECODER.LiteTranscoder_UASTC_RGBA_UNORM.WasmModuleURL = `${base}uastc_rgba8_unorm_v2.wasm`;
+  KTX2DECODER.LiteTranscoder_UASTC_RGBA_SRGB.WasmModuleURL = `${base}uastc_rgba8_srgb_v2.wasm`;
+  KTX2DECODER.LiteTranscoder_UASTC_R8_UNORM.WasmModuleURL = `${base}uastc_r8_unorm.wasm`;
+  KTX2DECODER.LiteTranscoder_UASTC_RG8_UNORM.WasmModuleURL = `${base}uastc_rg8_unorm.wasm`;
+}
+
+/**
+ * KHR_draco_mesh_compression / EXT_meshopt_compression: Babylon.js fetches its Draco and meshopt decoders from cdn.babylonjs.com by default. Here the copies that ship in
+ * @babylonjs/core/assets are served next to the page (babylon-draco/, babylon-meshopt/: harness/server.ts, site/vite.config.ts), so decoding works offline.
+ * (Babylon.js 9.38 implements EXT_meshopt_compression only, not KHR_meshopt_compression.)
+ */
+function configureCompression(): void {
+  const draco = new URL("babylon-draco/", document.baseURI).href;
+  DracoCompression.Configuration = { decoder: { wasmUrl: `${draco}draco_wasm_wrapper_gltf.js`, wasmBinaryUrl: `${draco}draco_decoder_gltf.wasm`, fallbackUrl: `${draco}draco_decoder_gltf.js` } };
+  MeshoptCompression.Configuration = { decoder: { url: new URL("babylon-meshopt/meshopt_decoder.js", document.baseURI).href } };
+}
 
 export interface BabylonStage {
   engine: Engine;
@@ -29,6 +65,8 @@ export interface BabylonStage {
 }
 
 export function createBabylonStage(canvas: HTMLCanvasElement): BabylonStage {
+  configureKtx2();
+  configureCompression();
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, false);
   const scene = new Scene(engine);
   scene.clearColor = new Color4(...BACKGROUND_RGB, 1);

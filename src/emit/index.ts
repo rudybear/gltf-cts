@@ -27,11 +27,13 @@ export interface ManifestEntry {
   bounds: Box;
   /** Animated tests: the animation times (seconds) at which the render check judges the asset; every one must be green. */
   times?: number[];
+  /** KHR_materials_variants tests: the variant (root list index or name) to select before rendering (RenderRequest.variant). */
+  variant?: number | string;
   /** Extensions the asset lists in `extensionsUsed` / `extensionsRequired` (the Coverage page joins renders to extensions through these). */
   extensionsUsed?: string[];
   extensionsRequired?: string[];
-  /** Staging hint: render with the harness's fixed directional light instead of flat ambient. */
-  lighting?: "lit" | "env" | "furnace";
+  /** Staging hint: "lit" = the harness's fixed directional light instead of flat ambient; "asset" = no harness light at all (the asset's own lights only); "env" / "furnace": image-based staging. */
+  lighting?: "lit" | "asset" | "env" | "furnace";
   /** "glb": the oracle depends on the container bytes, so the render harness loads the glTF-Binary file (and mutants rewrite its bytes). */
   container?: "glb";
   markers: MarkerMeta[];

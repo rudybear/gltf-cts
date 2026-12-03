@@ -45,13 +45,15 @@ export interface GlbOptions {
 export interface DocImage {
   name: string;
   bytes: Uint8Array;
-  mimeType: "image/png" | "image/jpeg";
+  mimeType: "image/png" | "image/jpeg" | "image/ktx2";
   /**
    * Force how the image is referenced: "uri" (separate file; only honoured in the `glTF` folder
    * layout), "bufferView", or "dataUri" (not honoured inside a GLB). Where a forced source cannot be
    * honoured, or when unset, the container default applies.
    */
   source?: "uri" | "bufferView" | "dataUri";
+  /** Extension objects to put on the glTF `images[]` entry (e.g. KHR_xmp_json_ld). */
+  extensions?: Record<string, unknown>;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -65,6 +67,8 @@ export class Doc {
   images: DocImage[] = [];
   /** Additional buffers (index 1..): always emitted as data-URI buffers, in every format. */
   private extraBuffers: Uint8Array[] = [];
+  /** Extra JSON of an additional buffer (index = position in extraBuffers): `placeholder` = no uri (a buffer that carries no data), `extensions` etc. */
+  private extraBufferExtra = new Map<number, { placeholder?: boolean; json?: Record<string, unknown> }>();
   /** Container variations of the glTF-Binary rendition. */
   glb: GlbOptions = {};
 
@@ -76,6 +80,10 @@ export class Doc {
   addView(bytes: Uint8Array, extra: Record<string, unknown> = {}): number {
     const byteOffset = this.w.add(bytes);
     return this.push("bufferViews", { buffer: 0, byteOffset, byteLength: bytes.length, ...extra });
+  }
+  /** Append bytes to the main buffer (4-byte aligned) WITHOUT creating a bufferView; returns the byte offset (compressed streams: the extension names its own range). */
+  addRaw(bytes: Uint8Array): number {
+    return this.w.add(bytes);
   }
   addAccessor(acc: Record<string, unknown>): number {
     return this.push("accessors", acc);
@@ -100,12 +108,16 @@ export class Doc {
     return this.addAccessor({ bufferView: bv, componentType: CT.u16, count: values.length, type: "SCALAR" });
   }
   /** Register an additional buffer (index >= 1, data URI in every format; GLB only allows buffer 0 as BIN chunk). */
-  addBuffer(bytes: Uint8Array): number {
+  addBuffer(bytes: Uint8Array, opts?: { placeholder?: boolean; json?: Record<string, unknown> }): number {
     this.extraBuffers.push(padTo(bytes, 4));
+    if (opts) this.extraBufferExtra.set(this.extraBuffers.length - 1, opts);
     return this.extraBuffers.length;
   }
   private appendExtraBuffers(json: Record<string, any>): void {
-    for (const b of this.extraBuffers) (json.buffers ??= []).push({ byteLength: b.length, uri: dataUri(b) });
+    this.extraBuffers.forEach((b, i) => {
+      const x = this.extraBufferExtra.get(i);
+      (json.buffers ??= []).push(x?.placeholder ? { byteLength: b.length, ...x.json } : { byteLength: b.length, uri: dataUri(b), ...x?.json });
+    });
   }
   push(key: string, obj: unknown): number {
     const arr = (this.json[key] ??= []) as unknown[];
@@ -142,17 +154,18 @@ export class Doc {
 
     if (this.images.length) {
       json.images = this.images.map((img) => {
+        const withExt = (o: Record<string, unknown>) => (img.extensions ? { ...o, extensions: structuredClone(img.extensions) } : o);
         // "uri" needs the glTF folder layout; a data URI inside a GLB is discouraged (validator warning)
         const src = (img.source === "uri" && format !== "glTF") || (img.source === "dataUri" && format === "glTF-Binary") ? undefined : img.source;
         if (src === "bufferView" || (!src && format === "glTF-Binary")) {
           const byteOffset = w.add(img.bytes);
           (json.bufferViews ??= []).push({ buffer: 0, byteOffset, byteLength: img.bytes.length });
-          return { name: img.name, bufferView: json.bufferViews.length - 1, mimeType: img.mimeType };
+          return withExt({ name: img.name, bufferView: json.bufferViews.length - 1, mimeType: img.mimeType });
         }
-        if (src === "dataUri" || (!src && format === "glTF-Embedded")) return { name: img.name, uri: dataUri(img.bytes, img.mimeType) };
-        const file = `${img.name}.${img.mimeType === "image/png" ? "png" : "jpg"}`;
+        if (src === "dataUri" || (!src && format === "glTF-Embedded")) return withExt({ name: img.name, uri: dataUri(img.bytes, img.mimeType) });
+        const file = `${img.name}.${img.mimeType === "image/png" ? "png" : img.mimeType === "image/ktx2" ? "ktx2" : "jpg"}`;
         sidecars.push([file, img.bytes]);
-        return { name: img.name, uri: file };
+        return withExt({ name: img.name, uri: file });
       });
     }
     let bin = w.bytes();

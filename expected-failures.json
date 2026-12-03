@@ -55,6 +55,79 @@
       "reason": "GLTFLoader does not refuse assets whose extensionsRequired lists an unknown extension: it only logs 'THREE.GLTFLoader: Unknown extension' and renders the asset, so the red X (the asset's only content) is shown. Spec: extensions required to load or render an asset must be listed in extensionsRequired (Specification.adoc l.3682)."
     },
     {
+      "featureId": "ext.textureTransform",
+      "where": "transform=all",
+      "expect": "red",
+      "reason": "GLTFLoader (KHR_texture_transform) hands offset / rotation / scale to Texture.offset / .rotation / .repeat, and three.js builds its uv matrix as translation * scale * rotation (Matrix3.setUvTransform), not translation * rotation * scale as the extension specifies. With rotation and a NON-uniform scale the two orders differ, so the quad samples red X tiles. Pure rotation, pure scale and offset cases pass."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "where": "weight=full,texture",
+      "expect": "fail",
+      "reason": "three.js r180 GLTFLoader (examples/jsm/loaders/GLTFLoader.js) has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "mutant": "default-one",
+      "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a default-0 swatch) renders exactly like the real asset and is not distinguishable. three.js r180 GLTFLoader (examples/jsm/loaders/GLTFLoader.js) has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "mutant": "factor-ignored",
+      "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a factor-0 swatch) renders exactly like the real asset and is not distinguishable. three.js r180 GLTFLoader (examples/jsm/loaders/GLTFLoader.js) has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "khr.lightsPunctual",
+      "where": "case=hidden-node",
+      "expect": "not-green",
+      "reason": "GLTFLoader (r180) implements no KHR_node_visibility, so the light on the node with visible=false still shines and washes out the probe that must stay dark (KHR_node_visibility README l.26: visibility covers light sources)."
+    },
+    {
+      "featureId": "khr.animationPointer.node",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support (no GLTFAnimationPointerExtension in GLTFLoader.js): loadAnimation skips every channel without target.node, so pointer channels never animate. The check plate stays at its displaced rest pose and the X shows."
+    },
+    {
+      "featureId": "khr.animationPointer.texture",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: the node-less channels are skipped, the texture transform keeps its rest value, the green block sits away from the X."
+    },
+    {
+      "featureId": "khr.animationPointer.material",
+      "where": "property=baseColorFactor,emissiveFactor,alphaCutoff",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: the material keeps its failing rest value (red plate / alpha-test discarded plate showing the X)."
+    },
+    {
+      "featureId": "khr.animationPointer.material",
+      "where": "property=emissiveStrength",
+      "expect": "not-green",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: emissiveStrength keeps its rest value 0, the plate stays black (not green)."
+    },
+    {
+      "featureId": "khr.animationPointer.visibility",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has neither KHR_animation_pointer nor KHR_node_visibility: the plates are never toggled and the visible:false of the plates is ignored; the red X decoy plate (visible at rest, hidden only by the pointer channel) stays on top."
+    },
+    {
+      "featureId": "ext.nodeVisibility",
+      "test": "*",
+      "expect": "fail",
+      "reason": "three.js 0.180 GLTFLoader has no KHR_node_visibility support (no plugin in the loader, nothing in site/preview.ts): every node is drawn, the red X decoys of the hidden nodes cover the check. Babylon.js and the Khronos Sample Renderer honour the extension."
+    },
+    {
+      "featureId": "ext.meshopt",
+      "where": "namespace=KHR",
+      "test": "*",
+      "expect": "fail",
+      "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression, EXT_MESHOPT_COMPRESSION): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the decoy, or the data-less placeholder buffer of the required form) and the red X stays visible. Control: the same v0 baseline assets under the EXT_meshopt_compression name (namespace=EXT) pass, so the asset, the local decoder wiring and the decoder are right. Independent of the namespace the bundled meshopt_decoder (meshoptimizer 0.22) cannot decode the v1 bitstream (header 0xa1: \"Malformed buffer data: -1\") nor the COLOR filter, which KHR_meshopt_compression added."
+    },
+    {
+      "featureId": "ext.gaussianSplatting",
+      "expect": "fail",
+      "reason": "three.js r180 GLTFLoader has no KHR_gaussian_splatting support (no extension handler, no splat renderer): the primitive loads as a core THREE.Points cloud (the spec fallback, l.107), so the red plate behind the splat field stays visible. The Khronos spec allows this; the asset is correct."
+    },
+    {
       "featureId": "khr.diffuseTransmission",
       "expect": "not-green",
       "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its grey base colour instead of the transmitted colour. Our assets are fine: the Khronos Sample Renderer and Babylon.js render the same plates correctly."
@@ -83,6 +156,11 @@
       "test": "Interactivity_Defaults_01",
       "expect": "red",
       "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: an output flow whose socket is omitted (default in, spec l.5398) is not activated when queued from flow/for completed"
+    },
+    {
+      "featureId": "ext.variantSelect",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_materials_variants support: the variant cannot be selected through the loader, so every primitive keeps its own (default) material and the red X shows. Community plugins (three-gltf-extensions) add it, but this suite reports what three.js itself does."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -106,6 +184,53 @@
       "featureId": "material.occlusion",
       "expect": "red",
       "reason": "Babylon's PBR material applies occlusionTexture only to indirect (environment / irradiance) light. The staging has no environment texture and its uniform ambient is a HemisphericLight, which Babylon treats as a direct light, so the occlusion texture has no visible effect while the reference swatch (baseColorFactor pre-multiplied by the occlusion) is dimmed. Not an asset bug: the Sample Renderer (uniform IBL) and three.js (AmbientLight) show the occlusion."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "where": "weight=full,texture",
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) has no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "mutant": "default-one",
+      "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a default-0 swatch) renders exactly like the real asset and is not distinguishable. Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) has no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "ext.retroreflection",
+      "mutant": "factor-ignored",
+      "reason": "Engine ignores the extension, so the mutant (factor forced to 1 on a factor-0 swatch) renders exactly like the real asset and is not distinguishable. Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) has no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe; KHR_materials_retroreflection is not implemented (no extension handler; the loader ignores it), so the material renders as core metallic-roughness: under the headlight the tilted swatch stays dark while the pair reference is saturated."
+    },
+    {
+      "featureId": "khr.lightsPunctual",
+      "where": "case=hidden-node",
+      "expect": "not-green",
+      "reason": "Babylon.js 9.38 KHR_node_visibility (onReady) sets isVisible=false only on the node's TransformNode and its primitive meshes; a Light created by KHR_lights_punctual is not switched off, so the hidden light still shines (KHR_node_visibility README l.26)."
+    },
+    {
+      "featureId": "ext.meshopt",
+      "where": "namespace=KHR",
+      "test": "*",
+      "expect": "fail",
+      "reason": "Babylon.js 9.38 loaders implement EXT_meshopt_compression only (EXT_meshopt_compression.pure.js): KHR_meshopt_compression is unknown. The required form fails with \"Required extension KHR_meshopt_compression is not available\", the optional form falls back to the decoy buffer (red X). Control: the same v0 baseline assets under the EXT_meshopt_compression name (namespace=EXT) pass with the local copy of Babylon's meshopt decoder (meshoptimizer 0.22: no v1 bitstream, so the v1 assets would fail even with the extension name mapped)."
+    },
+    {
+      "featureId": "ext.dracoCompression",
+      "where": "attrs=pos",
+      "test": "*",
+      "expect": "fail",
+      "reason": "Babylon.js 9.38 KHR_draco_mesh_compression._loadVertexDataAsync builds the mesh ONLY from the attributes listed in the extension and returns the decoded geometry; primitive attributes that are not in the extension (here TEXCOORD_0, plain accessor) are never loaded, although README l.133 says they must be processed as usual. The plate has no UVs and samples texel (0,0) of the atlas (red X tile). three.js and the Khronos Sample Renderer load them."
+    },
+    {
+      "featureId": "ext.dracoCompression",
+      "mutant": "normal-not-decoded",
+      "reason": "Not distinguishable in Babylon.js: it never reads primitive attributes that are not in the Draco extension (see attrs=pos), so for this mutant (NORMAL taken from the accessor) it has no normals and computes the flat +Z normal of the quad, which is exactly the decoded NORMAL: the lit plate looks like the real one. The mutant is caught in three.js and the Sample Renderer."
+    },
+    {
+      "featureId": "ext.gaussianSplatting",
+      "where": "splats=bars;storage=normalized",
+      "mutant": "ignores-rotation",
+      "reason": "Babylon.js 9.38 GaussianSplattingMesh renders the splat kernel wider than the spec ellipse (3 sigma quad with its own scale handling), so the upright bars of this mutant still cover the plate (borderline: the float32 cells of the same design catch it). The real asset is green; only this mutant is not distinguishable from it in Babylon.js."
     },
     {
       "featureId": "khr.clearcoat",
@@ -219,6 +344,18 @@
       "where": "case=tail;interpolation=CUBICSPLINE",
       "expect": "red",
       "reason": "After the last CUBICSPLINE keyframe the node drifts slightly from the last key's value (red edge visible at t = 2.95 / 3.625 / 3.95 s) instead of holding it; same class as the offset case: the loader pads the channel to the animation group's range with a tangent-carrying key, so the Hermite segment extrapolates. three.js and the Sample Renderer hold the last value."
+    },
+    {
+      "featureId": "khr.animationPointer.material",
+      "where": "property=alphaCutoff",
+      "expect": "red",
+      "reason": "Babylon.js 9.38.1: an animated /materials/N/alphaCutoff pointer (objectModelMapping.js maps it to PBRMaterial.alphaCutOff) never changes what is drawn: the plate stays discarded by the alpha test at the rest cutoff 0.9 and the X shows, for every interpolation and output type (baseColorFactor / emissiveFactor / emissiveStrength animate correctly). Root cause not isolated; the animated value is evidently not reaching the alpha-test uniform."
+    },
+    {
+      "featureId": "khr.animationPointer.visibility",
+      "where": "target=parent",
+      "expect": "red",
+      "reason": "Babylon.js 9.38.1: the /nodes/N/extensions/KHR_node_visibility/visible pointer setter (objectModelMapping.js) sets isVisible only on the node own primitive meshes (_primitiveBabylonMeshes), not recursively; with the pointer on a parent node the child plates are not hidden / shown (spec: visible=false hides the whole subtree), so the red decoy stays visible. The static JSON flag is applied to the subtree by KHR_node_visibility, only the animated path is not."
     }
   ],
   "Khronos glTF Sample Renderer 1.2.0": [
@@ -227,6 +364,24 @@
       "where": "case=tail;interpolation=STEP",
       "expect": "red",
       "reason": "After the last STEP keyframe (t > 2.5 s, keys at 0 / 1.5 / 2.5) the Sample Renderer shows the second-to-last key's value (0.18, 0.12) instead of holding the last one (0.02, -0.15); the spec clamps to the last keyframe. Same off-by-one STEP lookup as at exact key times (noticed in its source). three.js and Babylon.js hold the last value."
+    },
+    {
+      "featureId": "ext.meshQuantization",
+      "where": "attr=morph;type=i8,i16",
+      "test": "*",
+      "expect": "fail",
+      "reason": "Khronos Sample Renderer ignores quantized morph target deltas stored as NON-normalized BYTE / SHORT (spec l.63): the plate stays at its half-size base shape and the X shows. Normalized byte / short deltas (same data, normalized: true) work, so the asset is right; the renderer does not convert integer morph accessors (suspected: reads them as if normalized or drops them)."
+    },
+    {
+      "featureId": "ext.basisu",
+      "where": "mips=none",
+      "reason": "Sample Renderer 1.2.0 (libktx): a KTX2 image with a single mip level (README l.193-194: engines must cope, generating mips) uploads with WebGL error 0x502 (INVALID_OPERATION) and renders black, except for the first such image loaded into a page; reproduced under SwiftShader, where libktx transcodes to the uncompressed RGBA4444 fallback and calls generateMipmap. The mip-chain variants always load. Root cause in the viewer/libktx, the assets are valid (three.js and Babylon.js load every variant)."
+    },
+    {
+      "featureId": "khr.animationPointer.node",
+      "where": "path=rotation;interpolation=LINEAR,CUBICSPLINE",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer 1.2.0 (gltf-viewer, AnimationTimeline interpolator): the rotation-specific branch (slerp for LINEAR, renormalised Hermite for CUBICSPLINE) is taken only when channel.target.path === ROTATION; a pointer channel has target.path \"pointer\", so /nodes/N/rotation falls into the generic switch and is interpolated component-wise (plain lerp / unnormalised cubic spline). Rotation spans > 150 degrees then diverge from the plain node channel. STEP rotation pointers and translation / scale / weights pointers are correct."
     },
     {
       "test": "Interactivity_Math_Float_05",

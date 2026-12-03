@@ -1,6 +1,6 @@
 /** Node-only: Playwright Chromium (SwiftShader WebGL) driving one harness page per renderer. */
 import { chromium, type Browser, type Page } from "playwright";
-import type { RenderRequest, RenderResult } from "./page/types";
+import type { PickRecord, RenderRequest, RenderResult } from "./page/types";
 
 export const CHROMIUM_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"];
 
@@ -19,7 +19,7 @@ export const COLD_RENDER_TIMEOUT_MS = 240_000;
 export const MAX_RETRIES = 2;
 
 export interface RendererPage {
-  render(req: RenderRequest, opts?: { retry?: boolean }): Promise<{ png: Uint8Array; rgba: Uint8Array; info: string; retries: number }>;
+  render(req: RenderRequest, opts?: { retry?: boolean }): Promise<{ png: Uint8Array; rgba: Uint8Array; info: string; retries: number; picks?: PickRecord[] }>;
   /** Console errors / page errors seen since the last call. */
   drainLog(): string[];
   close(): Promise<void>;
@@ -44,7 +44,18 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
     const limit = fresh ? COLD_RENDER_TIMEOUT_MS : RENDER_TIMEOUT_MS;
     fresh = false;
     const r = (await withTimeout(page.evaluate((q: RenderRequest) => window.harnessRender!(q), req), limit)) as RenderResult;
-    return { png: Buffer.from(r.png.split(",")[1], "base64"), rgba: Buffer.from(r.rgba, "base64"), info: r.info };
+    const out = { png: Buffer.from(r.png.split(",")[1], "base64"), rgba: Buffer.from(r.rgba, "base64"), info: r.info };
+    if (!req.input?.length) return out;
+    // pointer proof of concept: real Playwright mouse events over the canvas; the page records the picks
+    await page.setViewportSize({ width: Math.max(req.width, 320), height: Math.max(req.height, 240) });
+    const box = (await page.locator("canvas").first().boundingBox())!;
+    for (const s of req.input) {
+      const x = box.x + (s.x * box.width) / req.width, y = box.y + (s.y * box.height) / req.height;
+      await page.mouse.move(x, y);
+      if (s.type === "click") await page.mouse.click(x, y);
+    }
+    const picks = (await page.evaluate(() => window.harnessPicks ?? [])) as PickRecord[];
+    return { ...out, picks };
   };
   let renders = 0;
   return {
