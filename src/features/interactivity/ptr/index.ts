@@ -10,6 +10,8 @@ import { nodeCells } from "./nodes";
 import { structCells } from "./struct";
 import { validCells } from "./valid";
 import { materialCells } from "./materials";
+import { ownCells } from "./own";
+import { interpCells } from "./interp";
 import { pairCell, type PairDef } from "./pairs";
 import { clearcoatPairs, coreTtPairs, iridescencePairs, lightPairs, miscPairs, pbrPairs, sheenPairs, specularPairs, volumePairs } from "./pairTables";
 
@@ -50,3 +52,16 @@ export const interactivityPtrSpecular = pairModule("interactivity.ptr.specular",
 export const interactivityPtrMisc = pairModule("interactivity.ptr.misc", "Interactivity_Ptr_Misc", "KHR_materials_ior and KHR_materials_anisotropy pointers.", miscPairs, "env", ["KHR_materials_ior", "KHR_materials_anisotropy", "KHR_texture_transform"]);
 export const interactivityPtrVolume = pairModule("interactivity.ptr.volume", "Interactivity_Ptr_Volume", "KHR_materials_transmission, KHR_materials_volume and KHR_materials_dispersion pointers (uniform furnace environment, backdrop behind the swatches).", volumePairs, "furnace", ["KHR_materials_transmission", "KHR_materials_volume", "KHR_materials_dispersion", "KHR_materials_ior", "KHR_texture_transform"]);
 export const interactivityPtrLights = pairModule("interactivity.ptr.lights", "Interactivity_Ptr_Lights", "KHR_lights_punctual pointers (color, intensity, range, spot inner / outer cone angle): each plate is lit by its own light, the pair must look the same after the write.", lightPairs, "lit", ["KHR_lights_punctual"]);
+
+export const interactivityPtrOwn = defineGridModule({
+  id: "interactivity.ptr.own", group: "Interactivity_Ptr_Own",
+  summary: "Object Model pointers defined by KHR_interactivity: asset version and extension capabilities, implementation limits, active camera, delay and event references (read-only).",
+  cells: ownCells,
+  extraExtensions: ["KHR_node_visibility"]
+});
+
+export const interactivityPtrInterpolate = defineGridModule({
+  id: "interactivity.ptr.interpolate", group: "Interactivity_Ptr_Interpolate",
+  summary: "pointer/interpolate: node translation / scale / rotation (slerp), alphaCutoff, baseColorFactor and emissiveFactor interpolated with cubic Bezier easings (smooth, linear, out) checked against the closed-form easing tick by tick, `done` timing, exact final value, and the err flow for invalid durations, control points, read-only and unresolvable pointers.",
+  cells: interpCells
+});

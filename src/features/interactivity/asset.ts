@@ -261,6 +261,11 @@ export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
     def.emit(ctx, S);
     lates.push(...ctx.lates);
     if (!ctx.done) throw new Error(`cell ${def.id} did not finish`);
+    if (ctx.entry >= 0) {
+      // the pointer mutants find a cell's nodes from its entry node
+      const en = g.nodes[ctx.entry] as { extras?: Record<string, unknown> };
+      en.extras = { ...(en.extras ?? {}), cellEntry: i };
+    }
     if (!ctx.ownEntry) startOutputs.push({ socket: String(startOutputs.length).padStart(2, "0"), node: ctx.entry });
     info.duration = Math.max(info.duration, ctx.duration);
     info.cells.push({ id: def.id, label: def.label, marker: markerId, checkNode, passVar, rowVars });

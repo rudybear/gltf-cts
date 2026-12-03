@@ -26,7 +26,7 @@ export function ttPairs(s: Slot, tag: string): PairDef[] {
     id: `${s.tmpl}/extensions/${TT_URI}/${f.field}`, tmpl: [`${s.tmpl}/extensions/${TT_URI}/${f.field}`], label: [`${s.label}`, `TT ${f.field}`],
     spec: `Specification.adoc l.4022, l.4096; ${schemaOf(`${s.tmpl}/extensions/${TT_URI}/${f.field}`)} (${s.tmpl}/extensions/${TT_URI}/${f.field}, mutable). The slot reads a two-texel image (left decoy / right target): the transform moves the sample to the other texel, so the pair looks the same only when the engine applied the written transform.`,
     shape: s.shape, region: s.region, tangent: s.tangent, textured: true, backdrop: s.backdrop, build: () => s.mat(),
-    post(m, v) { const info = s.jsonPath.reduce((o: any, key) => o[key], m); info.extensions = { [TT_URI]: { [f.field]: v } }; }, // eslint-disable-line @typescript-eslint/no-explicit-any
+    post(m, v) { const info = s.jsonPath.reduce((o: any, key) => o[key], m); info.extensions = { [TT_URI]: { ...(f.field === "rotation" && s.shape === "sphere" ? { offset: [0.25, 0] } : {}), [f.field]: v } }; }, // eslint-disable-line @typescript-eslint/no-explicit-any
     path: [...s.jsonPath, "extensions", TT_URI, f.field], sig: ttSig(f.field), V: f.V, W: f.W, uses: [...s.uses, TT_URI]
   }));
   void tag;
@@ -112,10 +112,10 @@ export const sheenPairs = (): PairDef[] => {
   const C = [0.5, 0.75, 1];
   const sh = (props: Record<string, unknown>): Mat => withExt(n, BASE, props);
   const tt = (slotName: string, label: string, texel: [RGBA, RGBA], props: Record<string, unknown>): PairDef[] =>
-    ttPairs({ tmpl: extTmpl(n, slotName), jsonPath: extPath(n, slotName), line: 0, label, shape: "sphere", region: "hot", uses: [E(n)], mat: () => sh({ ...props, [slotName]: A_TEX(`sh_${slotName}`, texel[0], texel[1]) }) }, n);
+    ttPairs({ tmpl: extTmpl(n, slotName), jsonPath: extPath(n, slotName), line: 0, label, shape: "sphere", region: "rim", uses: [E(n)], mat: () => sh({ ...props, [slotName]: A_TEX(`sh_${slotName}`, texel[0], texel[1]) }) }, n);
   return [
-    extProp(n, "sheenColorFactor", 0, ["sheenColorFactor", "color vs black"], C, [0, 0, 0], "float3", (v) => sh({ sheenColorFactor: v, sheenRoughnessFactor: 0.5 })),
-    extProp(n, "sheenRoughnessFactor", 0, ["sheenRoughness", "0.125 vs 1"], 0.125, 1, "float", (v) => sh({ sheenColorFactor: C, sheenRoughnessFactor: v })),
+    extProp(n, "sheenColorFactor", 0, ["sheenColorFactor", "color vs black"], C, [0, 0, 0], "float3", (v) => sh({ sheenColorFactor: v, sheenRoughnessFactor: 0.5 }), { region: "rim" }),
+    extProp(n, "sheenRoughnessFactor", 0, ["sheenRoughness", "0.125 vs 1"], 0.125, 1, "float", (v) => sh({ sheenColorFactor: C, sheenRoughnessFactor: v }), { region: "rim" }),
     ...tt("sheenColorTexture", "sheenColorTexture", [px(0, 0, 0), px(255, 255, 255)], { sheenColorFactor: [1, 1, 1], sheenRoughnessFactor: 0.5 }),
     ...tt("sheenRoughnessTexture", "sheenRoughnessTex", [px(0, 0, 0, 255), px(0, 0, 0, 32)], { sheenColorFactor: C, sheenRoughnessFactor: 1 })
   ];

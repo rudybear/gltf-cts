@@ -14,14 +14,12 @@ import { graphOf } from "../mutants";
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const access = new Map<string, string>((catalogue.items as { id: string; meta?: { access?: string } }[]).filter((i) => i.id.startsWith("KHR_interactivity/pointer:")).map((i) => [i.id, i.meta?.access ?? ""]));
-const pad2 = (i: number) => String(i).padStart(2, "0");
 
 /** Nodes a cell's chain uses: its flow nodes (from its start-sequence output) and their value dependencies. */
 export function cellNodes(g: J, k: number): Set<number> {
-  const seq = (g.nodes as J[]).findIndex((n) => g.declarations[n.declaration].op === "flow/sequence");
-  const entry = g.nodes[seq].flows?.[pad2(k)]?.node;
+  const entry = (g.nodes as J[]).findIndex((n) => n.extras?.cellEntry === k);
   const seen = new Set<number>();
-  const stack: number[] = entry === undefined ? [] : [entry];
+  const stack: number[] = entry < 0 ? [] : [entry];
   while (stack.length) {
     const i = stack.pop()!;
     if (seen.has(i)) continue;
@@ -52,9 +50,12 @@ function rewriteCell(kind: string, json: J, k: number): void {
     const n = g.nodes[i];
     const op = opOf(g, n);
     if (kind === "get-invalid" && op === "pointer/get") n.configuration.pointer.value[0] = UNRESOLVABLE;
-    else if (kind === "set-ignored" && op === "pointer/set") n.configuration.pointer.value[0] = UNRESOLVABLE;
-    else if (kind === "set-swapped" && op === "pointer/set" && n.flows) { const { out, err } = n.flows; delete n.flows.out; delete n.flows.err; if (err) n.flows.out = err; if (out) n.flows.err = out; }
-    else if (kind === "set-wrong-property" && op === "pointer/set") {
+    else if (kind === "set-ignored" && (op === "pointer/set" || op === "pointer/interpolate")) n.configuration.pointer.value[0] = UNRESOLVABLE;
+    else if (kind === "easing-linear" && op === "pointer/interpolate") { n.values.p1.value = [1 / 3, 1 / 3]; n.values.p2.value = [2 / 3, 2 / 3]; }
+    else if (kind === "duration-halved" && op === "pointer/interpolate") n.values.duration.value[0] = n.values.duration.value[0] / 2;
+    else if (kind === "never-done" && op === "pointer/interpolate" && n.flows) delete n.flows.done;
+    else if (kind === "set-swapped" && (op === "pointer/set" || op === "pointer/interpolate") && n.flows) { const { out, err } = n.flows; delete n.flows.out; delete n.flows.err; if (err) n.flows.out = err; if (out) n.flows.err = out; }
+    else if (kind === "set-wrong-property" && (op === "pointer/set" || op === "pointer/interpolate")) {
       const p = pointerOf(n);
       const last = p?.split("/").pop();
       if (p && last && SIBLING[last]) n.configuration.pointer.value[0] = p.slice(0, p.length - last.length) + SIBLING[last];
@@ -71,14 +72,23 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
       if (!ptrs.length) return;
       const writable = ptrs.some((x) => access.get(x) === "rw");
       const base = [...ptrs, "KHR_interactivity/node:pointer/get", "KHR_interactivity/node:pointer/get.config:pointer", "KHR_interactivity/node:pointer/get.config:type"];
-      const setIds = ["KHR_interactivity/node:pointer/set", "KHR_interactivity/node:pointer/set.config:pointer", "KHR_interactivity/node:pointer/set.config:type"];
-      const isValidCell = c.id.startsWith("isValid") || c.id === "template parameters" || c.id.startsWith("pointer/set err");
+      const setIds = c.id.startsWith("pointer/interpolate") ? ["KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"] : ["KHR_interactivity/node:pointer/set", "KHR_interactivity/node:pointer/set.config:pointer", "KHR_interactivity/node:pointer/set.config:type"];
+      const isInterp = c.id.startsWith("pointer/interpolate ");
+      const isErrInterp = c.id === "pointer/interpolate err";
+      const isValidCell = c.id.startsWith("isValid") || c.id === "template parameters" || c.id.startsWith("pointer/set err") || isErrInterp;
       const kinds: { kind: string; desc: string; covers: string[] }[] = [];
-      kinds.push({ kind: "get-invalid", desc: "pointer/get of this cell's pointers reports isValid = false (value = type default)", covers: base });
+      if (!isErrInterp) kinds.push({ kind: "get-invalid", desc: "pointer/get of this cell's pointers reports isValid = false (value = type default)", covers: base });
       if (!isValidCell && writable) {
         kinds.push({ kind: "set-ignored", desc: "pointer/set of this cell's writable pointers does nothing (answers err)", covers: [...ptrs, ...setIds] });
         if (ptrs.some((x) => access.get(x) === "rw" && SIBLING[x.split("/").pop()!]))
           kinds.push({ kind: "set-wrong-property", desc: "pointer/set writes the sibling property of the same type (translation <-> scale, offset <-> scale, ...)", covers: [...ptrs, ...setIds] });
+      }
+      if (isErrInterp) kinds.push({ kind: "set-swapped", desc: "pointer/interpolate answers out for invalid inputs instead of err", covers: [...ptrs, "KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"] });
+      if (isInterp && !isErrInterp) {
+        const ic = ["KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"];
+        kinds.push({ kind: "duration-halved", desc: "pointer/interpolate runs twice as fast (done early, progress ahead of the easing)", covers: [...ptrs, ...ic] });
+        kinds.push({ kind: "never-done", desc: "pointer/interpolate never activates its done flow", covers: [...ptrs, ...ic] });
+        if (!c.id.endsWith(" linear")) kinds.push({ kind: "easing-linear", desc: "pointer/interpolate ignores the control points (linear easing)", covers: [...ptrs, ...ic] });
       }
       if (!isValidCell && !writable) kinds.push({ kind: "set-swapped", desc: "pointer/set of a read-only pointer answers out instead of err", covers: [...ptrs, ...setIds] });
       for (const m of kinds) {

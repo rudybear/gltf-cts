@@ -186,6 +186,9 @@ export class GraphBuilder {
     if (!parts.length) return this.b(true);
     return parts.reduce((acc, p) => this.val("math/and", { a: acc, b: p }));
   }
+  or2(a: Src, b: Src): Src {
+    return this.val("math/or", { a, b });
+  }
   not(a: Src): Src {
     return this.val("math/not", { a });
   }

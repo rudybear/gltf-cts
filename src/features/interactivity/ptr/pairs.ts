@@ -25,7 +25,7 @@ export interface PairDef {
   label: string[];
   spec: string;
   shape: "sphere" | "plate";
-  region: "hot" | "whole";
+  region: "hot" | "whole" | "rim";
   tangent?: boolean;
   /** Plates with textures read UV set 0 (the left texel). */
   textured?: boolean;
@@ -50,7 +50,7 @@ const X = { ref: -0.235, test: 0.235 };
 
 function swatchBox(cx: number, cy: number, x: number, d: PairDef): { min: [number, number, number]; max: [number, number, number] } {
   if (d.shape === "plate") return { min: [cx + x - PLATE / 2, cy - PLATE / 2, 0.02], max: [cx + x + PLATE / 2, cy + PLATE / 2, 0.02] };
-  const [x0, x1, y0, y1] = d.region === "hot" ? [-HOT.halfWidth * R, HOT.halfWidth * R, HOT.y0 * R, HOT.y1 * R] : [-R, R, -R, R];
+  const [x0, x1, y0, y1] = d.region === "hot" ? [-HOT.halfWidth * R, HOT.halfWidth * R, HOT.y0 * R, HOT.y1 * R] : d.region === "rim" ? [-0.4 * R, 0.4 * R, 0.55 * R, 0.85 * R] : [-R, R, -R, R];
   const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
   return { min: [r6(cx + x + x0), r6(cy + y0), R], max: [r6(cx + x + x1), r6(cy + y1), R] };
 }
