@@ -47,6 +47,8 @@ interface TagMut {
   ok?: (sig: Sig, cellId: string) => boolean;
   /** Further coverage ids claimed (configuration items, `op#sig` of cells that do not name the overload in their id ...). */
   extra?: string[];
+  /** Behaviour ids (ext-behaviours-interactivity.ts) claimed as well. */
+  behaviours?: string[];
   rewrite(c: Ctx): number | undefined;
 }
 
@@ -146,14 +148,15 @@ const MUTS: TagMut[] = [
       return c.e.op("math/mul", { a: tt, b: c.v("math/sub", { a: c.lit(c.sig, 3), b: c.v("math/mul", { a: c.lit(c.sig, 2), b: t }) }) });
     }
   },
-  { id: "select-condition-inverted", description: "math/select returns b when the condition is true", ops: ["math/select"], rewrite: (c) => c.keepWith({ condition: c.v("math/not", { a: c.src("condition") }) }) },
+  { id: "select-condition-inverted", description: "math/select returns b when the condition is true", ops: ["math/select"], ok: (sig) => sig !== "ref", rewrite: (c) => c.keepWith({ condition: c.v("math/not", { a: c.src("condition") }) }) },
   {
     id: "switch-selection-shift", description: "math/switch looks up selection + 1 (off by one)", ops: ["math/switch"], extra: [`${P}math/switch.config:cases`],
-    cells: (id) => !id.endsWith(".empty") && !id.endsWith(".invalid"),
+    cells: (id) => !id.endsWith(".empty") && !id.endsWith(".invalid") && !id.endsWith("#ref"),
     rewrite: (c) => c.keepWith({ selection: c.v("math/add", { a: c.src("selection"), b: c.e.lit("int", 1) }) })
   },
   {
     id: "switch-default-ignored", description: "math/switch returns the type default instead of the `default` input when no case matches", ops: ["math/switch"], extra: [`${P}math/switch.config:cases`],
+    ok: (sig) => sig !== "bool" && sig !== "ref",
     rewrite: (c) => c.keepWith({ default: { type: c.e.type(c.sig) } })
   },
   { id: "ref-eq-negated", description: "ref/eq returns false for equal references", ops: ["ref/eq"], rewrite: (c) => c.e.op("math/not", { a: c.e.out(c.as("ref/eq")) }) },
@@ -263,6 +266,11 @@ const FLOW_MUTS: TagMut[] = [
     rewrite: (c) => (c.n.values?.duration?.value?.[0] > 0 ? c.keepWith({ duration: c.e.lit("float", 0) }) : undefined)
   },
   {
+    id: "interpolate-slerp-as-lerp", description: "variable/interpolate interpolates linearly although useSlerp is true", ops: ["variable/interpolate"], extra: [`${P}variable/interpolate.config:useSlerp`],
+    cells: (id) => id.endsWith("#slerp"),
+    rewrite: (c) => c.e.keep({ ...c.n, configuration: { ...c.n.configuration, useSlerp: { value: [false] } } })
+  },
+  {
     id: "interpolate-wrong-variable", description: "variable/interpolate animates another variable (configuration variable off by one)", ops: ["variable/interpolate"], extra: [`${P}variable/interpolate.config:variable`],
     rewrite: (c) => {
       const vars: J[] = c.g.variables ?? [];
@@ -305,7 +313,7 @@ function cloneEvent(g: J, i: number): number {
 }
 
 /** Ids of the table mutants: tests/interactivity.test.ts requires that a cell of every claimed coverage id flips for these. */
-export const TABLE_MUTANT_IDS = new Set([...MUTS, ...FLOW_MUTS].map((m) => m.id));
+export const TABLE_MUTANT_IDS = new Set<string>();
 
 const opOfId = (id: string): string => id.slice(P.length).split(/[#.]/)[0];
 
@@ -321,6 +329,7 @@ function build(def: TagMut, cells: (p: Params) => CellDef[]): Mutant | undefined
     for (const c of cs.filter(matches)) {
       for (const x of c.covers) if (x.startsWith(P) && !x.includes(".config:") && def.ops.includes(opOfId(x))) covers.add(x);
       for (const x of def.extra ?? []) covers.add(x);
+      for (const x of def.behaviours ?? []) if (c.covers.includes(x)) covers.add(x);
     }
   }
   if (!covers.size) return undefined;
@@ -341,6 +350,153 @@ function build(def: TagMut, cells: (p: Params) => CellDef[]): Mutant | undefined
       });
     }
   };
+}
+
+// ---- degenerate-input mutants (module interactivity.math.degenerate) ----------------------------------------------------
+const B = (slug: string): string => `KHR_interactivity/behaviour.${slug}`;
+const nanOf = (c: Ctx, sig: Sig): J => {
+  const nan = c.e.out(c.e.add({ declaration: c.e.decl("math/NaN") }));
+  const vals: Record<string, J> = {};
+  for (let k = 0; k < SIG_LEN[sig]; k++) vals[LETTERS[k]] = nan;
+  return SIG_LEN[sig] === 1 ? nan : c.v(combineOp(sig), vals);
+};
+const comps = (c: Ctx, sig: Sig, v: J): J[] => { const ex = c.e.op(extractOp(sig), { a: v }); return Array.from({ length: SIG_LEN[sig] }, (_, k) => c.e.out(ex, String(k))); };
+const combine = (c: Ctx, sig: Sig, parts: J[]): J => c.v(combineOp(sig), Object.fromEntries(parts.map((p, k) => [LETTERS[k], p])));
+/** Result of the correct node, except NaN where `cond` holds (an engine without the spec's fallback branch divides by zero). */
+const nanWhen = (c: Ctx, cond: J, outSig: Sig): number => {
+  const k = c.e.keep(c.n);
+  c.e.redirect(c.i, "value", c.e.out(c.e.op("math/select", { condition: cond, a: nanOf(c, outSig), b: c.e.out(k) })));
+  return k;
+};
+const eq0 = (c: Ctx, x: J): J => c.v("math/eq", { a: x, b: c.e.lit("float", 0) });
+const sqrtF = (c: Ctx, x: J): J => c.v("math/sqrt", { a: x });
+const DEG = (cells: string): ((id: string) => boolean) => (id) => id.includes(cells);
+const DEGENERATE_MUTS: TagMut[] = [
+  {
+    id: "quatFromDirections-generic-formula-only", description: "math/quatFromDirections has no antiparallel branch: normalize(cross(a, b)) of antiparallel directions is the zero vector, so the result is the zero quaternion", ops: ["math/quatFromDirections"], cells: DEG(".antiparallel"),
+    behaviours: [B("degenerate-quat-from-directions"), B("approximate-ops-thresholds")],
+    rewrite: (c) => {
+      const cr = c.v("math/cross", { a: c.src("a"), b: c.src("b") });
+      const nm = c.e.out(c.e.op("math/normalize", { a: cr }), "value");
+      const d = c.v("math/dot", { a: c.src("a"), b: c.src("b") });
+      const k = sqrtF(c, c.v("math/sub", { a: c.e.lit("float", 0.5), b: c.v("math/mul", { a: c.e.lit("float", 0.5), b: d }) }));
+      const w = sqrtF(c, c.v("math/add", { a: c.e.lit("float", 0.5), b: c.v("math/mul", { a: c.e.lit("float", 0.5), b: d }) }));
+      const r = comps(c, "float3", nm);
+      return c.e.op("math/combine4", { a: c.v("math/mul", { a: r[0], b: k }), b: c.v("math/mul", { a: r[1], b: k }), c: c.v("math/mul", { a: r[2], b: k }), d: w });
+    }
+  },
+  {
+    id: "quatFromDirections-divides-by-zero-cross", description: "math/quatFromDirections normalizes the cross product by dividing by its length: parallel and antiparallel directions give NaN", ops: ["math/quatFromDirections"], cells: DEG(".parallel") ,
+    behaviours: [B("degenerate-quat-from-directions"), B("approximate-ops-thresholds")],
+    rewrite: (c) => {
+      const cr = c.v("math/cross", { a: c.src("a"), b: c.src("b") });
+      const len = c.v("math/length", { a: cr });
+      const d = c.v("math/dot", { a: c.src("a"), b: c.src("b") });
+      const k = sqrtF(c, c.v("math/sub", { a: c.e.lit("float", 0.5), b: c.v("math/mul", { a: c.e.lit("float", 0.5), b: d }) }));
+      const w = sqrtF(c, c.v("math/add", { a: c.e.lit("float", 0.5), b: c.v("math/mul", { a: c.e.lit("float", 0.5), b: d }) }));
+      const r = comps(c, "float3", cr).map((x) => c.v("math/mul", { a: c.v("math/div", { a: x, b: len }), b: k }));
+      return c.e.op("math/combine4", { a: r[0], b: r[1], c: r[2], d: w });
+    }
+  },
+  {
+    id: "quatToAxisAngle-no-identity-branch", description: "math/quatToAxisAngle always divides by sqrt(1 - w^2): NaN axis for |w| = 1 and angle 2 pi for w = -1", ops: ["math/quatToAxisAngle"], cells: DEG(".identity"),
+    behaviours: [B("degenerate-quat-to-axis-angle"), B("approximate-ops-thresholds")],
+    rewrite: (c) => {
+      const k = c.e.keep(c.n);
+      const q = comps(c, "float4", c.src("a"));
+      const s = sqrtF(c, c.v("math/sub", { a: c.e.lit("float", 1), b: c.v("math/mul", { a: q[3], b: q[3] }) }));
+      c.e.redirect(c.i, "axis", combine(c, "float3", [0, 1, 2].map((i) => c.v("math/div", { a: q[i], b: s }))));
+      c.e.redirect(c.i, "angle", c.v("math/mul", { a: c.e.lit("float", 2), b: c.v("math/acos", { a: q[3] }) }));
+      return k;
+    }
+  },
+  {
+    id: "quatFromUpForward-nan-when-colinear", description: "math/quatFromUpForward returns NaN for colinear up and forward", ops: ["math/quatFromUpForward"],
+    behaviours: [B("degenerate-up-forward-colinear"), B("approximate-ops-thresholds")],
+    rewrite: (c) => nanWhen(c, eq0(c, c.v("math/length", { a: c.v("math/cross", { a: c.src("up"), b: c.src("forward") }) })), "float4")
+  },
+  {
+    id: "slerp-nan-without-fallbacks", description: "math/slerp without the fallback branches: NaN for a zero-length operand (float2, float3) and for parallel or antiparallel float3 operands", ops: ["math/slerp"], cells: (id) => !id.endsWith(".colinear") || id.includes("float2"),
+    behaviours: [B("degenerate-slerp-fallbacks"), B("approximate-ops-thresholds")],
+    rewrite: (c) => {
+      if (c.sig === "float2") {
+        const z = c.v("math/or", { a: eq0(c, c.v("math/length", { a: c.src("a") })), b: eq0(c, c.v("math/length", { a: c.src("b") })) });
+        return nanWhen(c, z, "float2");
+      }
+      return nanWhen(c, eq0(c, c.v("math/length", { a: c.v("math/cross", { a: c.src("a"), b: c.src("b") }) })), "float3");
+    }
+  },
+  {
+    id: "quatSlerp-nan-without-parallel-branch", description: "math/quatSlerp divides by sin(omega) for parallel or antipodal quaternions: NaN", ops: ["math/quatSlerp"],
+    behaviours: [B("degenerate-slerp-fallbacks"), B("approximate-ops-thresholds")],
+    rewrite: (c) => nanWhen(c, c.v("math/ge", { a: c.v("math/abs", { a: c.v("math/dot", { a: c.src("a"), b: c.src("b") }) }), b: c.e.lit("float", 1) }), "float4")
+  },
+  {
+    id: "matDecompose-negative-scale-dropped", description: "math/matDecompose reports the column lengths as scale (positive) and ignores a negative determinant", ops: ["math/matDecompose"], cells: DEG(".negative-determinant"),
+    behaviours: [B("degenerate-matdecompose"), B("invalid-result-flags")],
+    rewrite: (c) => { const k = c.e.keep(c.n); c.e.redirect(c.i, "scale", c.v("math/abs", { a: c.e.out(k, "scale") })); return k; }
+  },
+  {
+    id: "matDecompose-zero-scale-nan-rotation", description: "math/matDecompose divides the columns by a zero scale: NaN rotation instead of the identity", ops: ["math/matDecompose"], cells: DEG(".zero-scale"),
+    behaviours: [B("degenerate-matdecompose"), B("invalid-result-flags")],
+    rewrite: (c) => {
+      const k = c.e.keep(c.n);
+      const s = comps(c, "float3", c.e.out(k, "scale"));
+      const z = c.v("math/or", { a: c.v("math/or", { a: eq0(c, s[0]), b: eq0(c, s[1]) }), b: eq0(c, s[2]) });
+      c.e.redirect(c.i, "rotation", c.e.out(c.e.op("math/select", { condition: z, a: nanOf(c, "float4"), b: c.e.out(k, "rotation") })));
+      return k;
+    }
+  },
+  {
+    id: "normalize-divides-by-length", description: "math/normalize divides by the length without the zero / NaN / infinite checks: NaN components for a zero vector, NaN for an infinite one", ops: ["math/normalize"], cells: DEG(".degenerate"),
+    behaviours: [B("invalid-result-flags")],
+    rewrite: (c) => {
+      const k = c.e.keep(c.n);
+      const len = c.v("math/length", { a: c.src("a") });
+      const parts = (c.sig === "float" ? [c.src("a")] : comps(c, c.sig, c.src("a"))).map((x) => c.v("math/div", { a: x, b: len }));
+      c.e.redirect(c.i, "value", c.sig === "float" ? parts[0] : combine(c, c.sig, parts));
+      return k;
+    }
+  },
+  {
+    id: "inverse-singular-not-flagged", description: "math/inverse reports isValid true for singular matrices", ops: ["math/inverse"], cells: DEG(".singular"),
+    behaviours: [B("invalid-result-flags")],
+    rewrite: (c) => { const k = c.e.keep(c.n); c.e.redirect(c.i, "isValid", c.e.lit("bool", true)); return k; }
+  },
+  {
+    id: "inverse-singular-value-nan", description: "math/inverse divides by the zero determinant: NaN matrix for singular input", ops: ["math/inverse"], cells: DEG(".singular"),
+    behaviours: [B("invalid-result-flags")],
+    rewrite: (c) => {
+      const k = c.e.keep(c.n);
+      c.e.redirect(c.i, "value", c.e.out(c.e.op("math/select", { condition: c.e.out(k, "isValid"), a: c.e.out(k, "value"), b: nanOf(c, c.sig) })));
+      return k;
+    }
+  },
+  {
+    id: "smoothStep-edges-assumed-ordered", description: "math/smoothStep is saturate((c - a) / (b - a)) shaped: wrong for a > b and NaN-free for equal edges", ops: ["math/smoothStep"], cells: DEG(".reversed-edges"),
+    behaviours: [B("smoothstep-reversed-edges")],
+    rewrite: (c) => {
+      const t = c.v("math/saturate", { a: c.v("math/div", { a: c.v("math/sub", { a: c.src("c"), b: c.src("a") }), b: c.v("math/sub", { a: c.src("b"), b: c.src("a") }) }) });
+      const tt = c.v("math/mul", { a: t, b: t });
+      return c.e.op("math/mul", { a: tt, b: c.v("math/sub", { a: c.lit(c.sig, 3), b: c.v("math/mul", { a: c.lit(c.sig, 2), b: t }) }) });
+    }
+  },
+  {
+    id: "clamp-assumes-ordered-bounds-degenerate", description: "math/clamp is max(b, min(c, a)): wrong when b > c", ops: ["math/clamp"], cells: DEG(".reversed-bounds"),
+    behaviours: [B("clamp-reversed-bounds")],
+    rewrite: (c) => c.e.op("math/max", { a: c.src("b"), b: c.v("math/min", { a: c.src("c"), b: c.src("a") }) })
+  },
+  ...["flow/setDelay", "flow/throttle", "variable/interpolate"].map((op): TagMut => ({
+    id: `${op.replace("/", "-")}-invalid-duration-accepted`, description: `${op} treats a NaN, infinite or negative duration as 0 (no err flow)`, ops: [op], cells: DEG("#invalid-duration"),
+    behaviours: [B("invalid-duration-err")],
+    rewrite: (c) => c.keepWith({ duration: c.e.lit("float", 0) })
+  }))
+];
+for (const m of [...MUTS, ...FLOW_MUTS, ...DEGENERATE_MUTS]) TABLE_MUTANT_IDS.add(m.id);
+
+/** Mutants of the degenerate-input cells. */
+export function degenerateMutants(cells: (p: Params) => CellDef[]): Mutant[] {
+  return DEGENERATE_MUTS.map((m) => build(m, cells)).filter((m): m is Mutant => !!m);
 }
 
 /** Table mutants that apply to the cells `cells(p)` of a module (all sets are scanned for the claimed coverage ids). */

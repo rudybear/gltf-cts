@@ -18,6 +18,8 @@ export interface GridModuleSpec {
   cells: () => CellDef[];
   mutants?: (setCells: (p: Params) => CellDef[]) => Mutant[];
   extraExtensions?: string[];
+  /** Per coverage id: why no graph rewrite can isolate it (shown in the coverage matrix). */
+  coverNotes?: Record<string, string>;
 }
 
 export const chunk = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -101,6 +103,7 @@ export function defineGridModule(s: GridModuleSpec): FeatureModule {
     sheet: false,
     covers,
     coverWhere,
+    ...(s.coverNotes ? { coverNotes: s.coverNotes } : {}),
     extensionsUsed: ["KHR_interactivity", ...(s.extraExtensions ?? [])],
     cellSize: (p) => gridSize(setCells(p).length),
     pixelWidth: 1500,

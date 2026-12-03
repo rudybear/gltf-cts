@@ -70,6 +70,8 @@ export function switchCells(): CellDef[] {
   mk("math/switch#int", ["math/switch", "int cases"], "int", [0, 1, 5, -1], [[0, 1], [1, 2], [5, 3], [-1, 4], [2, 9], [100, 9]], [node("math/switch.config:cases")], "l.968-1060: value of the socket named by the selection, else default");
   mk("math/switch#float3", ["math/switch", "float3 cases"], "float3", [3, 4], [[3, 1], [4, 2], [0, 9]], [], "l.968: T may be any type");
   mk("math/switch#bool", ["math/switch", "bool cases"], "bool", [0, 1], [[0, 1], [1, 2], [7, 9]], [], "l.968: T may be any type");
+  for (const sig of ["float2", "float4", "float2x2", "float3x3", "float4x4", "ref"] as Sig[])
+    mk(`math/switch#${sig}`, ["math/switch", `${sig} cases`], sig, [3, 4], [[3, 1], [4, 2], [0, 9]], [], "l.968: T may be any type");
   mk("math/switch#float.empty", ["math/switch", "float no config"], "float", undefined, [[0, 9], [1, 9]], [node("math/switch.config:cases")], "l.987-989: no cases configuration -> default configuration, value is always `default`");
   mk("math/switch#int.duplicates", ["math/switch", "int dup cases"], "int", [2, 2, 7], [[2, 1], [7, 2], [3, 9]], [node("math/switch.config:cases")], "l.1015: duplicate cases are ignored (one socket)");
   mk("math/switch#int.invalid", ["math/switch", "int bad cases"], "int", [0.5, 1], [[1, 9], [0, 9]], [node("math/switch.config:cases")], "l.1003-1010: a non-integral case invalidates the whole array -> default configuration");
