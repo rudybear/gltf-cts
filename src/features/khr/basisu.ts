@@ -14,15 +14,15 @@
  *   l.184-185 KTXswizzle rgba, KTXorientation rd (top-left origin, like glTF images: a KTX2 image must NOT be flipped)
  *   l.200     2D KTX images
  *
- * Design (uvSelect family; flat ambient): one quad showing the whole 128x128 image, sampled at six points: four frame band midpoints, the
- * check stroke and a 16x16 block in the TOP-LEFT corner (the block makes the image vertically asymmetric, so a vertical flip is detected).
+ * Design (uvSelect family; flat ambient): one quad showing the whole 128x128 image, sampled at twelve points: four frame band midpoints, the
+ * check stroke and seven points in a 16x16 block in the TOP-LEFT corner (the block makes the image vertically asymmetric, so a vertical flip is detected).
  *   - Optional form (`form=fallback`): texture.source is a PNG red X, the KTX2 image holds the green check. A viewer that ignores the
  *     extension shows the red X.
  *   - Required form (`form=required`): no texture.source, KHR_texture_basisu in extensionsRequired. All three renderers implement the
  *     extension, so this is NOT a mustRefuse test (a viewer that decodes the image shows the check; one that cannot shows the untextured
  *     material, i.e. not green). The "refusal" path of an unsupported required extension is already covered by ext.required.
- *   - Alpha slot: a RGBA KTX2 (ETC1S RGB+AAA / UASTC RGBA) under alphaMode MASK on top of a green plate. The ink texels are green opaque, the
- *     rest is RED with alpha 0: a viewer that honours the alpha channel shows the green plate through the holes, one that drops it shows red.
+ *   - Alpha slot: a RGBA KTX2 (ETC1S RGB+AAA / UASTC RGBA) under alphaMode MASK on top of a green plate. The ink texels are green opaque (alpha 255), the
+ *     rest has alpha 0 (green RGB padding near the ink, RED far from it): a viewer that honours the alpha channel shows the green plate through the holes, one that drops it shows red.
  * Encoding axis: UASTC+Zstd (scheme 2), UASTC raw (scheme 0), ETC1S/BasisLZ (scheme 1). Blobs: scripts/gen-ktx2.ts (ktx2-encoder 0.6.0, Basis
  * Universal 2.50 wasm), committed in blobs/basisuBlobs.ts. Mip axis: full pyramid (8 levels) or a single level; sampler axis: none (default
  * sampler, l.193) or LINEAR / LINEAR_MIPMAP_LINEAR clamp.
