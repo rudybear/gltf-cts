@@ -21,7 +21,9 @@ function build(f: FeatureModule, p: Params) {
 
 /** Failures of a plain (decoded) asset: the red X plate visible anywhere, or a marker sample point that is not green. */
 function verdict(json: any, markers: MarkerMeta[]): string[] {
-  const { tris } = evaluate(json, {});
+  // the evaluator multiplies baseColorFactor into the (sRGB) texel without a colour space: the lit plate's 0.4 dimming is modelled by the lit-intensity check below instead
+  for (const mat of json.materials) if (mat.pbrMetallicRoughness?.baseColorFactor) delete mat.pbrMetallicRoughness.baseColorFactor;
+  const { tris } = evaluate(json, json.animations ? { time: 0.5 } : {});
   const fails: string[] = [];
   const h = X_SIZE / 2 - 0.02;
   for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
@@ -60,7 +62,7 @@ for (const [id, reference] of suites) {
     it("lists its extension; the required form lists it in extensionsRequired too", () => {
       for (const p of valid) {
         const { json } = build(f, p);
-        const ext = id === "ext.dracoCompression" ? "KHR_draco_mesh_compression" : "KHR_meshopt_compression";
+        const ext = id === "ext.dracoCompression" ? "KHR_draco_mesh_compression" : p.namespace === "EXT" ? "EXT_meshopt_compression" : "KHR_meshopt_compression";
         expect(json.extensionsUsed, JSON.stringify(p)).toContain(ext);
         expect((json.extensionsRequired ?? []).includes(ext), JSON.stringify(p)).toBe(p.form === "required");
         if (json.extensionsRequired) for (const e of json.extensionsRequired) expect(json.extensionsUsed).toContain(e);
@@ -116,14 +118,15 @@ describe("KHR_meshopt_compression validity rules (README l.79-89, l.127-157)", (
       const problems: string[] = [];
       await meshoptReference(json, { problems });
       expect(problems, JSON.stringify(p)).toEqual([]);
-      const fb = json.buffers.map((b: any, i: number) => (b.extensions?.KHR_meshopt_compression?.fallback ? i : -1)).filter((i: number) => i >= 0);
+      const name = p.namespace === "EXT" ? "EXT_meshopt_compression" : "KHR_meshopt_compression";
+      const fb = json.buffers.map((b: any, i: number) => (b.extensions?.[name]?.fallback ? i : -1)).filter((i: number) => i >= 0);
       for (const i of fb) {
         for (const v of json.bufferViews) {
-          if (v.buffer === i) expect(v.extensions?.KHR_meshopt_compression, "references to a fallback buffer come from views with the extension").toBeDefined();
-          expect(v.extensions?.KHR_meshopt_compression?.buffer, "no extension JSON references a fallback buffer").not.toBe(i);
+          if (v.buffer === i) expect(v.extensions?.[name], "references to a fallback buffer come from views with the extension").toBeDefined();
+          expect(v.extensions?.[name]?.buffer, "no extension JSON references a fallback buffer").not.toBe(i);
         }
         // placeholder (no uri) + not the GLB chunk => the extension must be required
-        if (!json.buffers[i].uri) expect(json.extensionsRequired).toContain("KHR_meshopt_compression");
+        if (!json.buffers[i].uri) expect(json.extensionsRequired).toContain(name);
         const need = Math.max(...json.bufferViews.filter((v: any) => v.buffer === i).map((v: any) => (v.byteOffset ?? 0) + v.byteLength));
         expect(json.buffers[i].byteLength).toBeGreaterThanOrEqual(need);
       }
