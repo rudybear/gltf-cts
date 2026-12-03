@@ -393,6 +393,12 @@
       "featureId": "mesh.morphColorAlpha",
       "expect": "load-error",
       "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (the COLOR_0-only targets of every cell)."
+    },
+    {
+      "featureId": "skin.weights",
+      "where": "case=set2-f32,set2-u8,set2-u16,set2-mixed",
+      "expect": "red",
+      "reason": "MAY (spec l.2095: client implementations MAY support only a single set of up to four weights and joints), so this is a capability finding against a MAY, not a conformance error. three.js supports exactly one influence set: GLTFLoader.js l.2308-2309 maps only WEIGHTS_0 -> skinWeight and JOINTS_0 -> skinIndex (SkinnedMesh has one skinIndex / skinWeight pair, skinning_vertex.glsl.js l.6-12 sums four influences); JOINTS_1 / WEIGHTS_1 are never read. The plate then shows the set-0 influences only (weights sum 0.6) and its X shows at the edges. Babylon.js (MatricesIndicesExtraKind, glTFLoader.pure.js l.1004) and the Sample Renderer (HAS_JOINTS_1_VEC4 in getSkinningMatrix) render these cells."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -893,6 +899,13 @@
       "where": "case=precision",
       "expect": "red",
       "reason": "SHOULD (spec l.982: local and global transforms SHOULD be computed in double precision), so this is a quality finding, not a conformance error. Parent translation +1e7 and child translation -1e7 + 0.3: Babylon.js stores node matrices in Float32Array (node_modules/@babylonjs/core/Engines/performanceConfigurator.js l.30 MatrixCurrentType = Float32Array, used by Matrix at Maths/math.vector.pure.js l.5421), where the spacing of floats at 1e7 is 1, so the 0.3 is lost and the plate lands 0.3 away from its X (confirmed on the render: the plate sits 0.3 to the left). three.js (double arrays) passes."
+    },
+    {
+      "featureId": "skin.weights",
+      "mutant": "weights-normalized-ignored",
+      "where": "case=weights-u8,weights-u16,set2-u8,set2-u16",
+      "expect": "missed",
+      "reason": "Red is impossible in this engine for this mutant, not a defect of it: with a single consistent set the mutant only scales every weight of a vertex by 255 (or 65535), i.e. the blended skin matrix by a constant, and Babylon.js keeps the homogeneous w of the skinned position (bonesVertex.js l.8-25 sums influence = bone * weight into a mat4 that multiplies the whole vec4 position), so the perspective divide cancels the common factor and the plate renders exactly as with correct weights. (Verified with a temporary mutant that halves the weights: also identical.) three.js drops w (`transformed = (bindMatrixInverse * skinned).xyz`, skinning_vertex.glsl.js l.12) and does show it. The mixed-encoding cell (set2-mixed) uses a non-uniform error that every engine shows. The mutated asset is also outside the spec's WEIGHTS types (non-normalized integers, l.1672-1677)."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1231,6 +1244,13 @@
       "where": "case=no-position-first,no-position-last",
       "expect": "load-error",
       "reason": "SHOULD (spec l.1816: when positions are not specified, client implementations SHOULD skip rendering the primitive), so this is a finding against a SHOULD. The Sample Renderer does not skip it: every pass over a mesh's primitives reads gltf.accessors[primitive.attributes.POSITION] unconditionally (gltf-viewer dist/gltf-viewer.module.js l.74502 gltfPrimitive.computeCentroid, also l.66896 and l.67748), so a primitive with no POSITION throws 'Cannot read properties of undefined (reading getNormalizedDeinterlacedView)' and the whole asset, including the mesh's valid primitive, fails to load. Verified on our asset: three.js and Babylon.js skip the position-less primitive and draw the valid one, and the Sample Renderer renders the same plate when the position-less primitive is absent (the mutants only-first-primitive / only-last-primitive that keep just the valid primitive). "
+    },
+    {
+      "featureId": "skin.weights",
+      "mutant": "weights-normalized-ignored",
+      "where": "case=weights-u8,weights-u16,set2-u8,set2-u16",
+      "expect": "missed",
+      "reason": "Red is impossible in this engine for this mutant, not a defect of it: the mutant only scales every weight of a vertex by 255 (or 65535), i.e. the blended skin matrix by a constant, and the Sample Renderer keeps the homogeneous w of the skinned position (getSkinningMatrix in gltf-viewer dist/gltf-viewer.module.js l.68792 animation_default: skin += a_weights_0.x * jointMatrix ... multiplies the whole vec4), so the perspective divide cancels the factor and the plate renders exactly as with correct weights. (Verified with a temporary mutant that halves the weights: also identical.) three.js drops w and does show it. The mixed-encoding cell (set2-mixed) uses a non-uniform error that every engine shows."
     }
   ]
 }

@@ -262,8 +262,8 @@ export const meshPrimitives: FeatureModule = registerFeature({
   axes: [{ name: "case", values: [...CASES] }],
   oracle: "occlude",
   covers: [
-    "mesh.primitive.material", "mesh.primitive.mode", "mesh.primitive.indices", "mesh.primitive.attributes=COLOR_0", "mesh.primitive.attributes=COLOR_1", "mesh.primitive.mode=TRIANGLE_STRIP",
-    "material.alphaMode=BLEND", "material.alphaMode=MASK", "material.alphaCutoff", "accessor.componentType=5121", "accessor.componentType=5123",
+    "mesh.primitive.material", "mesh.primitive.mode", "mesh.primitive.indices", "mesh.primitive.attributes=COLOR_0", "mesh.primitive.mode=TRIANGLE_STRIP",
+    "material.alphaMode=BLEND", "material.alphaMode=MASK", "accessor.componentType=5121", "accessor.componentType=5123",
     "behaviour.mesh-multiple-primitives", "behaviour.shared-material-different-attributes", "behaviour.primitive-without-position-skipped", "behaviour.vec3-colour-alpha-one", "behaviour.only-colour-0-multiplies"
   ],
   coverWhere: {
@@ -272,10 +272,8 @@ export const meshPrimitives: FeatureModule = registerFeature({
     "mesh.primitive.indices": { case: ["four-prims", "shared-material", "no-position-first", "no-position-last"] },
     "mesh.primitive.mode=TRIANGLE_STRIP": { case: ["four-prims"] },
     "mesh.primitive.attributes=COLOR_0": { case: ["four-prims", "shared-material", "color1-decoy", "color1-neutral", "vec3-alpha-BLEND-f32", "vec3-alpha-BLEND-u8", "vec3-alpha-BLEND-u16", "vec3-alpha-MASK-f32", "vec3-alpha-MASK-u8", "vec3-alpha-MASK-u16"] },
-    "mesh.primitive.attributes=COLOR_1": { case: ["color1-decoy", "color1-neutral"] },
     "material.alphaMode=BLEND": { case: ["vec3-alpha-BLEND-f32", "vec3-alpha-BLEND-u8", "vec3-alpha-BLEND-u16"] },
     "material.alphaMode=MASK": { case: ["vec3-alpha-MASK-f32", "vec3-alpha-MASK-u8", "vec3-alpha-MASK-u16"] },
-    "material.alphaCutoff": { case: ["vec3-alpha-MASK-f32", "vec3-alpha-MASK-u8", "vec3-alpha-MASK-u16"] },
     "accessor.componentType=5121": { case: ["vec3-alpha-BLEND-u8", "vec3-alpha-MASK-u8"] },
     "accessor.componentType=5123": { case: ["vec3-alpha-BLEND-u16", "vec3-alpha-MASK-u16"] },
     "behaviour.mesh-multiple-primitives": { case: ["four-prims", "shared-material"] },

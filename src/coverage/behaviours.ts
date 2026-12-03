@@ -126,6 +126,10 @@ export const BEHAVIOURS: SpecItem[] = [
   b("vec3-colour-alpha-one", "Meshes & Primitives", "A COLOR_n accessor of type VEC3 has an alpha of 1.0, also as unorm8 / unorm16 under BLEND and MASK (l.1837)", "Meshes: primitives"),
   b("only-colour-0-multiplies", "Materials", "Only COLOR_0 multiplies the base colour: COLOR_1 and higher sets are ignored (l.2705)", "Metallic-roughness material"),
   b("strip-fan-consistent-winding", "Meshes & Primitives", "TRIANGLE_STRIP and TRIANGLE_FAN triangles keep one consistent counter-clockwise winding: odd strip triangles swap their first two vertices and are not flipped (l.1795-1810)", "Meshes: primitives"),
+  b("skin-weights-normalized", "Skins", "WEIGHTS_n may be normalized unorm8 / unorm16: they are dequantised (51 / 255 = 0.2) before blending (l.1675-1677, l.2065)", "Skinned mesh primitive attributes"),
+  b("skin-second-joint-set-may", "Skins", "MAY: up to eight influences per vertex through JOINTS_1 / WEIGHTS_1; a client may support only the first set (l.2028-2062, l.2095), so a failure is a capability finding", "Skinned mesh primitive attributes", { note: "MAY, not MUST: a client may support a single set of up to four weights and joints" }),
+  b("skin-zero-weight-components", "Skins", "Joint components with zero weight do not contribute whatever their joint index, also when they sit between non-zero ones (l.2040, l.2062)", "Skinned mesh primitive attributes"),
+  b("skin-ibm-extra-elements", "Skins", "The inverseBindMatrices accessor may have more elements than there are joints: the first joints.length elements are the joints' (l.2131)", "Skins"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

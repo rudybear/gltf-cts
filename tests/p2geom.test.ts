@@ -7,7 +7,7 @@ import { geomImage } from "../src/features/geom/common";
  * P2 geometry modules (audit rows G15-G41): CPU proof that the correct reading covers every red X with a green check at every sample point,
  * and that every mutant shows red exactly where it declares itself effective. Alpha modes are honoured here (the evaluator draws everything opaque).
  */
-const IDS = ["node.hierarchy", "mesh.primitives", "mesh.stripWinding"];
+const IDS = ["node.hierarchy", "mesh.primitives", "mesh.stripWinding", "skin.weights"];
 const dec = new TextDecoder();
 
 function assetJson(f: FeatureModule, p: Params) {

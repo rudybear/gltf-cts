@@ -39,6 +39,7 @@ import "./geom/meshInstancing";
 import "./geom/nodeHierarchy";
 import "./geom/meshPrimitives";
 import "./geom/stripWinding";
+import "./geom/skinWeights";
 import "./camera";
 import "./anim/trs";
 import "./anim/weights";

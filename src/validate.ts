@@ -94,6 +94,9 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // Mesh_Primitives no-position cells: a primitive WITHOUT POSITION is the behaviour under test ("client implementations SHOULD skip rendering the primitive",
     // Specification.adoc l.1816); the validator's MESH_PRIMITIVE_NO_POSITION warning is inherent to that cell.
     if (issue.code === "MESH_PRIMITIVE_NO_POSITION" && /Mesh_Primitives/.test(asset)) return "a primitive without POSITION is the behaviour under test (spec l.1816: SHOULD be skipped)";
+    // Skin_Weights zero-weight-middle: components with ZERO weight carry the index of a decoy joint (non-zero index). The spec says unused components SHOULD be set to
+    // zero (an authoring recommendation), but also that zero-weight components do not contribute whatever their joint index (l.2040, l.2062): the behaviour under test.
+    if (issue.code === "ACCESSOR_JOINTS_USED_ZERO_WEIGHT" && /Skin_Weights/.test(asset)) return "zero-weight components pointing at a decoy joint are the behaviour under test (spec l.2040, l.2062)";
     return undefined;
   }
   return undefined;
