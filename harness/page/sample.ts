@@ -48,6 +48,12 @@ const whiteEnv = loader.loadEnvironment(whiteHdr(), { lut_sheen_E_file: lut });
 // rough sheen lobe); the flat white one above would make the sheen albedo scaling (1 - max3(sheenColor) * E) black out the base layer.
 const gradientEnv = loader.loadEnvironment(envHdr().slice().buffer, { lut_sheen_E_file: whitePngDataUrl(51) });
 const envReady = Promise.all([whiteEnv, gradientEnv]);
+/** True when the active graph declares a flow/setDelay node (the only op the Sample Renderer runs on a wall-clock timer). */
+function usesSetDelay(ext: unknown): boolean {
+  const e = ext as { graph?: number; graphs?: { declarations?: { op?: string }[] }[] } | undefined;
+  const g = e?.graphs?.[e.graph ?? 0];
+  return !!g?.declarations?.some((d) => d.op === "flow/setDelay");
+}
 const dbg = gl.getExtension("WEBGL_debug_renderer_info");
 
 /**
@@ -148,8 +154,9 @@ registerSession({
     gc.loadGraph(ext!.graph ?? 0);
     gc.playing = true; // the page drives ticks itself through renderFrame -> simulateTick (no wall-clock timer)
     const plan = stepsOf(req.interactivity!);
-    // flow/setDelay of the Sample Renderer is a wall-clock setTimeout (not tied to ticks): pace long assets in real time so delays fire
-    running = { ms: plan.ms, pace: req.interactivity!.duration > 0.3 };
+    // flow/setDelay of the Sample Renderer is a wall-clock setTimeout (not tied to ticks): pace long assets in real time so delays fire;
+    // real-time pacing costs ~duration of wall time per render, so only graphs that actually use flow/setDelay pay it
+    running = { ms: plan.ms, pace: req.interactivity!.duration > 0.3 && usesSetDelay(ext) };
     return plan;
   },
   async step(n) {
