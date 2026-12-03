@@ -262,10 +262,12 @@ function eventMutants(): Mutant[] {
   const out: Mutant[] = [];
   const ops = (g: J, n: J): string => g.declarations[n.declaration].op;
   const mk = (kind: string, cl: EvCell, k: number, desc: string, covers: string[], rewrite: (g: J, ids: number[]) => void): void => {
-    out.push({
-      id: `${kind}@${cl.id}`, description: `${cl.id}: ${desc}`, covers, mutate: (p: Params) => ({ ...p, mutant: `${kind}@${cl.id}` }),
-      rewrite: (json: J) => { const g = json.extensions.KHR_interactivity.graphs[0]; rewrite(g, (g.nodes as J[]).map((n, i) => (n.extras?.evCell === k ? i : -1)).filter((i) => i >= 0)); }
-    });
+    const id = `${kind}@all`;
+    let m = out.find((x) => x.id === id);
+    if (!m) { m = { id, description: `${desc} (in every applicable cell at once)`, covers: [], mutate: (p: Params) => ({ ...p, mutant: id }), rewrite: () => undefined }; out.push(m); }
+    m.covers = [...new Set([...(m.covers ?? []), ...covers])];
+    const prev = m.rewrite!;
+    m.rewrite = (json: J, p: Params) => { prev(json, p); const g = json.extensions.KHR_interactivity.graphs[0]; rewrite(g, (g.nodes as J[]).map((n, i) => (n.extras?.evCell === k ? i : -1)).filter((i) => i >= 0)); };
   };
   CELLS.forEach((cl, k) => {
     const handler = (g: J, ids: number[]) => ids.filter((i) => /^event\/on(Select|HoverIn|HoverOut)$/.test(ops(g, g.nodes[i])));

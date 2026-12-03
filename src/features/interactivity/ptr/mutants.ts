@@ -72,6 +72,8 @@ function rewriteCell(kind: string, json: J, k: number): void {
 /** The mutants for the cells of a pointer module (one set of a chunked module per `set` value). */
 export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): Mutant[] {
   const out: Mutant[] = [];
+  // Render cost: one mutant per kind and asset (it rewrites every applicable cell at once), not one per cell.
+  const agg = new Map<string, { kind: string; set: string; desc: string; covers: Set<string>; cells: number[] }>();
   for (const s of sets) {
     setCells({ set: s }).forEach((c, k) => {
       const ptrs = c.covers.filter((x) => x.startsWith("KHR_interactivity/pointer:"));
@@ -111,15 +113,24 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
         kinds.push({ kind: "never-done", desc: "pointer/interpolate never activates its done flow", covers: [...ptrs, ...ic] });
         if (!c.id.endsWith(" linear")) kinds.push({ kind: "easing-linear", desc: "pointer/interpolate ignores the control points (linear easing)", covers: [...ptrs, ...ic] });
       }
-      if (!isValidCell && !writable) kinds.push({ kind: "set-swapped", desc: "pointer/set of a read-only pointer answers out instead of err", covers: [...ptrs, ...setIds] });
+      // the reference interpreter already lets a write to these read-only pointers succeed (tests/interactivity.test.ts KNOWN_INTERPRETER_DEVIATIONS): the mutant cannot flip them headlessly
+      if (!isValidCell && !writable && c.id !== "/materials/{}/doubleSided" && c.id !== "/nodes/{}/matrix") kinds.push({ kind: "set-swapped", desc: "pointer/set of a read-only pointer answers out instead of err", covers: [...ptrs, ...setIds] });
       for (const m of kinds) {
-        out.push({
-          id: `${m.kind}@${c.id}`, description: `${c.id}: ${m.desc}`, covers: m.covers,
-          mutate: (p: Params) => ({ ...p, mutant: `${m.kind}@${c.id}` }),
-          appliesTo: (p: Params) => String(p.set) === s,
-          rewrite: (json: J) => rewriteCell(m.kind, json, k)
-        });
+        const key = `${m.kind}|${s}`;
+        const e = agg.get(key) ?? { kind: m.kind, set: s, desc: m.desc, covers: new Set<string>(), cells: [] };
+        for (const x of m.covers) e.covers.add(x);
+        e.cells.push(k);
+        agg.set(key, e);
       }
+    });
+  }
+  for (const e of agg.values()) {
+    const id = `${e.kind}@all-${e.set}`;
+    out.push({
+      id, description: `${e.desc} (in ${e.cells.length} cells at once)`, covers: [...e.covers],
+      mutate: (p: Params) => ({ ...p, mutant: id }),
+      appliesTo: (p: Params) => String(p.set) === e.set,
+      rewrite: (json: J) => { for (const k of e.cells) rewriteCell(e.kind, json, k); }
     });
   }
   return out;
