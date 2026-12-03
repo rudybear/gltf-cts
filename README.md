@@ -20,26 +20,50 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
 
 ## What it covers
 
-All of core glTF 2.0, as **36 feature groups with 467 test assets, plus 23 group sheets** (490 in total):
-- **Data:** buffer layouts, accessor component types (signed and unsigned, normalized), sparse accessors (with
-  and without base data, byte offsets), MAT2/MAT3/MAT4 accessors, GLB container padding.
-- **Geometry:** all seven primitive modes, node transforms (matrix/TRS, hierarchy, negative scale), the default
-  scene, static morph targets (POSITION, TEXCOORD, COLOR, NORMAL, TANGENT, signed deltas) and skinning.
-- **Materials:** base colour (factor, texture, texCoord, vertex colour), alpha modes, double-sided, emissive,
-  metallic-roughness, normal and occlusion maps, the default material, sRGB vs linear textures.
-- **Lighting:** flat normals, tangent generation and back-face normal flipping.
-- **Textures:** image formats (PNG, JPEG) and sources (URI, bufferView, data URI), sampler wrap and filter modes.
-- **Animations:** translation, rotation, scale and weights channels; STEP, LINEAR and CUBICSPLINE; normalized
-  outputs; skinned joints; sampler edge cases. Uses the *lockstep* oracle, which can be judged at any moment.
-- **Cameras:** perspective, orthographic, near/far clipping (including infinite far), camera node poses, multiple
-  cameras. Judged when viewing through the asset's camera.
-- **Extensions handling:** unknown optional extensions must be ignored; unknown *required* extensions must be refused.
+**1145 test assets** in three sections (the site shows one at a time: *Core*, *Extensions*, *KHR_interactivity*):
 
-Coverage is **78.4% of 190 testable spec items fully covered and 100% at least touched** (see [Coverage](#coverage)).
-Planned follow-ups: Khronos extensions (KHR_*), glTF 2.1, and negative (invalid) cases.
+- **Core glTF 2.0** (473 assets, 36 groups):
+  - **Data:** buffer layouts, accessor component types (signed and unsigned, normalized), sparse accessors (with
+    and without base data, byte offsets), MAT2/MAT3/MAT4 accessors, GLB container padding.
+  - **Geometry:** all seven primitive modes, node transforms (matrix/TRS, hierarchy, negative scale), the default
+    scene, static morph targets (POSITION, TEXCOORD, COLOR, NORMAL, TANGENT, signed deltas) and skinning.
+  - **Materials:** base colour, alpha modes, double-sided, emissive, metallic-roughness, normal and occlusion maps,
+    the default material, sRGB vs linear textures.
+  - **Lighting, textures:** flat normals, tangent generation, back-face normal flipping; image formats and
+    sources, sampler wrap and filter modes.
+  - **Animations:** every channel path and interpolation, normalized outputs, skinned joints, sampler edge cases
+    (the *lockstep* oracle, judgeable at any moment).
+  - **Cameras:** perspective, orthographic, clipping (including infinite far), camera node poses, multiple cameras.
+  - **Extension handling:** unknown optional extensions must be ignored; unknown *required* ones must be refused.
+- **Khronos extensions** (629 assets): every ratified and release-candidate KHR extension with a visible effect.
+  - All PBR material extensions: clearcoat, sheen, specular, ior, iridescence, anisotropy, transmission, volume,
+    dispersion, diffuse transmission, emissive strength, unlit and retroreflection.
+  - Also: texture transform, mesh quantization, Draco, meshopt (KHR and EXT), KTX2/BasisU, punctual lights,
+    node visibility, animation pointer, materials variants, Gaussian splatting, selectability, hoverability and XMP.
+- **KHR_interactivity** (43 assets with hundreds of cells): every node and type overload, flow control, variables,
+  events (including scripted pointer select and hover input), and Object Model pointers on real glTF and extension
+  properties.
+  - Every cell is wired to a visible effect: the graph moves the ✓ plate into place only when the result is right.
+  - The graphs are written with the [gltf-interactivity](https://github.com/rudybear/gltf-interactivity) toolchain
+    (`interactivity/tests/*.ts`, compiled by `pnpm interactivity:compile`). See [docs/interactivity.md](docs/interactivity.md).
 
-Every asset passes the Khronos glTF-Validator with 0 errors. The only warnings are 12 deliberate ones on the
-tangent-generation cells, which must omit TANGENT. Generation is byte-deterministic.
+Coverage is **62.3% of 1233 testable items covered and 83.9% at least touched**:
+
+| Section | Covered |
+| --- | ---: |
+| Core | 78.4% |
+| Ratified KHR | 24.9% |
+| Release candidates | 56.3% |
+| KHR_interactivity | 70% |
+
+See [Coverage](#coverage). Planned follow-ups: glTF 2.1 and negative (invalid) cases.
+
+Every asset passes the Khronos glTF-Validator with 0 errors. The only accepted issues are deliberate:
+- the tangent-generation cells omit TANGENT;
+- the validator has no Gaussian splatting or KTX2 support;
+- interactivity assets carry extension pointers.
+
+Each case is listed in `acceptedIssue` in `src/validate.ts`. Generation is byte-deterministic.
 
 **Red means fail, always.** No test uses red as artwork. CI fails any correct asset whose render shows red outside
 its markers. Reference screenshots come from a renderer that passes the test, preferring the Khronos Sample Renderer.
@@ -97,7 +121,11 @@ an extension summary table and a renderer x extension support matrix built from 
 **The suite.** Each group has a table of permutations with downloads, a reference screenshot,
 "what a broken viewer shows" screenshots and a *View in Khronos Sample Viewer* link.
 
-![Site index](docs/images/site-index.png)
+The suite page is split into *Core*, *Extensions* and *KHR_interactivity* tabs (`index.html?section=...`).
+The **JSON** button on each row, or the *Show glTF JSON* toggle, shows the asset's glTF JSON next to the viewers.
+It works for GLB and .gltf, with embedded data URIs shortened.
+
+![Suite page with the glTF JSON pane](docs/images/site-index.png)
 
 ![Group table with reference thumbnails](docs/images/site-group.png)
 
@@ -124,6 +152,11 @@ the marker regions for green or red and publishes a per-renderer report. Known e
 
 ![Coverage matrix](docs/images/coverage.png)
 
+The same tab covers the Khronos extensions and KHR_interactivity. Its extension summary joins the render report,
+showing how many of each extension's tests every engine passes:
+
+![Extension coverage with per-renderer support](docs/images/coverage-extensions.png)
+
 ## Engine findings
 
 Running the suite in three engines found these real differences from the spec. Each one is checked against
@@ -142,6 +175,27 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | Khronos Sample Renderer 1.2.0 | After the last STEP keyframe it shows the second-to-last value instead of holding the last one |
 | three.js r180, Babylon.js 9.38 | Only `EXT_meshopt_compression` is implemented: a `KHR_meshopt_compression` asset is read from its parent bufferViews (the decoy, or no data in the required form); their bundled meshopt decoder (0.22) also cannot decode the v1 bitstream. The same v0 assets renamed to EXT decode fine (the `namespace=EXT` control) |
 | Babylon.js 9.38 | KHR_draco_mesh_compression: primitive attributes that are NOT listed in the extension's `attributes` (here a plain TEXCOORD_0) are never loaded; the spec says they are processed as usual (README l.133) |
+
+| Babylon.js 9.38 | Clearcoat textures and iridescence thickness textures are sRGB-decoded (they hold linear data) |
+| Babylon.js 9.38 | Thin-walled transmission (no KHR_materials_volume) does not show the scene behind; IOR on a volume without attenuation renders opaque white |
+| Babylon.js 9.38 | KHR_node_visibility hides the node's meshes but not a KHR_lights_punctual light on it (also through the animation pointer) |
+| Babylon.js 9.38 | An animated `/materials/N/alphaCutoff` pointer never changes what is drawn |
+| three.js r180 | No KHR_animation_pointer, KHR_node_visibility, KHR_materials_variants, diffuse transmission, retroreflection or Gaussian splatting support |
+| Sample Renderer 1.2.0 | Quantized morph deltas stored as non-normalized BYTE/SHORT are ignored; a single-mip KTX2 image uploads with INVALID_OPERATION and renders black (under SwiftShader's uncompressed fallback) |
+| Sample Renderer 1.2.0 | A KHR_animation_pointer channel on `/nodes/N/rotation` is interpolated component-wise (no slerp / renormalisation), unlike the plain rotation channel |
+| three.js r180 | KHR_texture_transform: the uv matrix is built as T * S * R, not T * R * S as specified; rotation with non-uniform scale samples the wrong texels |
+
+**KHR_interactivity engines** (Babylon.js FlowGraph, the Sample Renderer's interpreter, three.js with
+@gltfi/three-adapter): 
+- Missing overloads: matrix arithmetic, and the scalar `length`, `normalize` and `dot`.
+- Degenerate math inputs (zero, NaN, Inf) break the spec's `isValid` rules.
+- Pointer problems: reference-typed pointers don't resolve, null references throw, and read-only pointers accept writes.
+- Pointer writes to material extensions and lights are missing.
+- `animation/start` semantics differ.
+
+Each item is in [docs/interactivity-notes.md](docs/interactivity-notes.md) and `expected-failures.json`. The same work
+found and fixed deviations in our own interpreter: the gltf-interactivity kernel and its five runtimes now match the
+spec registry and the Object Model table.
 
 One earlier "finding" turned out to be our own bug. The Sample Renderer crashed on morph targets whose base mesh
 was all zeros: valid glTF, but degenerate triangles broke its tangent generation. The assets now use a
