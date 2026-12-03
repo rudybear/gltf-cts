@@ -13,6 +13,7 @@ import { markerAt } from "../src/oracle/types";
 import { RGBAImage } from "../src/raster/image";
 import { encodePng } from "../src/raster/png";
 import { fitCamera, imageSize } from "./camera";
+import { CELL_WIDTH, SHEET_WIDTH } from "../src/oracle/frontview";
 import { launch, openRenderer, type RendererPage } from "./browser";
 import { loadExpected, findExpected } from "./expected";
 import { applyMutant, applyMutantGlb, injectCamera, injectCameraGlb } from "./mutate";
@@ -73,8 +74,6 @@ export function parseShard(v: string | undefined): { i: number; n: number } | un
   return i >= 1 && i <= n ? { i, n } : null;
 }
 
-const CELL_WIDTH = 400;
-const SHEET_WIDTH = 800;
 
 export async function main(argv: string[]): Promise<number> {
   const flags = parseArgs(argv);

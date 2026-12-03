@@ -1,6 +1,6 @@
 /** Viewer selector + side-by-side grid shared by the index and generate pages. */
 import { cameraNames, hasInteractivity } from "./gltfCameras";
-import { createViewer, VIEWERS, type Viewer, type ViewerId } from "./types";
+import { createViewer, VIEWERS, type InputScript, type Viewer, type ViewerId } from "./types";
 
 const STORAGE_KEY = "gltf-cts.viewers";
 const ALL = VIEWERS.map((v) => v.id);
@@ -41,6 +41,8 @@ export interface Model {
   /** Camera tests: the glTF camera to render through by default and the viewport size the oracle assumes (the stage takes its aspect ratio). */
   assetCamera?: number;
   viewport?: { width: number; height: number };
+  /** Scripted pointer input of the test: replayed on every load / restart, like the CI harness does. */
+  script?: InputScript;
 }
 
 export interface ViewerPanel {
@@ -278,7 +280,12 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
   const autoplay = new URLSearchParams(location.search).get("autoplay") !== "0";
   function restartCell(c: Cell): void {
     c.chain = c.chain.then(async () => {
-      try { await c.viewer?.interactivity?.restart(); await applyCamera(c); setState(c, "ok"); }
+      try {
+        await c.viewer?.interactivity?.restart();
+        if (model?.script) c.viewer?.interactivity?.script?.(model.script);
+        await applyCamera(c);
+        setState(c, "ok");
+      }
       catch (e) { try { c.viewer?.clear(); } catch { /* ignore */ } setState(c, "error", e instanceof Error ? e.message || String(e) : String(e)); }
       refreshInteractivity();
     });
@@ -304,9 +311,9 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
         play.title = "Start the graph, or resume it where Stop left it";
         stop.title = "Freeze the graph, its delays and animations (the scene keeps its current state)";
         restart.title = "Reload the asset (start state, red X again) and run the graph from the beginning";
-        status.textContent = `${run.state} t=${run.time.toFixed(1)}s`;
-        status.title = run.input;
-        c.root.dataset.interactivity = run.state;
+        status.textContent = run.error ? `graph error at t=${run.time.toFixed(1)}s` : `${run.state} t=${run.time.toFixed(1)}s`;
+        status.title = run.error ? `The engine threw while running the graph: ${run.error}` : run.input;
+        c.root.dataset.interactivity = run.error ? "error" : run.state;
       }
     }
     const act = (f: (i: NonNullable<Viewer["interactivity"]>) => void): void => { for (const c of cells.values()) { const i = c.viewer?.interactivity; if (i) f(i); } };
@@ -357,6 +364,7 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
       const v = await ensure(c);
       applyStageShape();
       await v.load(m.bytes, m.kind, { autoplay });
+      if (m.script) v.interactivity?.script?.(m.script);
       if (my === seq) await applyCameraAll();
       if (my === seq) setState(c, "ok");
     } catch (e) {

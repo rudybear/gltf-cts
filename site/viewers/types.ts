@@ -29,6 +29,20 @@ export interface ViewerInteractivity {
   restart(): Promise<void>;
   /** What real pointer input does in this engine (tooltip text): selection and hover support, or why not. */
   readonly input: string;
+  /** The engine threw while running the graph (the run stopped); shown instead of the state. */
+  readonly error?: string;
+  /** Replay a test's scripted pointer input (the same events the CI harness sends) on the graph clock. */
+  script?(s: InputScript): void;
+}
+
+/**
+ * Scripted pointer input of a test, in world coordinates of the front view: the harness gives pixel positions of its own
+ * orthographic render, the page converts them to world XY, and each viewer maps them onto its stage (fitted to `bounds`).
+ */
+export interface InputScript {
+  events: { t: number; kind: "move" | "down" | "up" | "click"; wx: number; wy: number }[];
+  /** XY centre and size of the scene bounds the stage camera is fitted to. */
+  bounds: { cx: number; cy: number; sx: number; sy: number };
 }
 
 export interface LoadOptions {

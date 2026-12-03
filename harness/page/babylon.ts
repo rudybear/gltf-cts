@@ -13,7 +13,7 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import "@babylonjs/core/Culling/ray";
 import { envHdr } from "../../src/oracle/env";
 import { babylonCamera } from "../camera";
-import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
+import { createBabylonStage, gltfCameraOf, loadInScene as loadInSceneOf, loadIntoScene, unloadContainer, worldBounds, type Loaded } from "../../site/viewers/babylonStage";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { KHR_materials_variants } from "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_variants";
 import { capture } from "./capture";
@@ -21,9 +21,6 @@ import { advance, installClock, stepsOf, uninstallClock } from "./clock";
 import { LIT, normalised } from "./lighting";
 import { registerSession } from "./session";
 import type { RenderRequest } from "./types";
-import { ImportMeshAsync } from "@babylonjs/core/Loading/sceneLoader";
-import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import type { AnimationGroup } from "@babylonjs/core/Animations/animationGroup";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { GetKHRInteractivityImportResults } from "@babylonjs/loaders/glTF/2.0/Extensions/KHR_interactivity";
 
@@ -63,41 +60,7 @@ const environment = async (kind: "softbox" | "furnace"): Promise<BaseTexture> =>
 /** Debug hook for experiments (scripts/): the live engine, scene and the loader's KHR_interactivity import results. */
 (window as unknown as { __babylon: unknown }).__babylon = { engine, scene, imports: () => GetKHRInteractivityImportResults(scene) };
 const info = (): string => (dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
-/** What the page needs of a loaded asset (an AssetContainer, or the entities an in-scene load added). */
-interface Loaded { meshes: AbstractMesh[]; cameras: Camera[]; animationGroups: AnimationGroup[]; rootNodes: unknown[]; dispose(): void }
-
-/**
- * KHR_interactivity assets are loaded straight INTO the scene (ImportMeshAsync), not into an AssetContainer: the loader's interactivity extension
- * turns the node a graph refers to (event/onSelect, onHoverIn / Out `nodeIndex`, pointer targets) into a serialized reference {className, id, uniqueId}
- * and the flow graph resolves it against the SCENE while it is parsed. With an AssetContainer the meshes are not in the scene yet at that moment, the
- * reference stays a plain object and no pointer event ever matches its target (see docs/interactivity-notes.md, "Babylon.js findings").
- * Disposal removes what the load added (entities are compared with a snapshot) and stops the asset's flow graphs.
- */
-async function loadInScene(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loaded> {
-  const before = { meshes: new Set(scene.meshes), tn: new Set(scene.transformNodes), mats: new Set(scene.materials), cams: new Set(scene.cameras), lights: new Set(scene.lights), anims: new Set(scene.animationGroups), skel: new Set(scene.skeletons), geo: new Set(scene.geometries) };
-  const source = kind === "glb" ? bytes : new File([bytes.slice().buffer], `model-i${++loadSeq}.gltf`, { type: "model/gltf+json" });
-  const res = await ImportMeshAsync(source, scene, { pluginExtension: kind === "glb" ? ".glb" : ".gltf", pluginOptions: { gltf: { animationStartMode: 0 } } });
-  await scene.whenReadyAsync();
-  const fresh = <T,>(now: T[], was: Set<T>): T[] => now.filter((x) => !was.has(x));
-  const cameras = fresh(scene.cameras, before.cams);
-  return {
-    meshes: res.meshes, cameras, animationGroups: res.animationGroups, rootNodes: [...res.transformNodes.filter((n) => !n.parent), ...res.meshes.filter((n) => !n.parent)],
-    dispose() {
-      for (const r of GetKHRInteractivityImportResults(scene)) for (const g of r.graphs) { g?.flowGraph?.dispose(); g?.coordinator?.dispose(); }
-      (GetKHRInteractivityImportResults(scene) as unknown[]).length = 0;
-      for (const g of fresh(scene.animationGroups, before.anims)) g.dispose();
-      for (const m of fresh(scene.meshes, before.meshes)) m.dispose(false, false);
-      for (const n of fresh(scene.transformNodes, before.tn)) n.dispose(false, false);
-      for (const c of cameras) c.dispose();
-      for (const l of fresh(scene.lights, before.lights)) l.dispose();
-      for (const k of fresh(scene.skeletons, before.skel)) k.dispose();
-      for (const m of fresh(scene.materials, before.mats)) m.dispose(false, true);
-      // textures go with their materials (forceDisposeTextures); disposing scene.textures explicitly made the NEXT load never become ready
-      for (const g of fresh(scene.geometries, before.geo)) g.dispose();
-    }
-  };
-}
-let loadSeq = 0;
+const loadInScene = (bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loaded> => loadInSceneOf(scene, bytes, kind);
 const loadContainer = async (bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loaded> => {
   const c = await loadIntoScene(scene, bytes, kind);
   return { meshes: c.meshes, cameras: c.cameras, animationGroups: c.animationGroups, rootNodes: c.rootNodes, dispose: () => unloadContainer(c) };

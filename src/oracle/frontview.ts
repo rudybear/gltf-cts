@@ -15,6 +15,10 @@ export interface PixelRect {
   y1: number;
 }
 
+/** Render widths (pixels) of the front-view harness renders: one cell, and a sheet of cells. */
+export const CELL_WIDTH = 400;
+export const SHEET_WIDTH = 800;
+
 /** Fit the camera to the AABB's XY extent, plus a relative margin on every side. */
 export function fitCamera(bounds: Box, margin = 0.06): OrthoCamera {
   const w = bounds.max[0] - bounds.min[0];

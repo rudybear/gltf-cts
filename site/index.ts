@@ -1,6 +1,7 @@
 import type { ManifestEntry } from "../src/emit";
 import { assetPath } from "../src/api";
 import { createViewerPanel, type ViewerPanel } from "./viewers/panel";
+import { inputScript } from "./viewers/inputScript";
 
 const VIEWER = "https://github.khronos.org/glTF-Sample-Viewer-Release/";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -83,9 +84,10 @@ async function openPreview(t: ManifestEntry, json?: boolean): Promise<void> {
     const kind = url.endsWith(".glb") ? "glb" : "gltf";
     try { currentJson = gltfJson(bytes, kind); } catch (e) { currentJson = `could not read the glTF JSON: ${(e as Error).message}`; }
     renderJsonPane();
-    await panel.show({ bytes, kind, assetCamera: t.assetCamera, viewport: t.viewport });
+    await panel.show({ bytes, kind, assetCamera: t.assetCamera, viewport: t.viewport, script: inputScript(t) });
     status.textContent = (t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", "))
-      + (t.assetCamera !== undefined ? ` | camera test: seen through glTF camera ${t.assetCamera} at ${t.viewport?.width}x${t.viewport?.height}` : "");
+      + (t.assetCamera !== undefined ? ` | camera test: seen through glTF camera ${t.assetCamera} at ${t.viewport?.width}x${t.viewport?.height}` : "")
+      + (t.interactivity?.input?.length ? ` | replays the test's ${t.interactivity.input.length} scripted pointer events on every load and Restart; you can also click and hover yourself` : "");
   } catch (e) {
     status.textContent = `failed: ${(e as Error).message}`;
   }

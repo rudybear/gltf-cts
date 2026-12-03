@@ -1,5 +1,6 @@
 /** On-demand page: runs the browser-safe core (`generateOne`) in the page. No server involved. */
 import { describeFeature, generateOne, listFeatures, QueryError, validPermutations, type FeatureModule } from "../src";
+import { inputScript } from "./viewers/inputScript";
 import { createViewerPanel, type Model } from "./viewers/panel";
 
 // Default: every viewer, because comparing them is the point of this page.
@@ -87,7 +88,8 @@ async function run(): Promise<void> {
     if (cam.assetCamera !== undefined)
       parts.push(` — camera test: render through glTF camera ${cam.assetCamera} at ${cam.viewport!.width}x${cam.viewport!.height} (the viewers below start on it; model-viewer cannot)`);
     result.replaceChildren(...parts);
-    if (!uploaded) await panel.show(glb ? { bytes: glb.bytes, kind: "glb", ...cam } : { bytes: embedded.bytes, kind: "gltf", ...cam });
+    const script = inputScript(embedded.entry);
+    if (!uploaded) await panel.show(glb ? { bytes: glb.bytes, kind: "glb", ...cam, script } : { bytes: embedded.bytes, kind: "gltf", ...cam, script });
   } catch (e) {
     result.replaceChildren();
     delete result.dataset.name;

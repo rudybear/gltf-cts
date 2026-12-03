@@ -69,3 +69,4 @@ nav.sections a[aria-current="page"] { background:var(--link); border-color:var(-
 .muted { color:var(--muted); }
 button.linkish { padding:0 6px; font-size:13px; }
 @media (max-width:800px) { .preview-body { flex-direction:column; } #preview-json { flex-basis:auto; width:100%; } #preview-json pre { max-height:35vh; } }
+.vcell[data-interactivity="error"] .vinterstatus { color:var(--bad); }

@@ -12,7 +12,6 @@ import type { Engine } from "@babylonjs/core/Engines/engine";
 import type { Scene } from "@babylonjs/core/scene";
 import type { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { GetKHRInteractivityImportResult } from "@babylonjs/loaders/glTF/2.0/Extensions/KHR_interactivity";
 import type { FlowGraph } from "@babylonjs/core/FlowGraph/flowGraph";
 // side effect: Scene.pick / createPickingRay need Ray (tree-shaken otherwise: "Ray needs to be imported before")
@@ -21,7 +20,7 @@ import { Runner } from "./interactivity";
 import { hasInteractivity } from "./gltfCameras";
 import type { LoadOptions, Viewer, ViewerAnimation, ViewerId, ViewerInteractivity } from "./types";
 import { orthoHalfExtents, stageSize } from "./staging";
-import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "./babylonStage";
+import { createBabylonStage, gltfCameraOf, loadInScene, loadIntoScene, unloadContainer, worldBounds, type Loaded } from "./babylonStage";
 
 /**
  * KHR_interactivity: the loader extension builds a FlowGraph (autoStart is off here: the Runner starts it, see interactivity.ts).
@@ -39,7 +38,7 @@ export class BabylonViewer implements Viewer {
   private scene!: Scene;
   private camera!: FreeCamera;
   private stage!: HTMLElement;
-  private current?: AssetContainer;
+  private current?: Loaded;
   private selected: number | null = null;
   onInteractivityChange?: () => void;
   private run?: Runner;
@@ -62,7 +61,14 @@ export class BabylonViewer implements Viewer {
     this.bytes = bytes;
     this.kind = kind;
     const interactive = hasInteractivity(bytes, kind);
-    this.current = await loadIntoScene(this.scene, bytes, kind, { autoStartInteractivity: !interactive });
+    // KHR_interactivity assets load straight into the scene: the loader's flow graph resolves its node references (event/onSelect,
+    // onHoverIn / Out targets) against the SCENE while it is parsed, so with an AssetContainer no pointer event ever matched its
+    // target and selection / hover did nothing (the render harness found this first; docs/interactivity-notes.md, "Babylon.js findings").
+    if (interactive) this.current = await loadInScene(this.scene, bytes, kind, { autoStartInteractivity: false });
+    else {
+      const c = await loadIntoScene(this.scene, bytes, kind);
+      this.current = { meshes: c.meshes, cameras: c.cameras, animationGroups: c.animationGroups, rootNodes: c.rootNodes, dispose: () => unloadContainer(c) };
+    }
     const { min, max } = worldBounds(this.current);
     const size = stageSize(this.stage);
     this.engine.setSize(Math.round(size.w * (window.devicePixelRatio || 1)), Math.round(size.h * (window.devicePixelRatio || 1)));
@@ -153,7 +159,7 @@ export class BabylonViewer implements Viewer {
     for (const g of this.graphs) { g.flowGraph?.dispose(); g.coordinator?.dispose(); }
     this.graphs = [];
     this.scene.activeCamera = this.camera;
-    unloadContainer(this.current);
+    this.current?.dispose();
     this.current = undefined;
   }
 
