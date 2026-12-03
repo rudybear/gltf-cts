@@ -15,8 +15,12 @@
  *   decoy          mappings {red decoy, [0]} and {check, [1]}, select 1 (a wrong index picks the red decoy)
  *   shared         one mapping {check, [0, 2]}, select 2 (a mapping shared by two variants)
  *   twoPrimitives  left primitive mapped (variant 1), right primitive unmapped and ALREADY the check material: select 1 turns both green (per-primitive lookup)
+ *   unmapped       the primitive's own material is the CHECK, its only mapping ({red decoy, [0]}) does not contain the selected variant 2: the own material stays (l.76)
+ *   bothMapped     two primitives, both with the red X as own material and the same mapping {check, [1]}: select 1 turns both green (every primitive resolves its own mappings)
  * Mutants (JSON rewrites of what a broken viewer does with the selection): variant-index-off-by-one (the selection resolves to variant + 1: the mapping
- * lookup uses shifted indices), mapping-ignored (the primitive's own material always wins).
+ * lookup uses shifted indices), mapping-ignored (the primitive's own material always wins), first-variant-of-mapping-only (a mapping matches only the first index of
+ * its `variants`), first-primitive-only (only primitives[0] of a mesh is remapped), unmapped-applies-first-mapping (a primitive whose mappings do not contain the
+ * selected variant takes the first mapping's material), root-variants-rotated (the root `variants` list is read shifted, so a selection BY NAME resolves to another index).
  */
 import type { CellBuilder } from "../../cell/cell";
 import { addCheckMarker, addXPlate, ATLAS_BL, ATLAS_TL, CHECK_SIZE, CHECK_TL, CHECK_Z, geomImage, NEAREST_CLAMP } from "../geom/common";
@@ -24,9 +28,9 @@ import { registerFeature } from "../registry";
 import type { FeatureModule, GltfJson, Mutant, Params } from "../types";
 import { EXT, VARIANTS } from "./variants";
 
-const CASES = ["single", "decoy", "shared", "twoPrimitives"] as const;
+const CASES = ["single", "decoy", "shared", "twoPrimitives", "unmapped", "bothMapped"] as const;
 type Case = (typeof CASES)[number];
-const SELECT: Record<Case, number> = { single: 0, decoy: 1, shared: 2, twoPrimitives: 1 };
+const SELECT: Record<Case, number> = { single: 0, decoy: 1, shared: 2, twoPrimitives: 1, unmapped: 2, bothMapped: 1 };
 
 const mat = (cell: CellBuilder, name: string, atlas: string) => cell.scene.material({ name, image: { name: atlas, image: geomImage(atlas)! }, sampler: NEAREST_CLAMP });
 
@@ -62,6 +66,13 @@ function build(p: Params, cell: CellBuilder): void {
       prims.push(addPrim(cell, 0, hs, [mid, whole[1]], check));
       break;
     }
+    case "unmapped": prims.push(addPrim(cell, -hs, hs, whole, check, [{ material: decoy, variants: [0] }])); break;
+    case "bothMapped": {
+      const mid = (whole[0] + whole[1]) / 2;
+      prims.push(addPrim(cell, -hs, 0, [whole[0], mid], x, [{ material: check, variants: [1] }]));
+      prims.push(addPrim(cell, 0, hs, [mid, whole[1]], x, [{ material: check, variants: [1] }]));
+      break;
+    }
   }
   const mesh = doc.push("meshes", { name: "check.plate", primitives: prims });
   cell.addChild(doc.push("nodes", { name: "check.plate", mesh, translation: [0, 0, CHECK_Z] }));
@@ -69,16 +80,38 @@ function build(p: Params, cell: CellBuilder): void {
 }
 
 const prims = (j: GltfJson): GltfJson[] => (j.meshes as GltfJson[]).flatMap((m) => m.primitives).filter((pr: GltfJson) => pr.extensions?.[EXT]?.mappings);
-type Viewer = "variant-index-off-by-one" | "mapping-ignored";
+type Viewer = "variant-index-off-by-one" | "mapping-ignored" | "first-variant-of-mapping-only" | "first-primitive-only" | "unmapped-applies-first-mapping" | "root-variants-rotated";
 const wire: Record<Viewer, (j: GltfJson) => void> = {
   "variant-index-off-by-one": (j) => { for (const pr of prims(j)) for (const m of pr.extensions[EXT].mappings) m.variants = m.variants.map((v: number) => (v + 1) % VARIANTS.length); },
-  "mapping-ignored": (j) => { for (const pr of prims(j)) delete pr.extensions[EXT]; }
+  "mapping-ignored": (j) => { for (const pr of prims(j)) delete pr.extensions[EXT]; },
+  "first-variant-of-mapping-only": (j) => { for (const pr of prims(j)) for (const m of pr.extensions[EXT].mappings) m.variants = [m.variants[0]]; },
+  "first-primitive-only": (j) => { for (const m of j.meshes as GltfJson[]) for (const pr of m.primitives.slice(1)) delete pr.extensions?.[EXT]; },
+  "unmapped-applies-first-mapping": (j) => { for (const pr of prims(j)) pr.material = pr.extensions[EXT].mappings[0].material; },
+  // [A, B, C] read as [B, C, A]: the name of variant k resolves to index k - 1 (mod 3)
+  "root-variants-rotated": (j) => { const v = j.extensions[EXT].variants; v.push(v.shift()); }
 };
+/** Cases (and selection kinds) where the broken viewer differs from the correct one. */
+const effective: Record<Viewer, (p: Params) => boolean> = {
+  "variant-index-off-by-one": (p) => p.case !== "unmapped",
+  "mapping-ignored": (p) => p.case !== "unmapped",
+  "first-variant-of-mapping-only": (p) => p.case === "shared",
+  "first-primitive-only": (p) => p.case === "bothMapped",
+  "unmapped-applies-first-mapping": (p) => p.case === "unmapped",
+  "root-variants-rotated": (p) => p.by === "name" && p.case !== "unmapped"
+};
+const V = "KHR_materials_variants/";
 const SPEC: { id: Viewer; description: string; covers: string[] }[] = [
-  { id: "variant-index-off-by-one", description: "The selected variant resolves to the wrong index (variant + 1): the mapping lookup misses or finds another mapping", covers: ["KHR_materials_variants/mappings.variants"] },
-  { id: "mapping-ignored", description: "The viewer ignores the mappings: the primitive's own material always shows", covers: ["KHR_materials_variants/mappings.material"] }
+  { id: "variant-index-off-by-one", description: "The selected variant resolves to the wrong index (variant + 1): the mapping lookup misses or finds another mapping", covers: [`${V}mappings.variants`, `${V}behaviour.active-variant-applies-mapped-material`] },
+  { id: "mapping-ignored", description: "The viewer ignores the mappings: the primitive's own material always shows", covers: [`${V}mappings.material`, `${V}behaviour.active-variant-applies-mapped-material`] },
+  { id: "first-variant-of-mapping-only", description: "A mapping matches only the first index of its `variants` list: a mapping shared by several variants is missed for the others", covers: [`${V}mappings.variants`, `${V}behaviour.mapping-multiple-variants-one-material`] },
+  { id: "first-primitive-only", description: "Only the first primitive of a mesh is remapped to the selected variant's material: the others keep their own", covers: [`${V}behaviour.per-primitive-independent`] },
+  { id: "unmapped-applies-first-mapping", description: "A primitive whose mappings do not contain the selected variant takes the first mapping's material instead of its own", covers: [`${V}behaviour.unmapped-variant-fallback`] },
+  { id: "root-variants-rotated", description: "The root `variants` list is read shifted by one: a selection by name resolves to another index than the name's position", covers: [`${V}variants`, `${V}behaviour.variants-defined-at-root`] }
 ];
-const mutants: Mutant[] = SPEC.map((s) => ({ id: s.id, description: s.description, covers: s.covers, mutate: (p) => ({ ...p, viewer: s.id }), rewrite: (j) => wire[s.id](j) }));
+const mutants: Mutant[] = SPEC.map((s) => ({
+  id: s.id, description: s.description, covers: s.covers,
+  mutate: (p) => ({ ...p, viewer: s.id }), rewrite: (j) => wire[s.id](j), appliesTo: effective[s.id]
+}));
 
 export const variantSelectModule: FeatureModule = registerFeature({
   id: "ext.variantSelect",
@@ -89,9 +122,24 @@ export const variantSelectModule: FeatureModule = registerFeature({
   sheet: false,
   extensionsUsed: [EXT],
   variant: (p) => (p.by === "name" ? VARIANTS[SELECT[p.case as Case]] : SELECT[p.case as Case]),
-  covers: ["KHR_materials_variants/variants", "KHR_materials_variants/mappings.material", "KHR_materials_variants/mappings.variants"],
-  coverWhere: { "KHR_materials_variants/variants": "implicit" },
-  coverNotes: { "KHR_materials_variants/variants": "the harness selects the variant (RenderRequest.variant); three.js applies it through a harness-side reference (GLTFLoader has no variants support)" },
+  covers: [
+    "KHR_materials_variants/variants", "KHR_materials_variants/mappings.material", "KHR_materials_variants/mappings.variants", "KHR_materials_variants/behaviour.active-variant-applies-mapped-material",
+    "KHR_materials_variants/behaviour.mapping-multiple-variants-one-material", "KHR_materials_variants/behaviour.per-primitive-independent", "KHR_materials_variants/behaviour.unmapped-variant-fallback",
+    "KHR_materials_variants/behaviour.variants-defined-at-root", "KHR_materials_variants/behaviour.single-active-variant"
+  ],
+  coverWhere: {
+    "KHR_materials_variants/variants": { by: ["name"] },
+    "KHR_materials_variants/behaviour.active-variant-applies-mapped-material": { case: ["single", "decoy", "shared", "twoPrimitives", "bothMapped"] },
+    "KHR_materials_variants/behaviour.mapping-multiple-variants-one-material": { case: ["shared"] },
+    "KHR_materials_variants/behaviour.per-primitive-independent": { case: ["bothMapped"] },
+    "KHR_materials_variants/behaviour.unmapped-variant-fallback": { case: ["unmapped"] },
+    "KHR_materials_variants/behaviour.variants-defined-at-root": { by: ["name"] },
+    "KHR_materials_variants/behaviour.single-active-variant": "implicit"
+  },
+  coverNotes: {
+    "KHR_materials_variants/variants": "the harness selects the variant by name through the root list (RenderRequest.variant); three.js applies it through a harness-side reference (GLTFLoader has no variants support)",
+    "KHR_materials_variants/behaviour.single-active-variant": "weak: the harness activates exactly one variant; no mutant models a viewer with two active variants, whose result for overlapping mappings is undefined by the spec"
+  },
   mutants,
   build
 });

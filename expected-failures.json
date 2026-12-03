@@ -144,8 +144,9 @@
     },
     {
       "featureId": "ext.variantSelect",
+      "where": "case=single,decoy,shared,twoPrimitives,bothMapped",
       "expect": "red",
-      "reason": "three.js r180 GLTFLoader has no KHR_materials_variants support: the variant cannot be selected through the loader, so every primitive keeps its own (default) material and the red X shows. Community plugins (three-gltf-extensions) add it, but this suite reports what three.js itself does."
+      "reason": "three.js r180 GLTFLoader has no KHR_materials_variants support: the variant cannot be selected through the loader, so every primitive keeps its own (default) material and the red X shows (the `unmapped` cells keep the check as their own material and so pass without support). Community plugins (three-gltf-extensions) add it, but this suite reports what three.js itself does."
     },
     {
       "test": "Interactivity_Ptr_Animation_01",

@@ -117,13 +117,13 @@ export const variantsModule: FeatureModule = registerFeature({
     "KHR_materials_variants/variants": "implicit",
     "KHR_materials_variants/mappings.material": { case: ["single", "shared", "twoPrimitives"] },
     "KHR_materials_variants/mappings.variants": { case: ["single", "shared", "twoPrimitives"] },
-    "KHR_materials_variants/behaviour.no-active-variant-fallback": "implicit"
+    "KHR_materials_variants/behaviour.no-active-variant-fallback": { case: ["single", "shared", "twoPrimitives"] }
   },
   coverNotes: {
     "KHR_materials_variants/variants": "weak: a viewer that ignores the extension shows the same green plate; selecting a variant is viewer API that the harness cannot drive",
     "KHR_materials_variants/mappings.material": "only the 'default material stays when no variant is selected' half; the mapping lookup itself needs variant selection (not available in the harness)",
     "KHR_materials_variants/mappings.variants": "see mappings.material",
-    "KHR_materials_variants/behaviour.no-active-variant-fallback": "weak: spec l.76; verified for viewers that apply a variant by default or drop the primitive's material, not for viewers lacking the extension"
+    "KHR_materials_variants/behaviour.no-active-variant-fallback": "spec l.76; verified for viewers that apply a variant by default or drop the primitive's material, not for viewers lacking the extension (those show the same green plate)"
   },
   mutants,
   build

@@ -44,22 +44,26 @@ function select(json: GltfJson, idx: number): GltfJson {
   }
   return out;
 }
-const manifestVariant = (p: Params): number => {
+/** The index the viewer selects: a name is looked up in the asset's own root `variants` list (so a rewritten list changes the result). */
+const manifestVariant = (p: Params, json?: GltfJson): number => {
   const v = f.variant!(p);
-  return typeof v === "number" ? v : VARIANTS.indexOf(v);
+  if (typeof v === "number") return v;
+  const names: string[] = json ? json.extensions.KHR_materials_variants.variants.map((x: GltfJson) => x.name) : VARIANTS;
+  return names.indexOf(v);
 };
 
 describe("KHR_materials_variants selection (ext.variantSelect)", () => {
-  it("8 cells; the manifest names the variant to select; no selection leaves the red X", () => {
-    expect(valid).toHaveLength(8);
+  it("12 cells; the manifest names the variant to select; no selection leaves the red X", () => {
+    expect(valid).toHaveLength(12);
     for (const p of valid) {
       const { json, markers } = asset(p);
       expect(json.extensionsUsed).toContain("KHR_materials_variants");
       expect(manifestVariant(p)).toBeGreaterThanOrEqual(0);
       expect(typeof f.variant!(p)).toBe(p.by === "name" ? "string" : "number");
       // fallback (no selection): the primitive's own X material
-      expect(verdict(json, markers).red, `fallback ${JSON.stringify(p)}`).toBe(true);
-      expect(verdict(json, markers).fails.length).toBeGreaterThan(0);
+      // (the "unmapped" case keeps the check as its own material: no selection and a non-matching selection both show it)
+      expect(verdict(json, markers).red, `fallback ${JSON.stringify(p)}`).toBe(p.case !== "unmapped");
+      expect(verdict(json, markers).fails.length > 0).toBe(p.case !== "unmapped");
     }
   });
   it("selecting the manifest variant (correct viewer) is green everywhere", () => {
@@ -70,10 +74,11 @@ describe("KHR_materials_variants selection (ext.variantSelect)", () => {
   });
   it("every mutant is red after selection", () => {
     for (const m of f.mutants!) for (const p of valid) {
+      if (m.appliesTo && !m.appliesTo(p)) continue;
       const { json, markers } = asset(p);
       const clone = structuredClone(json);
       m.rewrite!(clone, p);
-      const v = verdict(select(clone, manifestVariant(p)), markers);
+      const v = verdict(select(clone, manifestVariant(p, clone)), markers);
       expect(v.fails.length, `${m.id} ${JSON.stringify(p)}`).toBeGreaterThan(0);
       expect(v.red, `${m.id} red ${JSON.stringify(p)}`).toBe(true);
     }
