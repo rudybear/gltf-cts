@@ -81,6 +81,10 @@ export class Doc {
     const byteOffset = this.w.add(bytes);
     return this.push("bufferViews", { buffer: 0, byteOffset, byteLength: bytes.length, ...extra });
   }
+  /** Append bytes to the main buffer (4-byte aligned) WITHOUT creating a bufferView; returns the byte offset (compressed streams: the extension names its own range). */
+  addRaw(bytes: Uint8Array): number {
+    return this.w.add(bytes);
+  }
   addAccessor(acc: Record<string, unknown>): number {
     return this.push("accessors", acc);
   }

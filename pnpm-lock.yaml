@@ -11,6 +11,9 @@ importers:
       '@babylonjs/core':
         specifier: 9.38.1
         version: 9.38.1
+      '@babylonjs/ktx2decoder':
+        specifier: 9.38.1
+        version: 9.38.1(@babylonjs/core@9.38.1)
       '@babylonjs/loaders':
         specifier: 9.38.1
         version: 9.38.1(@babylonjs/core@9.38.1)(babylonjs-gltf2interface@9.38.0)
@@ -68,6 +71,11 @@ packages:
 
   '@babylonjs/core@9.38.1':
     resolution: {integrity: sha512-IMzIzPi2MgDmj673WZTEyXIN7M4Q/m5A/+A1w9ls68bUDa3Julj834ceaalw56J5xC+/p31bjQJAb7JtzxHL2g==}
+
+  '@babylonjs/ktx2decoder@9.38.1':
+    resolution: {integrity: sha512-xu4gsU6rCvEJYDM/Aoe7xj28mdvTVC+sd+FfxKj+CWATXtUo8LLdP7ef9RNU4Q5URtPdQba1ckyhe564Y5iX8g==}
+    peerDependencies:
+      '@babylonjs/core': ^9.0.0
 
   '@babylonjs/loaders@9.38.1':
     resolution: {integrity: sha512-FukCHigF+/9xIQdh91jUejcqp4G4MaFRVD8G4tsh3EjLIb2iZmdY0+9Id8G9GJ+3Zs9MlPLGg9oH+1P+DQEjdQ==}
@@ -1131,6 +1139,10 @@ packages:
 snapshots:
 
   '@babylonjs/core@9.38.1': {}
+
+  '@babylonjs/ktx2decoder@9.38.1(@babylonjs/core@9.38.1)':
+    dependencies:
+      '@babylonjs/core': 9.38.1
 
   '@babylonjs/loaders@9.38.1(@babylonjs/core@9.38.1)(babylonjs-gltf2interface@9.38.0)':
     dependencies:

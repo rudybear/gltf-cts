@@ -1,2 +1,210 @@
-// stub: replaced by the module that owns this extension (khr-misc branch)
-export {};
+/**
+ * KHR_meshopt_compression (ext.meshopt, release candidate). Spec: gltf/extensions/2.0/Khronos/KHR_meshopt_compression/README.md
+ *   l.37-59   a bufferView's extension overrides the data source: buffer / byteOffset / byteLength of the COMPRESSED bytes, plus byteStride, count, mode, filter;
+ *             the parent bufferView (buffer, byteOffset, byteLength, byteStride, target) describes the layout of the DECOMPRESSED data and may point at
+ *             uncompressed fallback bytes in another buffer
+ *   l.65-89   properties and constraints: parent byteLength == byteStride x count; ATTRIBUTES stride 4..256 and %4; TRIANGLES count %3; TRIANGLES / INDICES stride 2 or 4
+ *             and filter NONE; OCTAHEDRAL stride 4 / 8; QUATERNION 8; EXPONENTIAL %4; COLOR 4 / 8
+ *   l.97-117  modes 0 ATTRIBUTES, 1 TRIANGLES, 2 INDICES; filters 0 NONE (default), 1 OCTAHEDRAL, 2 QUATERNION, 3 EXPONENTIAL, 4 COLOR
+ *   l.119     "the filter is applied after the attribute decoder ... the resulting data can then be used according to the referencing accessors"
+ *   l.121     with filters the accessor min / max are exact for the FALLBACK data, not necessarily for the decoded data
+ *   l.127-157 fallback buffers: the parent view must reference a valid buffer; a buffer without uri (placeholder, index >= 1 in a GLB) means no fallback data and then the
+ *             extension must be REQUIRED; `fallback: true` on a buffer tags it (all references from views that carry the extension, none from the extension JSON)
+ *   l.225-232 bitstream versions: header 0xa1 (version 1) or 0xa0 (version 0, identical to EXT_meshopt_compression)
+ *   l.174     "this extension cleanly interacts with KHR_mesh_quantization": the normal-octahedral cases store int8 / int16 normals, which needs KHR_mesh_quantization (required)
+ *
+ * Design (occlude family): the ✓ plate (4 vertices, 2 triangles, src/features/khr/compressedSources.ts) exists only in the compressed streams, in buffer 0 (the GLB BIN chunk).
+ *   form=optional  the parent views point at a SECOND buffer tagged `fallback: true` that holds a DECOY (positions on a diagonal, clockwise indices, X-tile UVs, normals
+ *                  facing away, white vertex colour). A viewer that ignores the extension draws the decoy: the red X stays visible.
+ *   form=required  the second buffer is a placeholder without uri (`fallback: true`), the extension is in extensionsRequired. No viewer may read data from it.
+ * Cases: attributes (separate POSITION / TEXCOORD_0 views, TRIANGLES indices), interleaved (one stride-20 view), tri32 / seq16 / seq32 (index modes and widths), mixed (the
+ * indices stay plain: compressed and uncompressed views side by side), exponential (EXPONENTIAL filter on float positions), oct8 / oct16 (OCTAHEDRAL on int8 / int16 normals,
+ * KHR_mesh_quantization; lit staging), color8 / color16 (COLOR filter on COLOR_0, orange tile x (0,1,1) = green). bitstream v1 (default) and v0 (baseline cases).
+ * Mutants (JSON rewrites): ignores the extension, does not decode the vertex views / the index views (the fallback is used), skips the filter (EXPONENTIAL / COLOR: the
+ * raw filter output is read), ignores byteStride=... The test (tests/khrCompression.test.ts) decodes every stream with the real meshoptimizer decoder and applies the spec's
+ * rules to the asset JSON (a reference viewer), then evaluates the plain result with the CPU scene evaluator.
+ * Encoder: meshoptimizer 1.3.0 in scripts/gen-compressed.ts (deterministic); the committed bytes live in src/features/khr/blobs/meshopt.ts.
+ */
+import { fromB64 } from "../../builder/bytes";
+import { mutant } from "../geom/common";
+import { registerFeature } from "../registry";
+import type { FeatureModule, GltfJson, Params } from "../types";
+import { MESHOPT_BLOBS } from "./blobs/meshopt";
+import { addPlate, litIf, plateMaterial, POS_MAX, POS_MIN } from "./compressedCommon";
+import { INDICES, MESHOPT_STREAMS, meshoptDecoy, meshoptKey, type Look, type MeshoptStream } from "./compressedSources";
+
+export const EXT = "KHR_meshopt_compression";
+export const QUANT = "KHR_mesh_quantization";
+
+/** What a case is made of: the vertex streams (+ the accessors they carry) and the index stream (undefined = indices stay plain). */
+interface CaseDef {
+  look: Look;
+  streams: string[];
+  index?: string;
+  quantization?: boolean;
+  /** Does the filter's raw output differ visibly when the filter is skipped? */
+  filterVisible?: boolean;
+}
+export const CASES: Record<string, CaseDef> = {
+  attributes: { look: "plain", streams: ["pos", "uv"], index: "idx16Tri" },
+  interleaved: { look: "plain", streams: ["posUv"], index: "idx16Tri" },
+  tri32: { look: "plain", streams: ["pos", "uv"], index: "idx32Tri" },
+  seq16: { look: "plain", streams: ["pos", "uv"], index: "idx16Seq" },
+  seq32: { look: "plain", streams: ["pos", "uv"], index: "idx32Seq" },
+  mixed: { look: "plain", streams: ["pos", "uv"] },
+  exponential: { look: "plain", streams: ["posExp", "uv"], index: "idx16Tri", filterVisible: true },
+  oct8: { look: "plain", streams: ["pos", "uv", "nrm8Oct"], index: "idx16Tri", quantization: true },
+  oct16: { look: "plain", streams: ["pos", "uv", "nrm16Oct"], index: "idx16Tri", quantization: true },
+  color8: { look: "tinted", streams: ["pos", "uv", "col8"], index: "idx16Tri", filterVisible: true },
+  color16: { look: "tinted", streams: ["pos", "uv", "col16"], index: "idx16Tri" }
+};
+const CASE_NAMES = Object.keys(CASES);
+const V0_CASES = new Set(["attributes", "interleaved", "tri32"]);
+const caseOf = (p: Params): CaseDef => CASES[String(p.case)];
+export const versionOf = (p: Params): 0 | 1 => (p.bitstream === "v0" ? 0 : 1);
+export const isRequired = (p: Params): boolean => p.form === "required";
+
+const streamOf = (name: string, look: Look): MeshoptStream => MESHOPT_STREAMS[name](look);
+
+const bufferViews = (json: GltfJson): GltfJson[] => json.bufferViews.filter((v: GltfJson) => v.extensions?.[EXT]);
+const isIndexView = (v: GltfJson): boolean => v.extensions[EXT].mode !== "ATTRIBUTES";
+const dropExt = (which: (v: GltfJson) => boolean) => (json: GltfJson): void => { for (const v of bufferViews(json)) if (which(v)) delete v.extensions; };
+
+export const meshoptModule: FeatureModule = registerFeature({
+  id: "ext.meshopt",
+  group: "KHR_meshopt_compression",
+  summary: "KHR_meshopt_compression: the ✓ plate exists only in meshopt-compressed buffer views (modes, filters, bitstream versions, optional fallback buffer vs required placeholder); a viewer that does not decode shows the red X.",
+  axes: [
+    { name: "case", values: CASE_NAMES },
+    { name: "form", values: ["optional", "required"] },
+    { name: "bitstream", values: ["v1", "v0"] }
+  ],
+  valid: (p) => (p.bitstream === "v0" && !V0_CASES.has(String(p.case)) ? "the v0 bitstream is tested on the baseline cases only" : true),
+  oracle: "occlude",
+  sheet: false,
+  // the optional form's fallback buffer is a second buffer = a data URI in every format, which a GLB flags (DATA_URI_GLB); the required form's placeholder has no uri
+  unsupportedFormats: (p) => (isRequired(p) ? [] : ["glTF-Binary"]),
+  extensionsUsed: [EXT],
+  lighting: litIf((p) => String(p.case).startsWith("oct")),
+  covers: [
+    "KHR_meshopt_compression/bufferView.buffer", "KHR_meshopt_compression/bufferView.byteOffset", "KHR_meshopt_compression/bufferView.byteLength",
+    "KHR_meshopt_compression/bufferView.byteStride", "KHR_meshopt_compression/bufferView.count",
+    "KHR_meshopt_compression/bufferView.mode=ATTRIBUTES", "KHR_meshopt_compression/bufferView.mode=TRIANGLES", "KHR_meshopt_compression/bufferView.mode=INDICES",
+    "KHR_meshopt_compression/bufferView.filter=NONE", "KHR_meshopt_compression/bufferView.filter=OCTAHEDRAL", "KHR_meshopt_compression/bufferView.filter=EXPONENTIAL", "KHR_meshopt_compression/bufferView.filter=COLOR",
+    "KHR_meshopt_compression/buffer.fallback",
+    "KHR_meshopt_compression/behaviour.decoded-data-replaces-bufferview", "KHR_meshopt_compression/behaviour.optional-fallback", "KHR_meshopt_compression/behaviour.required-placeholder-buffer",
+    "KHR_meshopt_compression/behaviour.bitstream-v0", "KHR_meshopt_compression/behaviour.interleaved-attributes", "KHR_meshopt_compression/behaviour.mixed-compressed-and-plain"
+  ],
+  coverWhere: {
+    "KHR_meshopt_compression/bufferView.mode=TRIANGLES": { case: ["attributes", "interleaved", "tri32", "exponential", "oct8", "oct16", "color8", "color16"] },
+    "KHR_meshopt_compression/bufferView.mode=INDICES": { case: ["seq16", "seq32"] },
+    "KHR_meshopt_compression/bufferView.filter=OCTAHEDRAL": { case: ["oct8", "oct16"] },
+    "KHR_meshopt_compression/bufferView.filter=EXPONENTIAL": { case: ["exponential"] },
+    "KHR_meshopt_compression/bufferView.filter=COLOR": { case: ["color8", "color16"] },
+    "KHR_meshopt_compression/buffer.fallback": { form: ["optional", "required"] },
+    "KHR_meshopt_compression/behaviour.optional-fallback": { form: ["optional"] },
+    "KHR_meshopt_compression/behaviour.required-placeholder-buffer": { form: ["required"] },
+    "KHR_meshopt_compression/behaviour.bitstream-v0": { bitstream: ["v0"] },
+    "KHR_meshopt_compression/behaviour.interleaved-attributes": { case: ["interleaved"] },
+    "KHR_meshopt_compression/behaviour.mixed-compressed-and-plain": { case: ["mixed"] }
+  },
+  coverNotes: {
+    "KHR_meshopt_compression/bufferView.filter=COLOR": "the filter-skipped mutant bites on color8 only: the raw 12-bit YCoCg bytes of color16 read as RGB happen to stay green-dominant",
+    "KHR_meshopt_compression/bufferView.filter=OCTAHEDRAL": "weak: the decoded normals only show through the lit shading and the octahedral raw bytes of a +Z normal read as the same +Z normal, so a viewer that skips the filter is not caught; ignoring the whole extension is (decoy normals face away)",
+    "KHR_meshopt_compression/bufferView.filter=NONE": "the default: `filter` is omitted from the JSON in every NONE case",
+    "KHR_meshopt_compression/bufferView.buffer": "implicit: the compressed bytes sit in buffer 0 (GLB BIN chunk), the fallback in buffer 1",
+    "KHR_meshopt_compression/bufferView.byteOffset": "implicit: every stream but the first sits at a non-zero offset",
+    "KHR_meshopt_compression/bufferView.byteLength": "implicit: the decoder needs the exact range to find the tail block",
+    "KHR_meshopt_compression/buffer.fallback": "the second buffer is tagged `fallback: true` in both forms (decoy data / placeholder without uri)"
+  },
+  mutants: [
+    mutant({
+      id: "ignores-extension",
+      description: "Viewer ignores KHR_meshopt_compression on every view and reads the parent views (the decoy in the optional form, the placeholder buffer without data in the required one)",
+      effective: () => true,
+      rewrite: dropExt(() => true)
+    }),
+    mutant({
+      id: "vertex-views-not-decoded",
+      description: "Viewer decodes the index view but reads the vertex views from the parent bufferView (decoy positions on the diagonal / no data)",
+      effective: () => true,
+      rewrite: dropExt((v) => !isIndexView(v))
+    }),
+    mutant({
+      id: "index-view-not-decoded",
+      description: "Viewer decodes the vertex views but reads the index view from the parent bufferView (clockwise decoy indices: culled / no data)",
+      effective: (p) => caseOf(p).index !== undefined,
+      rewrite: dropExt(isIndexView)
+    }),
+    mutant({
+      id: "filter-skipped",
+      description: "Viewer decodes the bitstream but does not apply the `filter` (the raw filter output is read as float positions / as vertex colours)",
+      effective: (p) => !!caseOf(p).filterVisible,
+      rewrite: (j) => { for (const v of bufferViews(j)) if (v.extensions[EXT].filter) delete v.extensions[EXT].filter; }
+    }),
+    mutant({
+      id: "stride-from-accessor-ignored",
+      description: "Viewer treats the interleaved stride-20 view as two tightly packed streams: ignores the view's byteStride and reads POSITION at stride 12",
+      effective: (p) => p.case === "interleaved",
+      rewrite: (j) => { for (const v of j.bufferViews) if (v.byteStride === 20) delete v.byteStride; }
+    })
+  ],
+  build(p, cell) {
+    const def = caseOf(p);
+    const version = versionOf(p);
+    const required = isRequired(p);
+    const doc = cell.scene.doc;
+    const look = def.look;
+    const FALLBACK_BUFFER = 1;
+    const fallback: { at: number; bytes: Uint8Array }[] = [];
+    let fallbackLen = 0;
+    /** One compressed view: the compressed bytes in buffer 0, the parent view in the fallback buffer (decoy bytes, or placeholder range). */
+    const addCompressed = (name: string): { view: number; stream: MeshoptStream } => {
+      const stream = streamOf(name, look);
+      const blob = fromB64(MESHOPT_BLOBS[meshoptKey(name, look, version)]);
+      const offset = doc.addRaw(blob);
+      const length = stream.stride * stream.count;
+      const decoy = meshoptDecoy(name, look);
+      const at = Math.ceil(fallbackLen / 4) * 4;
+      fallbackLen = at + length;
+      fallback.push({ at, bytes: decoy });
+      const ext: Record<string, unknown> = { buffer: 0, byteOffset: offset, byteLength: blob.length, byteStride: stream.stride, mode: stream.mode, count: stream.count };
+      if (stream.filter !== "NONE") ext.filter = stream.filter;
+      const parent: Record<string, unknown> = { buffer: FALLBACK_BUFFER, byteOffset: at, byteLength: length, extensions: { [EXT]: ext } };
+      if (stream.mode === "ATTRIBUTES") { parent.byteStride = stream.stride; parent.target = 34962; } else parent.target = 34963;
+      return { view: doc.push("bufferViews", parent), stream };
+    };
+    const attributes: Record<string, number> = {};
+    const acc = (a: Record<string, unknown>) => doc.addAccessor(a);
+    for (const name of def.streams) {
+      const { view } = addCompressed(name);
+      if (name === "pos" || name === "posExp") attributes.POSITION = acc({ bufferView: view, componentType: 5126, count: 4, type: "VEC3", min: POS_MIN, max: POS_MAX });
+      else if (name === "uv") attributes.TEXCOORD_0 = acc({ bufferView: view, componentType: 5126, count: 4, type: "VEC2" });
+      else if (name === "posUv") {
+        attributes.POSITION = acc({ bufferView: view, byteOffset: 0, componentType: 5126, count: 4, type: "VEC3", min: POS_MIN, max: POS_MAX });
+        attributes.TEXCOORD_0 = acc({ bufferView: view, byteOffset: 12, componentType: 5126, count: 4, type: "VEC2" });
+      } else if (name === "nrm8Oct") attributes.NORMAL = acc({ bufferView: view, componentType: 5120, normalized: true, count: 4, type: "VEC3" });
+      else if (name === "nrm16Oct") attributes.NORMAL = acc({ bufferView: view, componentType: 5122, normalized: true, count: 4, type: "VEC3" });
+      else if (name === "col8") attributes.COLOR_0 = acc({ bufferView: view, componentType: 5121, normalized: true, count: 4, type: "VEC4" });
+      else if (name === "col16") attributes.COLOR_0 = acc({ bufferView: view, componentType: 5123, normalized: true, count: 4, type: "VEC4" });
+      else throw new Error(`unknown stream ${name}`);
+    }
+    let indices: number;
+    if (def.index) {
+      const { view, stream } = addCompressed(def.index);
+      indices = acc({ bufferView: view, componentType: stream.stride === 2 ? 5123 : 5125, count: 6, type: "SCALAR" });
+    } else indices = doc.addIndices16(INDICES);
+    // the fallback buffer: tagged, with the decoy bytes (optional) or without uri (required placeholder)
+    const bytes = new Uint8Array(fallbackLen);
+    if (!required) for (const part of fallback) bytes.set(part.bytes, part.at);
+    doc.addBuffer(bytes, { placeholder: required, json: { extensions: { [EXT]: { fallback: true } } } });
+    addPlate(cell, { attributes, indices, material: plateMaterial(cell, look), mode: 4 });
+  },
+  finalize(p, doc) {
+    const j = doc.json;
+    const def = caseOf(p);
+    j.extensionsUsed = [...new Set([...(j.extensionsUsed ?? []), ...(def.quantization ? [QUANT] : [])])];
+    const req = [...(def.quantization ? [QUANT] : []), ...(isRequired(p) ? [EXT] : [])];
+    if (req.length) j.extensionsRequired = req;
+  }
+});

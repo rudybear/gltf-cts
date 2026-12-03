@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@babylonjs/core": "9.38.1",
+    "@babylonjs/ktx2decoder": "9.38.1",
     "@babylonjs/loaders": "9.38.1",
     "@google/model-viewer": "4.4.0",
     "@khronosgroup/gltf-viewer": "1.2.0",
