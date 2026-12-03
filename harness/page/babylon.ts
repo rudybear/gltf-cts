@@ -64,7 +64,7 @@ interface Loaded { meshes: AbstractMesh[]; cameras: Camera[]; animationGroups: A
  * Disposal removes what the load added (entities are compared with a snapshot) and stops the asset's flow graphs.
  */
 async function loadInScene(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loaded> {
-  const before = { meshes: new Set(scene.meshes), tn: new Set(scene.transformNodes), mats: new Set(scene.materials), tex: new Set(scene.textures), cams: new Set(scene.cameras), lights: new Set(scene.lights), anims: new Set(scene.animationGroups), skel: new Set(scene.skeletons), geo: new Set(scene.geometries) };
+  const before = { meshes: new Set(scene.meshes), tn: new Set(scene.transformNodes), mats: new Set(scene.materials), cams: new Set(scene.cameras), lights: new Set(scene.lights), anims: new Set(scene.animationGroups), skel: new Set(scene.skeletons), geo: new Set(scene.geometries) };
   const source = kind === "glb" ? bytes : new File([bytes.slice().buffer], `model-i${++loadSeq}.gltf`, { type: "model/gltf+json" });
   const res = await ImportMeshAsync(source, scene, { pluginExtension: kind === "glb" ? ".glb" : ".gltf", pluginOptions: { gltf: { animationStartMode: 0 } } });
   await scene.whenReadyAsync();
@@ -82,7 +82,7 @@ async function loadInScene(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loa
       for (const l of fresh(scene.lights, before.lights)) l.dispose();
       for (const k of fresh(scene.skeletons, before.skel)) k.dispose();
       for (const m of fresh(scene.materials, before.mats)) m.dispose(false, true);
-      for (const t of fresh(scene.textures, before.tex)) t.dispose();
+      // textures go with their materials (forceDisposeTextures); disposing scene.textures explicitly made the NEXT load never become ready
       for (const g of fresh(scene.geometries, before.geo)) g.dispose();
     }
   };
