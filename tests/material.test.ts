@@ -78,10 +78,10 @@ describe("Material_PBR (comparePair)", () => {
     expect(valid).toHaveLength(6);
     for (const [id, b] of bites) expect(b.red, id).toBeGreaterThan(0);
   });
-  it("is rendered lit; the occlusion pairs are rendered under flat ambient light", () => {
+  it("is rendered lit; the occlusion pairs are rendered under the furnace staging (indirect light only)", () => {
     const e = manifestFor({ features: ["material.pbr", "material.occlusion"], layouts: ["cells"] });
     expect(e.filter((x) => x.featureId === "material.pbr").every((x) => x.lighting === "lit")).toBe(true);
-    expect(e.filter((x) => x.featureId === "material.occlusion").every((x) => x.lighting === undefined)).toBe(true);
+    expect(e.filter((x) => x.featureId === "material.occlusion").every((x) => x.lighting === "furnace")).toBe(true);
   });
 });
 

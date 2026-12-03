@@ -13,8 +13,10 @@ describe("pair modules (lit / default / colour space / morph / magFilter / exten
   it("lit modules carry the lit hint, the others do not", () => {
     for (const id of ["lit.shading", "material.default", "mesh.morphLit", "material.pbr"])
       for (const e of manifestFor({ features: [id], layouts: ["cells"] })) expect(e.lighting, id).toBe("lit");
-    for (const id of ["texture.colorSpace", "material.occlusion", "sampler.magFilter"])
+    for (const id of ["texture.colorSpace", "sampler.magFilter"])
       for (const e of manifestFor({ features: [id], layouts: ["cells"] })) expect(e.lighting, id).toBeUndefined();
+    // the occlusion texture dims INDIRECT light only (Specification.adoc l.2885-2889): a uniform white environment is the only light
+    for (const e of manifestFor({ features: ["material.occlusion"], layouts: ["cells"] })) expect(e.lighting, "material.occlusion").toBe("furnace");
   });
   it("every pair marker resolves its reference in the same cell", () => {
     for (const id of ["lit.shading", "material.default", "texture.colorSpace", "mesh.morphLit", "material.pbr", "material.occlusion"])

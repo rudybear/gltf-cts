@@ -64,7 +64,9 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
   }
   if (issue.severity === 1) {
     // Lit_Shading tangent-generation cells deliberately omit TANGENT with a normalTexture (the behaviour under test, Specification.adoc l.1809).
-    if (issue.code === "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE" && /Lit_Shading/.test(asset)) return "tangent generation is the behaviour under test";
+    if (issue.code === "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE" && /Lit_Shading|Lit_NormalGate/.test(asset)) return "tangent generation is the behaviour under test";
+    // Lit_NormalGate flat-tangents-ignored: TANGENT without NORMAL is the behaviour under test (Specification.adoc l.1818: the tangents must be ignored).
+    if (issue.code === "MESH_PRIMITIVE_TANGENT_WITHOUT_NORMAL" && /Lit_NormalGate/.test(asset)) return "tangents provided without normals must be ignored (the behaviour under test)";
     // gltf-validator 2.0.0-dev.3.10 does not know KHR_texture_basisu: rejects image/ktx2 and cannot sniff KTX2.
     if ((issue.code === "VALUE_NOT_IN_LIST" || issue.code === "IMAGE_UNRECOGNIZED_FORMAT") && /KHR_texture_basisu/.test(asset))
       return "validator does not know KHR_texture_basisu / KTX2";
