@@ -81,3 +81,4 @@ import "./materialMetalRough";
 import "./materialDefaultDark";
 import "./materialShared";
 import "./samplerMinFilter";
+import "./textureSharing";

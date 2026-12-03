@@ -126,6 +126,8 @@ export const BEHAVIOURS: SpecItem[] = [
   b("default-material-metallic", "Materials", "The default material (a primitive without material) is a metal: metallicFactor 1, roughnessFactor 1, so it has no diffuse term (l.2970)", "Default material"),
   b("shared-material-attribute-sets", "Materials", "One material used by primitives with different attribute sets (with / without NORMAL, TEXCOORD_1, COLOR_0, morph targets) shades each primitive from its own data, not from the first primitive's shader variant (l.1601)", "Meshes: primitives"),
   b("min-filter-nearest-pure", "Textures/Images/Samplers", "SHOULD (l.2551): a NEAREST minFilter selects a single texel per sample: a minified texture shows pure texel colours, not an average", "Samplers (Filtering)"),
+  b("image-two-samplers", "Textures/Images/Samplers", "A texture is an image plus a sampler: one image shared by two textures with different samplers keeps each texture's own wrap / filter modes (l.2332-2372)", "Textures"),
+  b("same-texture-two-transfer-functions", "Textures/Images/Samplers", "SHOULD NOT but allowed (l.2667): one texture used by slots with different transfer functions (sRGB emissive / baseColor, linear normal / occlusion / metallic-roughness) is decoded per slot", "Reference: textureInfo"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

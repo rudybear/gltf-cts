@@ -83,3 +83,16 @@ describe("Texture_MinFilter (sampler.minFilter)", () => {
     expect(valid.length).toBe(5);
   });
 });
+
+describe("Texture_SharedImage (texture.sharedImage)", () => {
+  it("correct reading green; a shared sampler shows a red tile", () => {
+    const { valid } = proveModule("texture.sharedImage");
+    expect(valid.length).toBe(3);
+  });
+});
+describe("Texture_SharedTexture (texture.sharedTexture)", () => {
+  it("correct reading green; the wrong decodes are not green (the linear tint cannot reach red)", () => {
+    const { valid } = proveModule("texture.sharedTexture", { allowNoRed: ["emissive-decoded-as-linear"] });
+    expect(valid.length).toBe(1);
+  });
+});
