@@ -11,7 +11,7 @@ import { structCells } from "./struct";
 import { validCells } from "./valid";
 import { materialCells } from "./materials";
 import { pairCell, type PairDef } from "./pairs";
-import { clearcoatPairs, coreTtPairs, iridescencePairs, miscPairs, pbrPairs, sheenPairs, specularPairs, volumePairs } from "./pairTables";
+import { clearcoatPairs, coreTtPairs, iridescencePairs, lightPairs, miscPairs, pbrPairs, sheenPairs, specularPairs, volumePairs } from "./pairTables";
 
 export const interactivityPtrNodes = defineGridModule({
   id: "interactivity.ptr.nodes", group: "Interactivity_Ptr_Nodes",
@@ -39,7 +39,7 @@ export const interactivityPtrMaterials = defineGridModule({
   cells: materialCells
 });
 
-const pairModule = (id: string, group: string, summary: string, defs: () => PairDef[], lighting: "env" | "furnace", extra: string[]) =>
+const pairModule = (id: string, group: string, summary: string, defs: () => PairDef[], lighting: "env" | "furnace" | "lit" | undefined, extra: string[]) =>
   defineGridModule({ id, group, summary, cells: () => defs().map(pairCell), lighting, extraExtensions: extra });
 export const interactivityPtrPbr = pairModule("interactivity.ptr.pbr", "Interactivity_Ptr_Pbr", "Core PBR material pointers written through interactivity and judged by the env-lit pair staging: metallicFactor, roughnessFactor, normalTexture/scale, occlusionTexture/strength, KHR_materials_emissive_strength.", pbrPairs, "env", ["KHR_materials_emissive_strength"]);
 export const interactivityPtrTextureTransform = pairModule("interactivity.ptr.tt", "Interactivity_Ptr_TextureTransform", "KHR_texture_transform offset / rotation / scale of the five core texture slots, written with pointer/set; a two-texel image shows whether the engine applied the transform.", coreTtPairs, "env", ["KHR_texture_transform"]);
@@ -49,3 +49,4 @@ export const interactivityPtrSheen = pairModule("interactivity.ptr.sheen", "Inte
 export const interactivityPtrSpecular = pairModule("interactivity.ptr.specular", "Interactivity_Ptr_Specular", "KHR_materials_specular pointers (factor, colour, texture transforms).", specularPairs, "env", ["KHR_materials_specular", "KHR_texture_transform"]);
 export const interactivityPtrMisc = pairModule("interactivity.ptr.misc", "Interactivity_Ptr_Misc", "KHR_materials_ior and KHR_materials_anisotropy pointers.", miscPairs, "env", ["KHR_materials_ior", "KHR_materials_anisotropy", "KHR_texture_transform"]);
 export const interactivityPtrVolume = pairModule("interactivity.ptr.volume", "Interactivity_Ptr_Volume", "KHR_materials_transmission, KHR_materials_volume and KHR_materials_dispersion pointers (uniform furnace environment, backdrop behind the swatches).", volumePairs, "furnace", ["KHR_materials_transmission", "KHR_materials_volume", "KHR_materials_dispersion", "KHR_materials_ior", "KHR_texture_transform"]);
+export const interactivityPtrLights = pairModule("interactivity.ptr.lights", "Interactivity_Ptr_Lights", "KHR_lights_punctual pointers (color, intensity, range, spot inner / outer cone angle): each plate is lit by its own light, the pair must look the same after the write.", lightPairs, "lit", ["KHR_lights_punctual"]);

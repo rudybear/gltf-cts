@@ -42,6 +42,8 @@ export interface PairDef {
   V: V;
   W: V;
   uses: string[];
+  /** Lights: every swatch gets its own KHR_lights_punctual light (properties authored with the swatch's value); `path` is then relative to the light. */
+  light?: { type: "point" | "spot"; props(v: V): Record<string, unknown> };
 }
 
 const X = { ref: -0.235, test: 0.235 };
@@ -63,6 +65,7 @@ export function pairCell(d: PairDef): CellDef {
     stage(st: StageApi) {
       const [cx, cy] = st.center;
       const idx: Record<string, number> = {};
+      const lightIdx: Record<string, number> = {};
       for (const role of ["ref", "test"] as const) {
         const x = X[role];
         const v = role === "ref" ? d.V : d.W;
@@ -71,6 +74,13 @@ export function pairCell(d: PairDef): CellDef {
         const mat = materialIndex(st.scene, spec);
         d.post?.(st.doc.json.materials[mat], v);
         idx[role] = mat;
+        if (d.light) {
+          const ext = ((st.doc.json.extensions ??= {}).KHR_lights_punctual ??= { lights: [] });
+          ext.lights.push({ type: d.light.type, name: `${role}.light.${st.index}`, ...d.light.props(v) });
+          const li = ext.lights.length - 1;
+          st.addNode({ name: `${role}.lightnode.${st.index}`, translation: [cx + x, cy, 0.22], extensions: { KHR_lights_punctual: { light: li } } });
+          lightIdx[role] = li;
+        }
         if (d.shape === "sphere") addSphere(st.cell, `${role}.${st.index}`, cx + x, spec, cy);
         else
           addMaterialQuad(st.cell, {
@@ -79,8 +89,9 @@ export function pairCell(d: PairDef): CellDef {
           });
       }
       st.uses(...d.uses);
-      const base = `/materials/${idx.test}/${d.path.join("/")}`;
-      const refPtr = `/materials/${idx.ref}/${d.path.join("/")}`;
+      const root = (role: "ref" | "test") => (d.light ? `/extensions/KHR_lights_punctual/lights/${lightIdx[role]}` : `/materials/${idx[role]}`);
+      const base = `${root("test")}/${d.path.join("/")}`;
+      const refPtr = `${root("ref")}/${d.path.join("/")}`;
       st.sim.pointer = base;
       st.sim.value = d.V;
       st.cell.addMarker({ id: `r${String(st.index).padStart(2, "0")}`, oracle: "comparePair", box: swatchBox(cx, cy, X.ref, d), expected: "green" });
