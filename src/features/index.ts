@@ -40,6 +40,7 @@ export { materialEmissive } from "./materialEmissive";
 export { materialPbr, materialOcclusion } from "./materialPbr";
 export { textureImage } from "./textureImage";
 export { samplerFilter } from "./samplerFilter";
+import "./khr/index";
 
 // KHR_materials_* (PBR material extensions)
 import "./khr/clearcoat";

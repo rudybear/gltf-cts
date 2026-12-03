@@ -11,6 +11,8 @@ import type { RenderRequest } from "./types";
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 /** The interactivity request of the render in flight (three.js has no KHR_interactivity: @gltfi/three-adapter runs the graph). */
 let pending: RenderRequest["interactivity"];
+/** The variant of the render in flight (KHR_materials_variants). GLTFLoader r180 has no variants support, so afterLoad applies it the way the community plugin (three-gltf-extensions) does. */
+let variantRequest: RenderRequest["variant"];
 let host: ThreeInteractivityHost | undefined;
 let picker: Picker | undefined;
 let sceneRoot: Object3D | undefined;
@@ -47,6 +49,9 @@ const preview = createPreview(canvas, {
   configureLoader: (loader) => registerInteractivity(loader),
   beforeUnload: () => { host = undefined; picker = undefined; sceneRoot = undefined; viewCamera = undefined; redrawNow = undefined; },
   async afterLoad(gltf, root, redraw, camera) {
+    // GLTFLoader r180 has no KHR_materials_variants support. The harness must not emulate it: variant-selection cells
+    // are an expected failure for three.js (expected-failures.json), so the report reflects what three.js really does.
+    void variantRequest;
     if (!pending || !(gltf.parser.json as { extensions?: Record<string, unknown> }).extensions?.KHR_interactivity) return;
     host = new ThreeInteractivityHost({ gltf: gltf.parser.json, parser: gltf.parser, scene: root });
     host.start();
@@ -61,11 +66,24 @@ const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
 const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
 let dt = 1 / 60;
 
+// Pointer proof of concept: record what a picking viewer finds under the pointer (see RenderRequest.input without `interactivity`).
+window.harnessPicks = [];
+const record = (type: "move" | "click") => (e: MouseEvent) => {
+  const r = canvas.getBoundingClientRect();
+  const x = ((e.clientX - r.left) * canvas.width) / r.width, y = ((e.clientY - r.top) * canvas.height) / r.height;
+  const hits = preview.pickAt(x, y);
+  window.harnessPicks!.push({ type, x: Math.round(x), y: Math.round(y), hits: hits.map((h) => h.node), selected: hits.find((h) => h.selectable)?.node ?? null, hovered: hits.find((h) => h.hoverable)?.node ?? null });
+};
+canvas.addEventListener("pointermove", record("move"));
+canvas.addEventListener("click", record("click"));
+
 registerSession({
   async begin(req) {
     pending = req.interactivity;
+    variantRequest = req.variant;
+    window.harnessPicks = [];
     dt = 1 / (pending?.tickHz ?? 60);
-    const fixed = { width: req.width, height: req.height, ...req.camera, assetCamera: req.assetCamera, ...(req.lighting === "lit" ? { lit: LIT } : {}), ...(req.lighting === "env" || req.lighting === "furnace" ? { env: req.lighting === "env" ? ("softbox" as const) : ("furnace" as const) } : {}) };
+    const fixed = { width: req.width, height: req.height, ...req.camera, assetCamera: req.assetCamera, ...(req.lighting === "lit" ? { lit: LIT } : {}), ...(req.lighting === "asset" ? { assetLightsOnly: true } : {}), ...(req.lighting === "env" || req.lighting === "furnace" ? { env: req.lighting === "env" ? ("softbox" as const) : ("furnace" as const) } : {}) };
     if (req.glb) await preview.loadBytes(Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb", fixed, req.time);
     else await preview.loadBytes(new TextEncoder().encode(req.gltf), "gltf", fixed, req.time);
     return pending ? { ...stepsOf(pending) } : { n: 0, ms: 0 };

@@ -19,6 +19,9 @@ importers:
       '@babylonjs/core':
         specifier: 9.38.1
         version: 9.38.1
+      '@babylonjs/ktx2decoder':
+        specifier: 9.38.1
+        version: 9.38.1(@babylonjs/core@9.38.1)
       '@babylonjs/loaders':
         specifier: 9.38.1
         version: 9.38.1(@babylonjs/core@9.38.1)(babylonjs-gltf2interface@9.38.0)
@@ -62,9 +65,21 @@ importers:
       '@types/three':
         specifier: 0.180.0
         version: 0.180.0
+      draco3d:
+        specifier: 1.5.9
+        version: 1.5.9
       fflate:
         specifier: ^0.8.2
         version: 0.8.3
+      ktx-parse:
+        specifier: 1.0.1
+        version: 1.0.1
+      ktx2-encoder:
+        specifier: 0.6.0
+        version: 0.6.0
+      meshoptimizer:
+        specifier: 1.3.0
+        version: 1.3.0
       playwright:
         specifier: 1.62.1
         version: 1.62.1
@@ -85,6 +100,11 @@ packages:
 
   '@babylonjs/core@9.38.1':
     resolution: {integrity: sha512-IMzIzPi2MgDmj673WZTEyXIN7M4Q/m5A/+A1w9ls68bUDa3Julj834ceaalw56J5xC+/p31bjQJAb7JtzxHL2g==}
+
+  '@babylonjs/ktx2decoder@9.38.1':
+    resolution: {integrity: sha512-xu4gsU6rCvEJYDM/Aoe7xj28mdvTVC+sd+FfxKj+CWATXtUo8LLdP7ef9RNU4Q5URtPdQba1ckyhe564Y5iX8g==}
+    peerDependencies:
+      '@babylonjs/core': ^9.0.0
 
   '@babylonjs/loaders@9.38.1':
     resolution: {integrity: sha512-FukCHigF+/9xIQdh91jUejcqp4G4MaFRVD8G4tsh3EjLIb2iZmdY0+9Id8G9GJ+3Zs9MlPLGg9oH+1P+DQEjdQ==}
@@ -809,6 +829,9 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
+  draco3d@1.5.9:
+    resolution: {integrity: sha512-MqC0eAfW5gPATGY3GABIyFWpHwdDGAyewTdek5R/e+mhI9ZDUMKb2mTDkTMUW0+Vm7an+ThEMUop3+svS72Uug==}
+
   es-module-lexer@1.7.0:
     resolution: {integrity: sha512-jEQoCwk8hyb2AZziIOLhDqpm5+2ww5uIE6lkO/6jcOCusfk6LhMHpXXfBLXTZ7Ydyt0j4VoUQv6uGNYbdW+kBA==}
 
@@ -898,6 +921,15 @@ packages:
 
   jpeg-js@0.4.4:
     resolution: {integrity: sha512-WZzeDOEtTOBK4Mdsar0IqEU5sMr3vSV2RqkAIzUEV2BHnUfKGyswWFPFwK5EeDo93K3FohSHbLAjj0s1Wzd+dg==}
+
+  ktx-parse@1.0.1:
+    resolution: {integrity: sha512-djwUWv/82Xc8LOVinJU4EBrVqYkO8OsUDSPEtY/OOVY8BSe3DMU7D7PlIAZ0pI7ZZtErj7mqpJcgffUTABvgaA==}
+
+  ktx-parse@1.1.0:
+    resolution: {integrity: sha512-mKp3y+FaYgR7mXWAbyyzpa/r1zDWeaunH+INJO4fou3hb45XuNSwar+7llrRyvpMWafxSIi99RNFJ05MHedaJQ==}
+
+  ktx2-encoder@0.6.0:
+    resolution: {integrity: sha512-gEWkw2YUlhKO4hXhqVLQQWJ+fGJObsXIwz0pGjJMclnQ4MQU3SAtN1MzutjFxO3ejWvxHyvFk5kr8+RtLmHiTA==}
 
   lie@3.3.0:
     resolution: {integrity: sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ==}
@@ -1259,6 +1291,10 @@ packages:
 snapshots:
 
   '@babylonjs/core@9.38.1': {}
+
+  '@babylonjs/ktx2decoder@9.38.1(@babylonjs/core@9.38.1)':
+    dependencies:
+      '@babylonjs/core': 9.38.1
 
   '@babylonjs/loaders@9.38.1(@babylonjs/core@9.38.1)(babylonjs-gltf2interface@9.38.0)':
     dependencies:
@@ -1723,6 +1759,8 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
+  draco3d@1.5.9: {}
+
   es-module-lexer@1.7.0: {}
 
   esbuild@0.21.5:
@@ -1842,6 +1880,14 @@ snapshots:
   is-promise@2.2.2: {}
 
   jpeg-js@0.4.4: {}
+
+  ktx-parse@1.0.1: {}
+
+  ktx-parse@1.1.0: {}
+
+  ktx2-encoder@0.6.0:
+    dependencies:
+      ktx-parse: 1.1.0
 
   lie@3.3.0:
     dependencies:

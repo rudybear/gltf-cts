@@ -30,11 +30,29 @@ export async function startPageServer(): Promise<PageServer> {
       rollupOptions: { input: { three: path.join(here, "page/three.html"), sample: path.join(here, "page/sample.html"), babylon: path.join(here, "page/babylon.html") } }
     }
   });
+  // KHR_texture_basisu decoders: three.js KTX2Loader's Basis transcoder (/basis/) and Babylon.js's ktx2decoder wasm + MSC transcoder (/ktx2/)
+  const basisDir = path.join(path.dirname(createRequire(import.meta.url).resolve("three")), "../examples/jsm/libs/basis");
+  const ktx2Dir = path.join(path.dirname(createRequire(import.meta.url).resolve("@babylonjs/ktx2decoder/package.json")), "wasm");
   const viewerLibs = path.join(path.dirname(createRequire(import.meta.url).resolve("@khronosgroup/gltf-viewer")), "libs");
+  // KHR_draco_mesh_compression / KHR_meshopt_compression decoders, served locally (no CDN): three.js DRACOLoader (/draco/), Babylon.js's own Draco + meshopt decoders (/babylon-draco/, /babylon-meshopt/)
+  const req0 = createRequire(import.meta.url);
+  const babylonAssets = path.join(path.dirname(req0.resolve("@babylonjs/core/package.json")), "assets");
+  const compressionDirs: Record<string, string> = {
+    "/draco/": path.join(path.dirname(req0.resolve("three")), "../examples/jsm/libs/draco/gltf"),
+    "/babylon-draco/": path.join(babylonAssets, "Draco"),
+    "/babylon-meshopt/": path.join(babylonAssets, "meshopt")
+  };
   const server = http.createServer((req, res) => {
     const u = decodeURIComponent((req.url ?? "/").split("?")[0]);
-    const file = u.startsWith("/libs/") ? path.join(viewerLibs, u.slice(6)) : path.join(dir, u);
-    if (!file.startsWith(dir) && !file.startsWith(viewerLibs) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    const comp = Object.entries(compressionDirs).find(([prefix]) => u.startsWith(prefix));
+    if (comp) {
+      const f = path.join(comp[1], u.slice(comp[0].length));
+      if (!f.startsWith(comp[1]) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) res.writeHead(404).end();
+      else res.writeHead(200, { "content-type": MIME[path.extname(f)] ?? "application/octet-stream" }).end(fs.readFileSync(f));
+      return;
+    }
+    const file = u.startsWith("/libs/") ? path.join(viewerLibs, u.slice(6)) : u.startsWith("/basis/") ? path.join(basisDir, u.slice(7)) : u.startsWith("/ktx2/") ? path.join(ktx2Dir, u.slice(6)) : path.join(dir, u);
+    if (!file.startsWith(dir) && !file.startsWith(viewerLibs) && !file.startsWith(basisDir) && !file.startsWith(ktx2Dir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404).end();
       return;
     }

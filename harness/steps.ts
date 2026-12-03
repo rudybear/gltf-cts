@@ -24,7 +24,7 @@ export function planInput(spec: StepSpec, input: readonly InputEvent[]): Deliver
   const hz = spec.tickHz ?? 60;
   const out = input.map((event, idx) => {
     if (!(["move", "down", "up", "click"] as string[]).includes(event.kind) || !Number.isFinite(event.t) || !Number.isFinite(event.x) || !Number.isFinite(event.y)) throw new Error(`bad input event ${JSON.stringify(event)}`);
-    const afterStep = Math.max(0, Math.ceil(event.t * hz - 1e-9));
+    const afterStep = Math.max(0, Math.ceil((event.t as number) * hz - 1e-9));
     if (afterStep > n) throw new Error(`input event at t=${event.t} s is after the last frame step (duration ${spec.duration} s = ${n} steps)`);
     return { afterStep, event, idx };
   });

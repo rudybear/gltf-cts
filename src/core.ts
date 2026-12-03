@@ -136,6 +136,7 @@ function renderAsset(
     entry: {
       name, group: f.group, featureId: f.id, layout, params, oracle: f.oracle, bounds: asset.bounds, markers: asset.markers,
       ...(layout === "cell" && f.times ? { times: f.times(params) } : {}),
+      ...(layout === "cell" && f.variant ? { variant: f.variant(params) } : {}),
       ...(layout === "cell" && f.interactivity ? { interactivity: f.interactivity(params, { bounds: asset.bounds }) } : {}),
       ...(layout === "cell" && f.pixelWidth ? { pixelWidth: f.pixelWidth } : {}),
       ...(layout === "cell" && f.tags ? { tags: f.tags(params) } : {}),
@@ -147,7 +148,7 @@ function renderAsset(
 const supported = (f: FeatureModule, plans: Params[], formats: Format[]): Format[] =>
   formats.filter((fmt) => !plans.some((p) => f.unsupportedFormats?.(p).includes(fmt)));
 
-const lightingOf = (f: FeatureModule, p: Params): "lit" | "env" | "furnace" | undefined => (typeof f.lighting === "function" ? f.lighting(p) : f.lighting);
+const lightingOf = (f: FeatureModule, p: Params): "lit" | "asset" | "env" | "furnace" | undefined => (typeof f.lighting === "function" ? f.lighting(p) : f.lighting);
 const lightingExtra = (f: FeatureModule, ps: Params[]): Partial<ManifestEntry> => {
   const first = ps.length ? lightingOf(f, ps[0]) : undefined;
   return {

@@ -14,6 +14,8 @@ import "@babylonjs/core/Culling/ray";
 import { envHdr } from "../../src/oracle/env";
 import { babylonCamera } from "../camera";
 import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { KHR_materials_variants } from "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_variants";
 import { capture } from "./capture";
 import { advance, installClock, stepsOf, uninstallClock } from "./clock";
 import { LIT, normalised } from "./lighting";
@@ -38,6 +40,14 @@ sun.intensity = 0;
 const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
 const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
 
+/** Gaussian splats upload and sort asynchronously (worker): keep rendering for about 1 s before the capture. */
+async function settleSplats(container: { meshes: { getClassName(): string }[] }): Promise<void> {
+  if (!container.meshes.some((m) => m.getClassName() === "GaussianSplattingMesh")) return;
+  for (let i = 0; i < 60; i++) {
+    scene.render();
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  }
+}
 /** "env" staging: the procedural environment as a prefiltered HDR cube texture (src/oracle/env.ts; built once, served from a blob URL). */
 const envTextures = new Map<string, BaseTexture>();
 const environment = async (kind: "softbox" | "furnace"): Promise<BaseTexture> => {
@@ -54,7 +64,7 @@ const environment = async (kind: "softbox" | "furnace"): Promise<BaseTexture> =>
 (window as unknown as { __babylon: unknown }).__babylon = { engine, scene, imports: () => GetKHRInteractivityImportResults(scene) };
 const info = (): string => (dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
 /** What the page needs of a loaded asset (an AssetContainer, or the entities an in-scene load added). */
-interface Loaded { meshes: AbstractMesh[]; cameras: Camera[]; animationGroups: AnimationGroup[]; dispose(): void }
+interface Loaded { meshes: AbstractMesh[]; cameras: Camera[]; animationGroups: AnimationGroup[]; rootNodes: unknown[]; dispose(): void }
 
 /**
  * KHR_interactivity assets are loaded straight INTO the scene (ImportMeshAsync), not into an AssetContainer: the loader's interactivity extension
@@ -71,7 +81,7 @@ async function loadInScene(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loa
   const fresh = <T,>(now: T[], was: Set<T>): T[] => now.filter((x) => !was.has(x));
   const cameras = fresh(scene.cameras, before.cams);
   return {
-    meshes: res.meshes, cameras, animationGroups: res.animationGroups,
+    meshes: res.meshes, cameras, animationGroups: res.animationGroups, rootNodes: [...res.transformNodes.filter((n) => !n.parent), ...res.meshes.filter((n) => !n.parent)],
     dispose() {
       for (const r of GetKHRInteractivityImportResults(scene)) for (const g of r.graphs) { g?.flowGraph?.dispose(); g?.coordinator?.dispose(); }
       (GetKHRInteractivityImportResults(scene) as unknown[]).length = 0;
@@ -90,7 +100,7 @@ async function loadInScene(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loa
 let loadSeq = 0;
 const loadContainer = async (bytes: Uint8Array, kind: "glb" | "gltf"): Promise<Loaded> => {
   const c = await loadIntoScene(scene, bytes, kind);
-  return { meshes: c.meshes, cameras: c.cameras, animationGroups: c.animationGroups, dispose: () => unloadContainer(c) };
+  return { meshes: c.meshes, cameras: c.cameras, animationGroups: c.animationGroups, rootNodes: c.rootNodes, dispose: () => unloadContainer(c) };
 };
 
 /** The render in flight between begin and end. */
@@ -110,7 +120,7 @@ registerSession({
     scene.environmentTexture = env ? await environment(req.lighting === "furnace" ? "furnace" : "softbox") : null;
     engine.setSize(req.width, req.height);
     const lit = req.lighting === "lit";
-    ambient.intensity = env ? 0 : lit ? LIT.ambient : 1;
+    ambient.intensity = env ? 0 : lit ? LIT.ambient : req.lighting === "asset" ? 0 : 1; // "asset": only the asset's own KHR_lights_punctual lights
     sun.intensity = lit ? LIT.sun * Math.PI : 0; // Babylon's PBR divides a directional light's Lambert term by PI, unlike its ambient
     // KHR_interactivity is built into the glTF loader (autoStart: the graph starts when the asset is ready); a fake clock makes ticks deterministic
     if (req.interactivity) installClock();
@@ -124,6 +134,17 @@ registerSession({
     }
     current = { container, req, clock: !!req.interactivity, ms: req.interactivity ? stepsOf(req.interactivity).ms : 0 };
     try {
+      if (req.variant !== undefined) {
+        // KHR_materials_variants: the loader extension keeps the mappings on the glTF root node ("__root__"); select by name
+        const root = container.rootNodes[0] as TransformNode;
+        // GetAvailableVariants only lists variants that some mapping names; the index refers to the ROOT list, so read that from the JSON
+        const rootNames: { name?: string }[] = req.gltf ? JSON.parse(req.gltf).extensions?.KHR_materials_variants?.variants ?? [] : [];
+        const name = typeof req.variant === "number" ? rootNames[req.variant]?.name : req.variant;
+        if (name === undefined) throw new Error(`no variant ${req.variant} in the asset's root variants list`);
+        // a primitive-less asset (mappings ignored / absent) has nothing to select: the loader throws, the viewer then shows the default materials
+        try { KHR_materials_variants.SelectVariant(root, name); } catch { /* nothing to select */ }
+        await scene.whenReadyAsync();
+      }
       if (req.assetCamera === undefined) {
         const cam = babylonCamera(req.camera, worldBounds(container).max.z);
         Object.assign(camera, { orthoLeft: cam.orthoLeft, orthoRight: cam.orthoRight, orthoTop: cam.orthoTop, orthoBottom: cam.orthoBottom, minZ: 0.01, maxZ: 1000 });
@@ -158,6 +179,7 @@ registerSession({
     if (!current) throw new Error("harnessEnd before harnessBegin");
     const { container, req } = current;
     try {
+      await settleSplats(container);
       if (req.assetCamera !== undefined) {
         // Camera test: render through the camera the glTF loader created for cameras[assetCamera]. Babylon takes the aspect
         // ratio from the render size (the camera's glTF aspectRatio is not used) and maxZ 0 = infinite far plane.

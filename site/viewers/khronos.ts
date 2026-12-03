@@ -76,8 +76,14 @@ export class KhronosViewer implements Viewer {
     if (!gl) throw new Error("WebGL2 is required by the Khronos Sample Renderer");
     this.view = new GltfView(gl);
     const libPath = new URL("viewers/khronos/libs/", location.href).href;
-    // No Draco in these assets: a null decoder module only silences the "missing decoder" error.
-    this.loader = this.view.createResourceLoader((o: Any) => o.onModuleLoaded(null), undefined, libPath);
+    // KHR_draco_mesh_compression: the decoder factory loads the Emscripten module libs/draco_decoder_gltf.js (copied by the site build) and hands it the loader's callbacks.
+    const dracoLib = (o: Any) => {
+      const script = document.createElement("script");
+      script.src = `${libPath}draco_decoder_gltf.js`;
+      script.onload = () => (window as unknown as { DracoDecoderModule(o: unknown): void }).DracoDecoderModule(o);
+      document.head.appendChild(script);
+    };
+    this.loader = this.view.createResourceLoader(dracoLib, undefined, libPath);
     this.state = this.view.createState();
     const p = this.state.renderingParameters;
     p.toneMap = GltfState.ToneMaps.NONE;

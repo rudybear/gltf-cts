@@ -17,7 +17,7 @@ export function registerSession(s: Session): void {
   window.harnessStep = (n) => s.step(n);
   window.harnessEnd = () => s.end();
   window.harnessRender = async (req) => {
-    if (req.input?.length) throw new Error("scripted input needs the step protocol (harnessBegin / harnessStep / harnessEnd) driven from Node");
+    if (req.input?.length && req.interactivity) throw new Error("scripted input needs the step protocol (harnessBegin / harnessStep / harnessEnd) driven from Node");
     const plan = await s.begin(req);
     await s.step(plan.n);
     return s.end();

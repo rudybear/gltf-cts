@@ -71,6 +71,8 @@ export interface Track {
   omitInterp?: boolean;
   /** Reuse this input accessor instead of creating one (samplers sharing an input). */
   input?: number;
+  /** Target the node property with a KHR_animation_pointer channel ("/nodes/N/<path>") instead of target.node + target.path. */
+  pointer?: boolean;
 }
 
 export interface Rest {
@@ -134,9 +136,14 @@ export function addSampler(doc: Doc, anim: ReturnType<typeof getAnimation>, t: T
 export function addChannel(anim: ReturnType<typeof getAnimation>, sampler: number, node: number, path: AnimPath): void {
   anim.channels.push({ sampler, target: { node, path } });
 }
+/** KHR_animation_pointer channel (spec README l.110: target.path "pointer", no node, the JSON pointer in the extension). */
+export function addPointerChannel(anim: ReturnType<typeof getAnimation>, sampler: number, pointer: string): void {
+  anim.channels.push({ sampler, target: { path: "pointer", extensions: { KHR_animation_pointer: { pointer } } } });
+}
 export function addTrack(doc: Doc, anim: ReturnType<typeof getAnimation>, node: number, t: Track): number {
   const s = addSampler(doc, anim, t);
-  addChannel(anim, s, node, t.path);
+  if (t.pointer) addPointerChannel(anim, s, `/nodes/${node}/${t.path}`);
+  else addChannel(anim, s, node, t.path);
   return s;
 }
 

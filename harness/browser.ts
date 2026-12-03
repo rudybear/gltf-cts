@@ -1,6 +1,6 @@
 /** Node-only: Playwright Chromium (SwiftShader WebGL) driving one harness page per renderer. */
 import { chromium, type Browser, type Page } from "playwright";
-import type { RenderRequest, RenderResult, StepPlan } from "./page/types";
+import type { PickRecord, RenderRequest, RenderResult, StepPlan } from "./page/types";
 import { planInput } from "./steps";
 
 export const CHROMIUM_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"];
@@ -56,7 +56,7 @@ async function scripted(page: Page, req: RenderRequest): Promise<RenderResult> {
 }
 
 export interface RendererPage {
-  render(req: RenderRequest, opts?: { retry?: boolean }): Promise<{ png: Uint8Array; rgba: Uint8Array; info: string; retries: number }>;
+  render(req: RenderRequest, opts?: { retry?: boolean }): Promise<{ png: Uint8Array; rgba: Uint8Array; info: string; retries: number; picks?: PickRecord[] }>;
   /** Console errors / page errors seen since the last call. */
   drainLog(): string[];
   close(): Promise<void>;
@@ -80,8 +80,23 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
   const once = async (req: RenderRequest) => {
     const limit = fresh ? COLD_RENDER_TIMEOUT_MS : RENDER_TIMEOUT_MS;
     fresh = false;
-    const r = (await withTimeout(req.input?.length ? scripted(page, req) : page.evaluate((q: RenderRequest) => window.harnessRender!(q), req), limit)) as RenderResult;
-    return { png: Buffer.from(r.png.split(",")[1], "base64"), rgba: Buffer.from(r.rgba, "base64"), info: r.info };
+    // scheduled input needs the stepping protocol; without a clock (`interactivity` absent) the events run after a plain render (pick-recorder proof of concept)
+    const r = (await withTimeout(req.input?.length && req.interactivity ? scripted(page, req) : page.evaluate((q: RenderRequest) => window.harnessRender!(q), req), limit)) as RenderResult;
+    const out = { png: Buffer.from(r.png.split(",")[1], "base64"), rgba: Buffer.from(r.rgba, "base64"), info: r.info };
+    if (!req.input?.length) return out;
+    if (!req.interactivity) {
+      await page.setViewportSize({ width: Math.max(req.width, 320), height: Math.max(req.height, 240) });
+      const box = (await page.locator("canvas").first().boundingBox())!;
+      for (const s of req.input) {
+        const x = box.x + (s.x * box.width) / req.width, y = box.y + (s.y * box.height) / req.height;
+        await page.mouse.move(x, y);
+        if (s.kind === "click") await page.mouse.click(x, y);
+        else if (s.kind === "down") await page.mouse.down();
+        else if (s.kind === "up") await page.mouse.up();
+      }
+    }
+    const picks = (await page.evaluate(() => window.harnessPicks ?? [])) as PickRecord[];
+    return { ...out, picks };
   };
   let renders = 0;
   return {
