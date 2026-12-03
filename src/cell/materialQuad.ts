@@ -16,12 +16,16 @@ export interface MatImage {
   image: RGBAImage;
   format?: "png" | "jpeg";
   source?: DocImage["source"];
+  /** Pre-encoded file bytes (written as they are, `format` only names the media type): fixtures of the image decoders (PNG colour types, embedded colour data, Exif). */
+  bytes?: Uint8Array;
 }
 export interface TexSlot {
   img: MatImage;
   /** null / undefined = no sampler object. */
   sampler?: SamplerSpec | null;
   texCoord?: 0 | 1;
+  /** Extensions of the textureInfo itself (KHR_texture_transform). */
+  extensions?: Record<string, unknown>;
 }
 /** A texture reference inside `MatSpec.extensions` (`{ index, texCoord?, scale? }` is built when the material is emitted). */
 export interface ExtTexture {
@@ -82,7 +86,7 @@ const cachesOf = (s: SceneBuilder): Caches => {
 function imageIndex(scene: SceneBuilder, m: MatImage): number {
   const c = cachesOf(scene);
   const jpeg = m.format === "jpeg";
-  const bytes = jpeg ? encodeJpeg(m.image) : encodePng(m.image);
+  const bytes = m.bytes ?? (jpeg ? encodeJpeg(m.image) : encodePng(m.image));
   const key = `${sha256hex(bytes)}:${m.source ?? ""}`;
   const hit = c.images.get(key);
   if (hit !== undefined) return hit;
@@ -99,6 +103,7 @@ function texInfo(scene: SceneBuilder, t: TexSlot, extra: Record<string, unknown>
   const smp = t.sampler ? scene.sampler(t.sampler) : null;
   const info: Record<string, unknown> = { index: scene.texture(img, smp) };
   if (t.texCoord) info.texCoord = t.texCoord;
+  if (t.extensions) info.extensions = t.extensions;
   return { ...info, ...extra };
 }
 

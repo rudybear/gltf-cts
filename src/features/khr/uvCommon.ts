@@ -73,6 +73,8 @@ export interface QuadOpts {
   /** TEXCOORD_n corners in the order BL, BR, TR, TL. */
   uvs?: V2[][];
   normals?: boolean;
+  /** Emit TANGENT (1, 0, 0, 1) on every vertex (a normalTexture needs it for a deterministic frame). */
+  tangent?: boolean;
 }
 /** A quad (positions BL, BR, TR, TL; indices 0,1,2 / 0,2,3) with any number of TEXCOORD sets; returns the node index. */
 export function addUvQuad(cell: CellBuilder, q: QuadOpts): number {
@@ -83,6 +85,7 @@ export function addUvQuad(cell: CellBuilder, q: QuadOpts): number {
     POSITION: doc.addPositions([-hw, -hh, 0, hw, -hh, 0, hw, hh, 0, -hw, hh, 0], [-hw, -hh, 0], [hw, hh, 0])
   };
   if (q.normals !== false) attributes.NORMAL = doc.addFloats([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], "VEC3");
+  if (q.tangent) attributes.TANGENT = doc.addFloats([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], "VEC4");
   (q.uvs ?? []).forEach((set, i) => { attributes[`TEXCOORD_${i}`] = doc.addTexCoords(set.flatMap((p) => [r6(p[0]), r6(p[1])])); });
   const indices = doc.addIndices16([0, 1, 2, 0, 2, 3]);
   const mesh = doc.push("meshes", { name: q.name, primitives: [{ attributes, indices, material: q.material, mode: 4 }] });

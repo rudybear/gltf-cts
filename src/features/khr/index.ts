@@ -1,5 +1,7 @@
 // KHR_* (non-material) extension modules register themselves on import. One line per module.
 import "./textureTransform";
+import "./textureTransformSlots";
+import "./textureTransformPair";
 import "./meshQuantization";
 import "./nodeVisibility";
 import "./nodeVisibilityCamera";

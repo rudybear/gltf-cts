@@ -139,7 +139,7 @@ describe("coverage engine with extensions", () => {
     const e = r.extensions.find((x) => x.id === "KHR_texture_transform")!;
     expect(e.status).toBe("ratified");
     expect(e.items).toBe(r.items.filter((i) => i.extension === "KHR_texture_transform").length);
-    expect(e.byStatus.none + e.byStatus.planned).toBeGreaterThan(0);
+    expect(e.byStatus.covered).toBeGreaterThan(0); // every testable KHR_texture_transform item is covered since ext.textureTransformSlots (it was the one with a gap)
     const sum = SECTIONS.reduce((n, s) => n + r.bySection[s].items, 0);
     expect(sum).toBe(r.items.length);
     expect(r.items.find((i) => i.id === `${I}/node:math/add`)!.children?.length).toBeGreaterThanOrEqual(8); // overloads are children of the node

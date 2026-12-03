@@ -20,6 +20,18 @@
       "reason": "Same defect as use=interleaved (GLTFLoader.js l.3200 / l.3252): the VEC2 UNSIGNED_BYTE base view carries byteStride 4 (the 4-byte alignment of vertex attributes, spec l.1503-1507) which differs from the element size 2, so the base becomes an InterleavedBufferAttribute and the sparse copy loses the stride: the UVs of vertices 0, 1 read the wrong bytes. uvUnorm16 (stride 4 == element size) and the cells without a base pass."
     },
     {
+      "featureId": "texture.embeddedColour",
+      "where": "carrier=jpeg-exif2,jpeg-exif3,jpeg-exif4,jpeg-exif6,jpeg-exif7,jpeg-exif8",
+      "expect": "red",
+      "reason": "The JPEG's Exif Orientation tag (spec l.2535: Exif data SHOULD be ignored; the texel (0, 0) of the stored image is the texture's top-left corner) is applied, so the 4-tile atlas arrives rotated / mirrored and the window shows a red X tile. Verified on our asset: the same JPEG re-encoded with the pre-rotated pixels and no Exif segment shows the check, and embedded ICC / gAMA / cHRM data is ignored by this engine (the colour-data cells pass). Decode path: GLTFLoader.js l.2682 builds an ImageBitmapLoader; node_modules/three/src/loaders/ImageBitmapLoader.js l.67 (options = { premultiplyAlpha: 'none' }) and l.173 (createImageBitmap(blob, Object.assign(scope.options, { colorSpaceConversion: 'none' }))) never set imageOrientation: 'none', so the browser default 'from-image' applies the Exif orientation."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "transform=all",
+      "expect": "red",
+      "reason": "Same root cause as ext.textureTransform transform=all (Matrix3.setUvTransform builds translation * scale * rotation, not translation * rotation * scale as KHR_texture_transform l.27-45 specifies; rotation with a NON-uniform scale samples the wrong texel). It shows on every slot: the normal, occlusion, metallicRoughness and transmission textures are transformed too, with the same wrong matrix. offset / rotation90 / specExample pass on all four slots."
+    },
+    {
       "featureId": "mesh.morphStatic",
       "where": "attribute=TEXCOORD_0;weightsOn=mesh",
       "expect": "red",
@@ -315,6 +327,103 @@
     }
   ],
   "Babylon.js 9.38.1": [
+    {
+      "featureId": "material.slotChannels",
+      "where": "slot=metallicRoughness",
+      "mutant": "ignores-texCoord",
+      "expect": "missed",
+      "reason": "Same cause as khr.transmission (thin-walled transmission): the probe is a transmissive plate without KHR_materials_volume, which Babylon.js 9.38 draws opaque, so a metal and a dielectric look alike and every mutant (the metalness read from another channel, ignored texCoord, premultiplied alpha) is indistinguishable. The real render passes only because the opaque plate happens to be the green the correct reading shows. Not worked around: adding a volume would hide the finding (the same asset with KHR_materials_volume thicknessFactor 0.02 transmits)."
+    },
+    {
+      "featureId": "material.slotChannels",
+      "where": "slot=metallicRoughness",
+      "mutant": "premultiplies-alpha",
+      "expect": "missed",
+      "reason": "Same cause as the other material.slotChannels metallicRoughness entry: thin-walled transmission is drawn opaque by Babylon.js 9.38 (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "material.slotChannels",
+      "where": "slot=metallicRoughness",
+      "mutant": "reads-red-as-metalness",
+      "expect": "missed",
+      "reason": "Same cause as the other material.slotChannels metallicRoughness entry: thin-walled transmission is drawn opaque by Babylon.js 9.38 (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "material.slotChannels",
+      "where": "slot=metallicRoughness",
+      "mutant": "reads-alpha-as-metalness",
+      "expect": "missed",
+      "reason": "Same cause as the other material.slotChannels metallicRoughness entry: thin-walled transmission is drawn opaque by Babylon.js 9.38 (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "ignores-extension",
+      "expect": "missed",
+      "reason": "Same cause as khr.transmission (thin-walled transmission): the probes of the metallicRoughness and transmission slots are transmissive plates without KHR_materials_volume, which Babylon.js 9.38 draws opaque, so every mutant looks like the real opaque green plate. The normal and occlusion slots (no transmission) are caught normally."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "rotation-clockwise",
+      "expect": "missed",
+      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "offset-first",
+      "expect": "missed",
+      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "scale-after-rotation",
+      "expect": "missed",
+      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "ignores-offset",
+      "expect": "missed",
+      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "ignores-rotation",
+      "expect": "missed",
+      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "ignores-scale",
+      "expect": "missed",
+      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "ignores-texCoord",
+      "expect": "missed",
+      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "ext.textureTransformSlots",
+      "where": "slot=metallicRoughness,transmission",
+      "mutant": "zero-texcoord-as-absent",
+      "expect": "missed",
+      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+    },
+    {
+      "featureId": "texture.embeddedColour",
+      "where": "carrier=jpeg-exif2,jpeg-exif3,jpeg-exif4,jpeg-exif6,jpeg-exif7,jpeg-exif8",
+      "expect": "red",
+      "reason": "The JPEG's Exif Orientation tag (spec l.2535: Exif data SHOULD be ignored; the texel (0, 0) of the stored image is the texture's top-left corner) is applied, so the 4-tile atlas arrives rotated / mirrored and the window shows a red X tile. Verified on our asset: the same JPEG re-encoded with the pre-rotated pixels and no Exif segment shows the check, and embedded ICC / gAMA / cHRM data is ignored by this engine (the colour-data cells pass). Decode path: node_modules/@babylonjs/core/Misc/fileTools.pure.js l.190 and l.237 call engine.createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...imageBitmapOptions }) without imageOrientation: 'none', so the browser default 'from-image' applies the Exif orientation."
+    },
     {
       "featureId": "camera.pose",
       "where": "pose=scaledParent",
@@ -733,6 +842,12 @@
       "mutant": "cubic-rotation-not-renormalised",
       "expect": "missed",
       "reason": "Not an engine failure, a limit of the baked mutant in this renderer: the mutant is rendered as dense LINEAR rotation keys holding the UNnormalised Hermite quaternions, and gltf-viewer.module.js gltfInterpolator.slerpQuat (l.77459-77467) normalises both keys and the result, so the missing renormalisation is repaired. The real CUBICSPLINE path does normalise (l.77545-77546). three.js and Babylon.js catch the mutant."
+    },
+    {
+      "featureId": "texture.embeddedColour",
+      "where": "carrier=jpeg-exif2,jpeg-exif3,jpeg-exif4,jpeg-exif6,jpeg-exif7,jpeg-exif8",
+      "expect": "red",
+      "reason": "The JPEG's Exif Orientation tag (spec l.2535: Exif data SHOULD be ignored; the texel (0, 0) of the stored image is the texture's top-left corner) is applied, so the 4-tile atlas arrives rotated / mirrored and the window shows a red X tile. Verified on our asset: the same JPEG re-encoded with the pre-rotated pixels and no Exif segment shows the check, and embedded ICC / gAMA / cHRM data is ignored by this engine (the colour-data cells pass). Decode path: node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js loadHTMLImage (l.73704) decodes the image with an <img> element and the result is uploaded with texImage2D (l.12775); the element applies the Exif orientation (CSS image-orientation: from-image is the default) and the viewer never asks for none."
     },
     {
       "featureId": "animation.sampler",
