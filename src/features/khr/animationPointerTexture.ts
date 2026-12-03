@@ -123,7 +123,7 @@ function track(p: Params): Track & { prop: Prop; out: OutType } {
 
 export const animationPointerTexture: FeatureModule = registerFeature({
   id: "khr.animationPointer.texture",
-  group: "KHR_animation_pointer",
+  group: "KHR_animation_pointer_texture_transform",
   summary:
     "KHR_animation_pointer on KHR_texture_transform: offset / scale / rotation of baseColorTexture animated by pointer channels (STEP, LINEAR, CUBICSPLINE, normalized outputs). A green block of an alpha-masked texture moves / grows / turns with the value; the X plate follows the same motion through plain node channels (lockstep).",
   axes: [

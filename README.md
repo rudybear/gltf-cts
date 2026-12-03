@@ -356,6 +356,23 @@ LINEAR on the value elements / zero tangents / tangents not scaled by the key in
 (weights), only the first channel per node / per sampler, weights channel ignored, parent channels ignored, joint animation ignored, no
 clamping outside the key range, first key rebased to time 0, single-key samplers dropped, animation not played.
 
+### KHR_animation_pointer (`src/features/khr/animationPointer*.ts`)
+
+Pointer channels (`target.path = "pointer"`, no `node`, `extensions.KHR_animation_pointer.pointer`) reuse the lockstep oracle above; the CPU evaluator
+(`src/oracle/animation.ts`) resolves node pointers (`/nodes/N/translation|rotation|scale|weights`) as node channels and exposes every other pointer through
+`pointerChannels`. A viewer without the extension ignores node-less channels, so the check side stays at its displaced rest value and the X shows.
+
+| Group (`id`) | What moves | Oracle |
+| --- | --- | --- |
+| KHR_animation_pointer (`khr.animationPointer.node`) | node translation / rotation / scale / weights by pointer; alone, next to plain node channels of other properties, all pointers, parent + child | lockstep (X plate = plain node channels) |
+| KHR_animation_pointer_texture_transform (`khr.animationPointer.texture`) | `offset` / `scale` / `rotation` of the baseColorTexture KHR_texture_transform: a green block of an alpha-masked texture moves / resizes / turns | lockstep (X plate = node TRS of the block pose) |
+| KHR_animation_pointer_material (`khr.animationPointer.material`) | baseColorFactor, emissiveFactor, emissiveStrength, alphaCutoff (rest value fails, every key is green) | static colour, weak on STEP vs LINEAR (convex colour classes) |
+| KHR_animation_pointer_node_visibility (`khr.animationPointer.visibility`) | `/nodes/N/extensions/KHR_node_visibility/visible` (bool, STEP) on the plate or its parent; red decoy plate hidden only by a channel | static colour at manifest times |
+
+`tests/khrAnimationPointer.test.ts` proves correct = green and every declared mutant red (node, texture) or not green (material, visibility; an
+Object Model applier writes the sampled values into the JSON, then the static evaluator judges it). three.js r180 GLTFLoader has no KHR_animation_pointer
+(nor KHR_node_visibility): every pointer test is an expected red in `expected-failures.json`.
+
 ## Material and texture modules (M1-mat)
 
 All are static, metallic 0 / roughness 1 unless stated, and covered by CPU simulator tests

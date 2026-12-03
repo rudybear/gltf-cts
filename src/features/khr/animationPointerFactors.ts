@@ -20,14 +20,15 @@
  *
  * khr.animationPointer.visibility: two coincident green plates A and B over the X plate, both explicitly visible: false at rest; STEP bool
  * channels (unsigned byte) show A in [0, 2) and B in [1, 3] (overlapping, so a bool read inverted leaves a gap in [1, 2)). A viewer that ignores the channels, applies only the first channel or reads the
- * bool inverted exposes the X. `target`: the plate itself, or a parent node whose child is the plate (visibility inherits).
+ * bool inverted exposes the X. A decoy plate with the red X art sits on top, visible at rest and hidden by a third channel: a viewer that
+ * knows KHR_animation_pointer but not KHR_node_visibility (it shows A, B and the decoy: no hiding) still shows red. `target`: the plate itself, or a parent node whose child is the plate (visibility inherits).
  */
 import { registerFeature } from "../registry";
 import type { FeatureModule, Mutant, Params } from "../types";
 import { CT } from "../../builder/doc";
 import { encodeOut, getAnimation, addInput, addPointerChannel, segmentTimes, tangentsOf, type OutType } from "../anim/common";
 import { NOT_NORMALIZED } from "../anim/mutants";
-import { addCheckMarker, addXPlate, CHECK_LAYER, CHECK_SIZE } from "../geom/common";
+import { addCheckMarker, addXPlate, ATLAS_TL, CHECK_LAYER, CHECK_SIZE, geomImage, NEAREST_CLAMP, X_TL } from "../geom/common";
 import { LAYER_DZ } from "../../cell/cell";
 import { b64decode, loadBuffers, readAccessor } from "../../oracle/sceneEval";
 import { dataUri } from "../../builder/bytes";
@@ -62,7 +63,7 @@ const unsigned = (p: Params) => p.output === "unorm8" || p.output === "unorm16";
 
 export const animationPointerMaterial: FeatureModule = registerFeature({
   id: "khr.animationPointer.material",
-  group: "KHR_animation_pointer",
+  group: "KHR_animation_pointer_material",
   summary:
     "KHR_animation_pointer on material properties: baseColorFactor, emissiveFactor, emissiveStrength, alphaCutoff animated by pointer channels (STEP, LINEAR, CUBICSPLINE; float and normalized outputs). The rest value is the failing one (red plate / discarded plate), every key is green, so the plate is green at any instant only if the channel is applied.",
   axes: [
@@ -192,9 +193,9 @@ const VIS_KEYS = [0, 1, 2, 3];
 const VIS_DURATION = 3;
 export const animationPointerVisibility: FeatureModule = registerFeature({
   id: "khr.animationPointer.visibility",
-  group: "KHR_animation_pointer",
+  group: "KHR_animation_pointer_node_visibility",
   summary:
-    "KHR_animation_pointer on KHR_node_visibility: two coincident check plates, hidden at rest, shown by overlapping STEP bool pointer channels (A in [0,2), B in [1,3]) (the plate itself or a parent node). Ignoring the channels, applying only the first, or inverting the bool exposes the red X.",
+    "KHR_animation_pointer on KHR_node_visibility: two coincident check plates, hidden at rest, shown by overlapping STEP bool pointer channels (A in [0,2), B in [1,3]) and a red X decoy plate on top, visible at rest and hidden by a pointer channel (the plate itself or a parent node). Ignoring the channels, applying only the first, or inverting the bool shows red.",
   axes: [{ name: "target", values: ["plate", "parent"], describe: (v) => (v === "parent" ? "parent node of the plate" : "the plate node") }],
   oracle: "occlude",
   sheet: false,
@@ -206,22 +207,30 @@ export const animationPointerVisibility: FeatureModule = registerFeature({
     const doc = cell.scene.doc;
     addXPlate(cell);
     const mat = { name: "vis.check", baseColorFactor: [0, 0.305, 0.045, 1] as [number, number, number, number] };
-    const hidden = () => ({ [VISIBILITY_EXT]: { visible: false } });
+    const xMat = cell.scene.material({ name: "vis.decoy", image: { name: ATLAS_TL, image: geomImage(ATLAS_TL)! }, sampler: NEAREST_CLAMP });
     const anim = getAnimation(doc, 0);
     const targets: number[] = [];
-    for (const name of ["a", "b"]) {
-      const plate = cell.scene.node({ name: `check.${name}`, mesh: cell.scene.quadMesh(`check.${name}`, CHECK_SIZE, CHECK_SIZE, cell.scene.material(mat)), translation: p.target === "parent" ? [0, 0, 0] : [0, 0, CHECK_LAYER * LAYER_DZ] });
+    const z = (CHECK_LAYER + 0) * LAYER_DZ;
+    // plates A and B (green, hidden at rest) and the decoy D (the red X art over everything, visible at rest, hidden by the animation)
+    const specs = [
+      { name: "check.a", mesh: cell.scene.quadMesh("check.a", CHECK_SIZE, CHECK_SIZE, cell.scene.material(mat)), z, rest: false },
+      { name: "check.b", mesh: cell.scene.quadMesh("check.b", CHECK_SIZE, CHECK_SIZE, cell.scene.material(mat)), z, rest: false },
+      { name: "decoy.x", mesh: cell.scene.quadMesh("decoy.x", CHECK_SIZE, CHECK_SIZE, xMat, X_TL), z: z + LAYER_DZ, rest: true }
+    ];
+    for (const sp of specs) {
+      const ext = { [VISIBILITY_EXT]: { visible: sp.rest } };
       if (p.target === "plate") {
-        doc.json.nodes[plate].extensions = hidden();
+        const plate = cell.scene.node({ name: sp.name, mesh: sp.mesh, translation: [0, 0, sp.z] });
+        doc.json.nodes[plate].extensions = ext;
         targets.push(plate);
       } else {
-        const parent = doc.push("nodes", { name: `check.${name}.parent`, translation: [0, 0, CHECK_LAYER * LAYER_DZ], extensions: hidden(), children: [plate] });
-        targets.push(parent);
+        const plate = cell.scene.node({ name: sp.name, mesh: sp.mesh });
+        targets.push(doc.push("nodes", { name: `${sp.name}.parent`, translation: [0, 0, sp.z], extensions: ext, children: [plate] }));
       }
     }
     targets.forEach((n) => cell.addChild(n));
-    // A shows in [0, 2), B in [1, 3]: both in [1, 2) (so that a bool read inverted leaves a gap there)
-    const values = [[1, 1, 0, 0], [0, 1, 1, 1]];
+    // A shows in [0, 2), B in [1, 3]: both in [1, 2) (so that a bool read inverted leaves a gap there); the decoy is hidden from t = 0 on
+    const values = [[1, 1, 0, 0], [0, 1, 1, 1], [0, 0, 0, 0]];
     targets.forEach((n, i) => {
       const enc = new Uint8Array(values[i]);
       const output = doc.addAccessor({ bufferView: doc.addView(enc), componentType: CT.u8, count: 4, type: "SCALAR" });
@@ -233,7 +242,7 @@ export const animationPointerVisibility: FeatureModule = registerFeature({
   mutants: [
     mutant({
       id: "pointer-channels-ignored",
-      description: "Viewer without KHR_animation_pointer: both plates stay hidden (their rest value)",
+      description: "Viewer without KHR_animation_pointer: A and B stay hidden and the decoy X stays visible (their rest values)",
       effective: () => true,
       rewrite: (j) => (j.animations ?? []).forEach((a: any) => (a.channels = a.channels.filter((c: any) => !isPtr(c))))
     }),
