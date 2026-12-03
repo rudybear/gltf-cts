@@ -71,3 +71,54 @@ describe("encodePngKind vs pngjs", () => {
     expect(encodePngKind(img, { colorType: 2, bitDepth: 16 })).toEqual(encodePngKind(img, { colorType: 2, bitDepth: 16 }));
   });
 });
+
+import { fileOf, honouredArt } from "../src/features/textureEmbeddedColour";
+import { imageAtlas } from "../src/features/textureImage";
+import { iccSwapRedGreen } from "../src/raster/colourData";
+
+describe("embedded colour data fixtures", () => {
+  it("the PNGs still decode to the art in an independent decoder and carry their chunks", () => {
+    for (const name of ["png-iccp", "png-chrm", "png-gama"]) {
+      const bytes = fileOf(name);
+      const png = decode(bytes);
+      expect(Array.from(png.data).slice(0, 4 * 8), name).toEqual(Array.from(name === "png-gama" ? fileOfArt(name) : imageAtlas().data).slice(0, 4 * 8));
+      const text = Buffer.from(bytes).toString("latin1");
+      expect(text.includes({ "png-iccp": "iCCP", "png-chrm": "cHRM", "png-gama": "gAMA" }[name]!), name).toBe(true);
+    }
+    expect(decode(fileOf("png-gama")).gamma).toBeCloseTo(1, 5);
+    expect(decode(fileOf("png-chrm")).gamma).toBeCloseTo(0.45455, 5);
+  });
+  it("the ICC profile is well formed: size, signature, tag table inside the file, swapped colorants", () => {
+    const p = iccSwapRedGreen();
+    const dv = new DataView(p.buffer, p.byteOffset, p.byteLength);
+    expect(dv.getUint32(0)).toBe(p.length);
+    expect(String.fromCharCode(...p.subarray(36, 40))).toBe("acsp");
+    const n = dv.getUint32(128);
+    const tags = new Map<string, [number, number]>();
+    for (let i = 0; i < n; i++) tags.set(String.fromCharCode(...p.subarray(132 + i * 12, 136 + i * 12)), [dv.getUint32(136 + i * 12), dv.getUint32(140 + i * 12)]);
+    for (const [, [off, len]] of tags) expect(off + len).toBeLessThanOrEqual(p.length);
+    const xyz = (t: string) => [0, 1, 2].map((k) => dv.getInt32(tags.get(t)![0] + 8 + 4 * k) / 65536);
+    expect(xyz("rXYZ")[1]).toBeGreaterThan(0.7); // the "red" colorant is sRGB's green (luminance 0.72)
+    expect(xyz("gXYZ")[1]).toBeLessThan(0.3);
+  });
+  it("JPEG segments are well formed (markers walk to SOS) and the honoured art differs from the stored art where intended", () => {
+    for (const name of ["jpeg-icc", "jpeg-exif6"]) {
+      const b = fileOf(name);
+      const found: number[] = [];
+      for (let i = 2; i < b.length && b[i] === 0xff && b[i + 1] !== 0xda; i += 2 + ((b[i + 2] << 8) | b[i + 3])) found.push(b[i + 1]);
+      expect(found.slice(0, 2), name).toEqual([0xe0, name === "jpeg-icc" ? 0xe2 : 0xe1]);
+    }
+    const exif = fileOf("jpeg-exif6");
+    const i = exif.findIndex((v, k) => v === 0xff && exif[k + 1] === 0xe1);
+    expect(exif[i + 4 + 6 + 8 + 2 + 8]).toBe(6); // orientation value of the single IFD entry
+    expect(Array.from(honouredArt("jpeg-exif6").get(1, 1))).not.toEqual(Array.from(imageAtlas().get(1, 1)));
+  });
+});
+function fileOfArt(_n: string): Uint8Array {
+  return Uint8Array.from(imageSelf().data);
+}
+import { RGBAImage as Img } from "../src";
+import { glyphTile } from "../src/features/materialCommon";
+function imageSelf(): InstanceType<typeof Img> {
+  return glyphTile("check", 64, [55, 255, 0, 255], [180, 255, 60, 255]);
+}

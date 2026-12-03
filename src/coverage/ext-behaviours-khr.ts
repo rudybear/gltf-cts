@@ -43,6 +43,10 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
   eb("KHR_texture_transform", "wrap-mode-interaction", "Textures", "Transformed UVs outside [0,1] are resolved by the sampler wrap mode; only REPEAT gives sane results for unbounded values", "README.md l.60"),
   eb("KHR_texture_transform", "applies-per-textureinfo", "Textures", "The transform lives on one textureInfo and affects only that texture slot; sibling slots stay untransformed", "README.md l.51"),
   eb("KHR_texture_transform", "applies-to-extension-textures", "Textures", "The transform applies to any textureInfo, including those inside other material extensions", "README.md l.51"),
+  eb("KHR_texture_transform", "texcoord-override-to-zero", "Textures", "An extension `texCoord` of 0 overrides a textureInfo `texCoord` of 1 (zero is a value, not an absent property)", "README.md l.58"),
+  eb("KHR_texture_transform", "applies-to-normal-texture", "Textures", "The transform applies to normalTexture", "README.md l.51"),
+  eb("KHR_texture_transform", "applies-to-occlusion-texture", "Textures", "The transform applies to occlusionTexture", "README.md l.51"),
+  eb("KHR_texture_transform", "applies-to-metallic-roughness-texture", "Textures", "The transform applies to metallicRoughnessTexture", "README.md l.51"),
   eb("KHR_texture_transform", "uv-origin-top-left", "Textures", "UV (0,0) is the upper-left texel corner, which the offset and rotation are relative to", "README.md l.64"),
   eb("KHR_texture_transform", "fallback-texcoord-recommended", "Textures", "Exporters should store the post-transform UV set in texCoord and the pre-transform set in the extension so unsupported readers still look right", "README.md l.62", { testable: false, note: "exporter recommendation" }),
 

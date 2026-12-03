@@ -24,6 +24,8 @@ export interface TexSlot {
   /** null / undefined = no sampler object. */
   sampler?: SamplerSpec | null;
   texCoord?: 0 | 1;
+  /** Extensions of the textureInfo itself (KHR_texture_transform). */
+  extensions?: Record<string, unknown>;
 }
 /** A texture reference inside `MatSpec.extensions` (`{ index, texCoord?, scale? }` is built when the material is emitted). */
 export interface ExtTexture {
@@ -101,6 +103,7 @@ function texInfo(scene: SceneBuilder, t: TexSlot, extra: Record<string, unknown>
   const smp = t.sampler ? scene.sampler(t.sampler) : null;
   const info: Record<string, unknown> = { index: scene.texture(img, smp) };
   if (t.texCoord) info.texCoord = t.texCoord;
+  if (t.extensions) info.extensions = t.extensions;
   return { ...info, ...extra };
 }
 

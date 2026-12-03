@@ -166,7 +166,7 @@ function rewriteImage(id: ViewerId) {
     delete json.images[source].bufferView;
   };
 }
-const spec: { id: Exclude<ViewerId, "correct">; description: string; covers: string[]; applies?: (k: Kind) => boolean }[] = [
+const spec: { id: Exclude<ViewerId, "correct">; description: string; covers: string[] }[] = [
   { id: "alpha-ignored", description: "alpha is ignored: the tRNS chunk / alpha channel does not make the texel transparent (opaque RGB shows)", covers: ["behaviour.png-trns-alpha", "behaviour.png-grey-alpha", "behaviour.png-all-colour-types"] },
   { id: "grey-as-red-only", description: "a greyscale sample is expanded into the red channel only (G = B = 0) instead of R = G = B", covers: ["behaviour.png-greyscale-expansion"] },
   { id: "no-bit-depth-scaling", description: "samples of 1, 2 and 4 bits are taken as raw 8-bit values (no scaling to 0..255)", covers: ["behaviour.png-bit-depths"] },

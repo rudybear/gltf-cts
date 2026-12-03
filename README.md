@@ -187,6 +187,7 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | Sample Renderer 1.2.0 | Quantized morph deltas stored as non-normalized BYTE/SHORT are ignored; a single-mip KTX2 image uploads with INVALID_OPERATION and renders black (under SwiftShader's uncompressed fallback) |
 | Sample Renderer 1.2.0 | A KHR_animation_pointer channel on `/nodes/N/rotation` is interpolated component-wise (no slerp / renormalisation), unlike the plain rotation channel |
 | three.js r180 | KHR_texture_transform: the uv matrix is built as T * S * R, not T * R * S as specified; rotation with non-uniform scale samples the wrong texels |
+| three.js r180, Babylon.js 9.38, Sample Renderer 1.2.0 | A JPEG's Exif orientation tag is honoured (all three decode through the browser: `createImageBitmap` without `imageOrientation: "none"`, an `<img>` element): the texture arrives rotated / mirrored. Embedded ICC, gAMA and cHRM data ARE ignored (`colorSpaceConversion: "none"`, `UNPACK_COLORSPACE_CONVERSION_WEBGL`) |
 
 **KHR_interactivity engines** (Babylon.js FlowGraph, the Sample Renderer's interpreter, three.js with
 @gltfi/three-adapter): 
@@ -501,6 +502,22 @@ baseline encoder (`src/raster/jpeg.ts`). Known weak oracles: omitting baseColorF
 emissive term leaves a non-green "other" colour (teal / yellow / white), not red, because a product of terms can only
 remove light; PBR pairs are compared by effective parameters on the CPU and by eye / golden in a real viewer; a missing
 back-face normal flip, ignoring occlusion entirely, and non-mipmapped / unset sampler filters are golden-only.
+
+## Texture and material-slot gaps (P1 audit)
+
+Eight gaps of the spec audit, each with a self-verifying oracle (green plate, red when mis-read) and mutants that are JSON rewrites of what a wrong viewer shows:
+
+| Module | Group | Spec | What it checks |
+| --- | --- | --- | --- |
+| `texture.pngKind` | Texture_PngKinds | l.2464-2470 | PNG colour types and bit depths: greyscale 1/2/4/8/16 bit gives R = G = B, greyscale + alpha, `tRNS` on palette / grey / RGB, RGB 16 bit, RGBA 8/16 bit. Written by `encodePngKind` (`src/raster/png.ts`, checked against pngjs in `tests/pngKinds.test.ts`). Colour cells: orange factor x cyan texel; alpha cells: two MASK plates over a green backdrop, the discarded plate is red |
+| `texture.embeddedColour` | Texture_EmbeddedColour | l.2447, 2478-2480, 2534-2535 | PNG `iCCP` / `cHRM`+`gAMA` / `gAMA` and JPEG ICC must be ignored (a profile that swaps red and green turns the plate red when honoured; `src/raster/colourData.ts`), JPEG Exif orientation 2, 3, 4, 6, 7, 8 must be ignored (honouring it moves the check tile away) |
+| `material.slotChannels` | Material_SlotChannels | l.2665, 2740, 2791, 2871, 2889 | `texCoord` of the emissive, normal, occlusion and metallic-roughness slots; ignored channels (alpha 0 texels, decoys in R / G / B / A). Probes: flat staging (emissive), "asset" light (normal), "furnace" (occlusion; metallic-roughness through a transmissive plate that only a metal blocks) |
+| `material.slotDefaults` | Material_SlotDefaults | l.2705, 2808 | `emissiveFactor` omitted (an emissive texture alone shows nothing), COLOR_0 linear (an sRGB-decoded COLOR_0 only darkens: the cell fails olive, a decode cannot reach red) |
+| `ext.textureTransformSlots` | KHR_texture_transform_Slots | ext. l.51 | the transform on the normal, occlusion, metallic-roughness and transmission (extension) textures, with texCoord absent / override / override to 0 |
+| `ext.textureTransformPair` | KHR_texture_transform_Pair | ext. l.51 | two slots of one material with different transforms (a shared matrix fails) |
+| `ext.textureTransform` | KHR_texture_transform | ext. l.58 | gained `texCoord = overrideToZero` (textureInfo 1, extension 0: the falsy zero) and the mutant `zero-texcoord-as-absent` |
+
+Mutants that cannot be red: greyscale decoded into the red channel only (dark, not red: a grey texel has one hue), an sRGB-decoded COLOR_0 (a decode only darkens; the best margin is 75 of the 140 sRGB codes a green -> red flip needs), a gamma-honoured `gAMA` chunk (a monotone curve keeps the channel order). They are caught as "not green" (weak in the render report). The sRGB PNG chunk is not a cell: decoders give it priority over `gAMA` / `cHRM`, and honouring it changes no texel.
 
 ## PBR material extensions (KHR_materials_*)
 

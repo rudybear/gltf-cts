@@ -56,3 +56,101 @@ describe("Texture_PngKinds (texture.pngKind)", () => {
     }
   });
 });
+
+describe("Texture_EmbeddedColour (texture.embeddedColour)", () => {
+  it("correct reading green; every honouring viewer is not green (red for the swaps and the orientations)", () => {
+    const { valid } = proveModule("texture.embeddedColour", { allowNoRed: ["honours-gama"] });
+    expect(valid.length).toBe(10);
+  });
+});
+
+describe("Material_SlotChannels (material.slotChannels)", () => {
+  it("correct reading green; every wrong slot reading is not green (red: the probes are binary)", () => {
+    const { valid } = proveModule("material.slotChannels");
+    expect(valid.length).toBe(8);
+  });
+});
+
+import { decodePng } from "../src";
+import { colours as slotColours, slotAtlas, slotInfoOf } from "../src/features/khr/textureTransformSlots";
+import { designOf as ttDesign, viewerMap as ttMap, type TT, type ViewerId as TTViewer } from "../src/features/khr/textureTransform";
+import { atQuad, materialNamed, meshNamed, readFloats, TILE_SAMPLES, type V2 } from "../src/features/khr/uvCommon";
+import { slotClass, type Slot as SlotName } from "../src/features/slotCommon";
+import { sampleNearest } from "../src/oracle/uvselect";
+
+describe("KHR_texture_transform on every slot (ext.textureTransformSlots)", () => {
+  /** An independent reader: a viewer implementing KHR_texture_transform per the spec reads the generated JSON and classifies the slot texel at every sample point. */
+  const read = (json: Record<string, any>, slot: SlotName): Colour[] => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const mesh = meshNamed(json, "marker.tt")!;
+    const info = slotInfoOf(materialNamed(json, "probe")!, slot)!;
+    const ext = json.extensionsUsed?.includes("KHR_texture_transform") ? info.extensions?.KHR_texture_transform : undefined;
+    const set = ext?.texCoord ?? info.texCoord ?? 0;
+    const f = readFloats(json, mesh.primitives[0].attributes[`TEXCOORD_${set}`]);
+    const corners: V2[] = [0, 1, 2, 3].map((i) => [f[2 * i], f[2 * i + 1]]);
+    const tt: TT = { offset: ext?.offset ?? [0, 0], rotation: ext?.rotation ?? 0, scale: ext?.scale ?? [1, 1] };
+    const img = decodePng(fromDataUri(json.images[json.textures[info.index].source].uri));
+    return TILE_SAMPLES.map((p) => {
+      const [u, v] = atQuad(corners, p.s, p.t);
+      const c = Math.cos(tt.rotation), s = Math.sin(tt.rotation);
+      const x = tt.scale[0] * u, y = tt.scale[1] * v;
+      const uv = ext ? [c * x + s * y + tt.offset[0], -s * x + c * y + tt.offset[1]] : [u, v];
+      return slotClass(slot, sampleNearest(img, uv[0], uv[1], "REPEAT", "REPEAT") as never);
+    });
+  };
+  const f = getFeature("ext.textureTransformSlots")!;
+  it("the generated asset read per spec is green at every sample point; the core fallback is red", () => {
+    const { valid } = validPermutations(f);
+    expect(valid.length).toBe(48);
+    for (const p of valid) {
+      const { json } = assetOf(f.id, p);
+      expect(read(json, p.slot as SlotName), JSON.stringify(p)).toEqual(["green", "green", "green", "green", "green"]);
+      expect(slotColours(ttDesign({ transform: p.transform, texCoord: p.texCoord }), p.slot as SlotName, "ignores-extension").filter((c) => c === "red").length).toBeGreaterThanOrEqual(2);
+      expect(slotAtlas(p.slot as SlotName, 0).width).toBe(2);
+    }
+  });
+  it("every mutant: the simulator equals the rewritten asset read per spec; effective ones are red somewhere", () => {
+    const { valid } = validPermutations(f);
+    for (const m of f.mutants!) {
+      let bites = 0, red = 0;
+      for (const p of valid) {
+        const viewer = m.mutate(p);
+        const { json, markers } = assetOf(f.id, p);
+        const sim = f.simulate!(markers, viewer).flat();
+        const clone = JSON.parse(JSON.stringify(json));
+        m.rewrite!(clone, p);
+        const got = read(clone, p.slot as SlotName);
+        if (viewer === p || Object.keys(viewer).every((k) => viewer[k] === p[k])) continue; // not counted: fewer than 3 sample points move
+        expect(got, `${m.id} ${JSON.stringify(p)}`).toEqual(sim);
+        expect(got.some((c) => c !== "green")).toBe(true);
+        bites++;
+        if (got.includes("red")) red++;
+      }
+      expect(bites, m.id).toBeGreaterThan(0);
+      expect(red, `${m.id} never red`).toBeGreaterThan(0);
+    }
+  });
+  void ttMap;
+});
+export type { TTViewer };
+
+describe("Material_SlotDefaults (material.slotDefaults)", () => {
+  it("correct reading green; the emissive default turns red, the sRGB-decoded COLOR_0 is not green", () => {
+    const { valid } = proveModule("material.slotDefaults", { allowNoRed: ["vertex-colour-srgb-decoded"] });
+    expect(valid.length).toBe(2);
+  });
+  it("the emissive default cell has an emissiveTexture and NO emissiveFactor", () => {
+    const { json } = assetOf("material.slotDefaults", { case: "emissiveDefault" });
+    const m = json.materials.find((x: any) => x.name === "plate"); // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(m.emissiveTexture).toBeDefined();
+    expect(m.emissiveFactor).toBeUndefined();
+  });
+});
+
+describe("KHR_texture_transform pair (ext.textureTransformPair)", () => {
+  it("two different transforms on one material: correct green, every shared / ignored matrix red", () => {
+    proveModule("ext.textureTransformPair");
+    const { json } = assetOf("ext.textureTransformPair", { case: "baseAndEmissive" });
+    const m = json.materials.find((x: any) => x.name === "pair"); // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(m.pbrMetallicRoughness.baseColorTexture.extensions.KHR_texture_transform).not.toEqual(m.emissiveTexture.extensions.KHR_texture_transform);
+  });
+});
