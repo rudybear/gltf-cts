@@ -58,6 +58,61 @@
       "featureId": "khr.diffuseTransmission",
       "expect": "not-green",
       "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its grey base colour instead of the transmitted colour. Our assets are fine: the Khronos Sample Renderer and Babylon.js render the same plates correctly."
+    },
+    {
+      "test": "Interactivity_Ptr_Valid_01",
+      "expect": "red",
+      "reason": "@gltfi/runtime 0.3.0 (the interpreter inside @gltfi/three-adapter): pointer/get of an index >= length (every Object Model array) is isValid true with an empty reference (spec l.4063-4066 step 4 requires false), /nodes.length (int) read as float is valid (type mismatch must be invalid), pointer/set of an unknown property (/myProperty) activates out (l.4129-4131 requires err)"
+    },
+    {
+      "test": "Interactivity_Ptr_Struct_01",
+      "expect": "red",
+      "reason": "@gltfi/runtime 0.3.0 (the interpreter inside @gltfi/three-adapter): pointer/get of /meshes/[m]/primitives/[p] (ObjectModel.adoc l.235) and of /nodes/{}/extensions/KHR_lights_punctual/light (l.314) answer isValid false; the other structure cells pass"
+    },
+    {
+      "test": "Interactivity_Ptr_Nodes_01",
+      "expect": "red",
+      "reason": "@gltfi/runtime 0.3.0 (the interpreter inside @gltfi/three-adapter): pointer/set of the read-only /nodes/{}/matrix (ObjectModel.adoc l.243) succeeds and overwrites the node (spec l.4129-4131 requires err)"
+    },
+    {
+      "test": "Interactivity_Ptr_TextureTransform_01",
+      "expect": "red",
+      "reason": "metallicRoughnessTexture KHR_texture_transform offset / rotation / scale written through pointer/set do not make the pair look the same. @gltfi/three-adapter pointer-router.js l.123-130 routes them to metalnessMap and roughnessMap (cloned textures) but the render still differs; the other twelve slots pass. Root cause inside the adapter / three.js (one glTF texture feeding two maps) not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Clearcoat_01",
+      "expect": "red",
+      "reason": "/materials/{}/extensions/KHR_materials_clearcoat/clearcoatNormalTexture/scale is not routed by @gltfi/three-adapter (pointer-router.js l.495-507 lists the unrouted extension properties; it reports an unknown pointer), so the write never reaches the material; all other clearcoat cells pass"
+    },
+    {
+      "test": "Interactivity_Ptr_Specular_01",
+      "expect": "red",
+      "reason": "specularTexture / specularColorTexture KHR_texture_transform are not routed by @gltfi/three-adapter (pointer-router.js l.495-507: unknown pointer); specular factors pass"
+    },
+    {
+      "test": "Interactivity_Ptr_Misc_01",
+      "expect": "red",
+      "reason": "KHR_materials_anisotropy anisotropyStrength / anisotropyRotation are not routed by @gltfi/three-adapter (pointer-router.js l.495-507: unknown pointer); ior passes; the anisotropyTexture transform cells show no decoy difference in three.js (hot-band mean equal) and pass trivially"
+    },
+    {
+      "test": "Interactivity_Ptr_Iridescence_01",
+      "expect": "red",
+      "reason": "KHR_materials_iridescence factors and texture transforms are not routed by @gltfi/three-adapter (pointer-router.js l.495-507: unknown pointer)"
+    },
+    {
+      "test": "Interactivity_Ptr_Volume_01",
+      "expect": "red",
+      "reason": "transmissionTexture transform, KHR_materials_volume thicknessFactor / attenuationDistance / attenuationColor / thicknessTexture transform are not routed by @gltfi/three-adapter (pointer-router.js l.495-507: unknown pointer); transmissionFactor and dispersion pass"
+    },
+    {
+      "test": "Interactivity_Ptr_Animation_01",
+      "expect": "red",
+      "reason": "animation/start cannot play: @gltfi/runtime decodes animation accessors only from the GLB binary chunk (index.js getDocCache: host.glbBin) and @gltfi/three-adapter takes the BIN from the GLB (host.js, KHR_binary_glTF body); the harness loads the embedded .gltf, so no keyframes are read. The KHR_animation_pointer cells additionally hit the runtime skipping pointer channels (kernel animation plan)"
+    },
+    {
+      "test": "Interactivity_Event_01",
+      "expect": "red",
+      "reason": "'selectable=false ancestor': the adapter's Picker (@gltfi/three-adapter) selects a child whose own selectable is true although its parent has selectable = false (KHR_node_selectability README 'Extending Nodes': false applies to the whole subtree); the other event cells pass"
     }
   ],
   "Babylon.js 9.38.1": [
@@ -175,6 +230,66 @@
       "test": "Interactivity_Feature_01",
       "expect": "red",
       "reason": "Babylon.js 9.38.1 loader, three real findings (docs/interactivity-notes.md, Babylon.js findings): (A) pointer/get of /materials/{}/pbrMetallicRoughness/baseColorFactor returns alpha 1 for an alphaMode OPAQUE material (glTFLoader.pure.js l.2034 forces material.alpha = 1; ObjectModel.adoc l.188, spec l.4026); (B) event/onStart runs before KHR_node_visibility applies visible=false (extension sort glTFLoader.pure.js l.545 puts the extension without `order` last; spec l.4470 onStart after all resources are ready), so pointer/get of the initial visible reads true; (C) pointer/get of a node outside the default scene is not valid (spec l.3868-3871). The pointer WRITES of both properties work."
+    },
+    {
+      "test": "Interactivity_Ptr_Valid_01",
+      "expect": "red",
+      "reason": "Babylon.js FlowGraph pointer/get: out-of-range / negative index and type-mismatch isValid cells (nodes, meshes, materials, scenes, cameras, skins, animations, wrong type, template parameters) stay red; root cause (reference / index validation of the Object Model pointer resolver) not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Struct_01",
+      "expect": "red",
+      "reason": "Babylon.js FlowGraph does not resolve the reference-typed structure pointers /scene, meshes, primitives, nodes/{}/mesh, cameras, skins, lights and nodes/{}/extensions/KHR_lights_punctual/light (pointer/get isValid false); counts and materials pass; not isolated further"
+    },
+    {
+      "test": "Interactivity_Ptr_Nodes_01",
+      "expect": "red",
+      "reason": "Babylon.js: KHR_node_visibility/visible write does not show (event/onStart runs before the extension applies visible=false, see docs/interactivity-notes.md 'Babylon.js findings'), /nodes/{}/children/[], parent, nodes/{}, weights.length not resolved as references / lengths"
+    },
+    {
+      "test": "Interactivity_Ptr_Own_01",
+      "expect": "red",
+      "reason": "Babylon.js: /extensions/KHR_interactivity/events/{} is not resolved for an event reference (events/{} cell); asset/limits/activeCamera/delays cells pass"
+    },
+    {
+      "test": "Interactivity_Ptr_Cameras_01",
+      "expect": "red",
+      "reason": "Babylon.js: pointer/get / set of /cameras/{}/perspective|orthographic/* is not supported (all eight cells stay red); not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Interpolate_01",
+      "expect": "red",
+      "reason": "Babylon.js: pointer/interpolate of /materials/{}/alphaCutoff does not reach the material (alphaCutoff smooth cell red); translation, scale, rotation, baseColorFactor, emissiveFactor pass"
+    },
+    {
+      "test": "Interactivity_Ptr_Animation_01",
+      "expect": "red",
+      "reason": "Babylon.js: animation/start for the loop (end = Infinity), stopAt cells and the start cell stay red, KHR_animation_pointer alphaCutoff channel does not animate; root cause (FlowGraph animation blocks vs the harness fake clock) not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Iridescence_01",
+      "expect": "red",
+      "reason": "Babylon.js: iridescence factor / ior / thickness / texture-transform pointer writes do not change the render (pair stays different); not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Volume_01",
+      "expect": "red",
+      "reason": "Babylon.js: volume / transmission pointer writes do not change the render (pair stays different); not isolated"
+    },
+    {
+      "test": "Interactivity_Event_01",
+      "expect": "red",
+      "reason": "Babylon.js: onSelect outputs, bubbling, 'selection skips unselectable' and onHoverIn/onHoverOut cells stay red under scripted pointer input; the site agent found that the loader's event blocks never run their _execute for these asset shapes (not isolated)"
+    },
+    {
+      "test": "Interactivity_Flow_01",
+      "expect": "red",
+      "reason": "Babylon.js: variable/interpolate with useSlerp (cell 'variable/interpolate#slerp') does not interpolate as a quaternion slerp (spec l.3830-3850)"
+    },
+    {
+      "test": "Interactivity_Math_Degenerate_*",
+      "expect": "red",
+      "reason": "Babylon.js FlowGraph degenerate inputs: math/normalize of zero / NaN / Inf (spec l.1536-1540: zeros and isValid false), math/quatToAxisAngle with a non-unit quaternion (l.2095-2105) and math/smoothStep with edge0 >= edge1 (l.816-850) differ from the spec formulas"
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -223,6 +338,71 @@
       "test": "Interactivity_Flow_01",
       "expect": "red",
       "reason": "Khronos Sample Renderer: a float variable without initial value is not NaN and a float3 variable without initial value crashes the graph (TypeError reading signature) (spec l.357-382: type-default NaN); flow/setDelay uses wall-clock setTimeout, so the harness paces this renderer in real time"
+    },
+    {
+      "test": "Interactivity_Ptr_Valid_01",
+      "expect": "red",
+      "reason": "The Sample Renderer's graph throws 'Invalid reference value for n: null' when a pointer/get reference parameter is null (spec l.4057-4062: isValid false, no error); the cell graph is aborted"
+    },
+    {
+      "test": "Interactivity_Ptr_Own_01",
+      "expect": "red",
+      "reason": "The Sample Renderer's graph throws 'Invalid reference value for r: null' for a null reference parameter of pointer/get (spec l.4057-4062)"
+    },
+    {
+      "test": "Interactivity_Event_01",
+      "expect": "red",
+      "reason": "The Sample Renderer's graph throws 'Invalid reference value for e: /extensions/KHR_interactivity/events/-1' when reading the event reference through /extensions/KHR_interactivity/events/{} (spec l.4871-4885: an event reference is valid there)"
+    },
+    {
+      "test": "Interactivity_Ptr_Struct_01",
+      "expect": "red",
+      "reason": "Sample Renderer: reference-typed structure pointers (/scene, scenes/{}/nodes, meshes, primitives, nodes/{}/mesh, cameras, skins, lights, node light) do not resolve; not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Nodes_01",
+      "expect": "red",
+      "reason": "Sample Renderer: /nodes/{}/children/[], parent and nodes/{} reference pointers do not resolve (isValid false / mismatch); not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Lights_01",
+      "expect": "red",
+      "reason": "Sample Renderer: writing a KHR_lights_punctual light property throws 'TypeError: Cannot read properties of undefined (reading toUniform)' and the render fails"
+    },
+    {
+      "test": "Interactivity_Ptr_Animation_01",
+      "expect": "red",
+      "reason": "Sample Renderer: animation/start cells and KHR_animation_pointer cells stay red (the animated plate / state pointers do not follow animation/start); not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Sheen_01",
+      "expect": "red",
+      "reason": "Sample Renderer: pointer writes of KHR_materials_sheen properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Clearcoat_01",
+      "expect": "red",
+      "reason": "Sample Renderer: pointer writes of KHR_materials_clearcoat properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Specular_01",
+      "expect": "red",
+      "reason": "Sample Renderer: pointer writes of KHR_materials_specular properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Iridescence_01",
+      "expect": "red",
+      "reason": "Sample Renderer: pointer writes of KHR_materials_iridescence properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+    },
+    {
+      "test": "Interactivity_Ptr_Volume_01",
+      "expect": "red",
+      "reason": "Sample Renderer: pointer writes of KHR_materials_volume properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+    },
+    {
+      "test": "Interactivity_Math_Degenerate_*",
+      "expect": "red",
+      "reason": "Sample Renderer rejects the graph: 'Invalid KHR_interactivity: invalid or missing math/normalize input a' (the cells feed NaN / Inf / zero constants, valid per spec l.1536-1540); every cell of the asset stays red"
     }
   ]
 }
