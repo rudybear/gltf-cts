@@ -91,6 +91,9 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // skin attributes are then ignored and the mesh is drawn rigidly under the node rule (spec l.2205, l.2176).
     if (issue.code === "NODE_SKINNED_MESH_WITHOUT_SKIN" && /Skin_Winding|Mesh_Instancing/.test(asset))
       return "a mesh with skin attributes instantiated without `skin` is rigid (spec l.2205): the behaviour under test";
+    // Mesh_Primitives no-position cells: a primitive WITHOUT POSITION is the behaviour under test ("client implementations SHOULD skip rendering the primitive",
+    // Specification.adoc l.1816); the validator's MESH_PRIMITIVE_NO_POSITION warning is inherent to that cell.
+    if (issue.code === "MESH_PRIMITIVE_NO_POSITION" && /Mesh_Primitives/.test(asset)) return "a primitive without POSITION is the behaviour under test (spec l.1816: SHOULD be skipped)";
     return undefined;
   }
   return undefined;

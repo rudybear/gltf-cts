@@ -120,6 +120,11 @@ export const BEHAVIOURS: SpecItem[] = [
   b("transform-double-precision", "Scenes & Nodes", "SHOULD: local and global transforms are computed in double precision (l.982): a 1e7 / -1e7 + 0.3 translation pair composes to 0.3", "Transformations", { note: "SHOULD, not MUST" }),
   b("normal-inverse-transpose", "Scenes & Nodes", "Normals are transformed by the inverse transpose of the global matrix: under non-uniform scale and shear the model matrix would tilt them (l.878-982)", "Transformations"),
   b("normal-negative-determinant", "Scenes & Nodes", "A negative-determinant node reverses the winding and mirrors its normals once: they are neither left un-mirrored nor negated a second time (l.2205-2208)", "Transformations"),
+  b("mesh-multiple-primitives", "Meshes & Primitives", "A mesh has several primitives, each with its own material, mode, indices and attribute set (l.1590-1601)", "Meshes: primitives"),
+  b("shared-material-different-attributes", "Meshes & Primitives", "One material shared by primitives of different attribute sets (with and without COLOR_0) renders each correctly (l.1590-1601)", "Meshes: primitives"),
+  b("primitive-without-position-skipped", "Meshes & Primitives", "SHOULD: a primitive without POSITION is skipped (indexed or not); the mesh's other primitives still draw (l.1816)", "Meshes: primitives", { note: "SHOULD, not MUST: only the sibling primitive is required to draw" }),
+  b("vec3-colour-alpha-one", "Meshes & Primitives", "A COLOR_n accessor of type VEC3 has an alpha of 1.0, also as unorm8 / unorm16 under BLEND and MASK (l.1837)", "Meshes: primitives"),
+  b("only-colour-0-multiplies", "Materials", "Only COLOR_0 multiplies the base colour: COLOR_1 and higher sets are ignored (l.2705)", "Metallic-roughness material"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
