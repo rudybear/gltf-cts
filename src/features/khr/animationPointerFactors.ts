@@ -75,28 +75,12 @@ export const animationPointerMaterial: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [POINTER_EXT],
-  covers: [
-    `${POINTER_EXT}/behaviour.material-base-color-factor`, `${POINTER_EXT}/behaviour.material-emissive-factor`, `${POINTER_EXT}/behaviour.material-emissive-strength`,
-    `${POINTER_EXT}/behaviour.material-alpha-cutoff`, `${POINTER_EXT}/behaviour.interpolation-step`, `${POINTER_EXT}/behaviour.interpolation-linear`,
-    `${POINTER_EXT}/behaviour.interpolation-cubicspline`, `${POINTER_EXT}/behaviour.normalized-output`, `${POINTER_EXT}/behaviour.fallback-ignored`,
-    `${POINTER_EXT}/behaviour.extension-property`
-  ],
+  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`],
   coverWhere: {
-    [`${POINTER_EXT}/behaviour.material-base-color-factor`]: { property: ["baseColorFactor"] },
-    [`${POINTER_EXT}/behaviour.material-emissive-factor`]: { property: ["emissiveFactor"] },
-    [`${POINTER_EXT}/behaviour.material-emissive-strength`]: { property: ["emissiveStrength"] },
-    [`${POINTER_EXT}/behaviour.material-alpha-cutoff`]: { property: ["alphaCutoff"] },
-    [`${POINTER_EXT}/behaviour.extension-property`]: { property: ["emissiveStrength"] },
-    [`${POINTER_EXT}/behaviour.interpolation-step`]: { interpolation: ["STEP"] },
-    [`${POINTER_EXT}/behaviour.interpolation-linear`]: { interpolation: ["LINEAR"] },
-    [`${POINTER_EXT}/behaviour.interpolation-cubicspline`]: { interpolation: ["CUBICSPLINE"] },
-    [`${POINTER_EXT}/behaviour.normalized-output`]: { output: ["unorm8", "unorm16"] }
+    [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["unorm8", "unorm16"] }
   },
   coverNotes: {
-    [`${POINTER_EXT}/behaviour.interpolation-step`]: "weak: green stays green between keys, so STEP vs LINEAR is not observable on colours; proven on node and texture-transform channels",
-    [`${POINTER_EXT}/behaviour.interpolation-linear`]: "weak: see STEP",
-    [`${POINTER_EXT}/behaviour.material-emissive-strength`]: "rest value 0 makes the plate black (not green), no red X fallback",
-    [`${POINTER_EXT}/behaviour.fallback-ignored`]: "a viewer without the extension keeps the failing rest value"
+    [`${POINTER_EXT}/behaviour.unsupported-channels-ignored`]: "a viewer without the extension keeps the failing rest value"
   },
   times: () => segmentTimes(KEY_TIMES, DURATION),
   build(p, cell) {
@@ -200,7 +184,7 @@ export const animationPointerVisibility: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [POINTER_EXT, VISIBILITY_EXT],
-  covers: [`${POINTER_EXT}/behaviour.bool-step`, `${POINTER_EXT}/behaviour.node-visibility`, `${POINTER_EXT}/behaviour.fallback-ignored`, `${POINTER_EXT}/behaviour.multiple-channels`],
+  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.int-bool-outputs`, `${POINTER_EXT}/behaviour.int-bool-step-only`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`, `${VISIBILITY_EXT}/behaviour.pointer-mutable`],
   coverWhere: {},
   times: () => segmentTimes(VIS_KEYS, VIS_DURATION),
   build(p, cell) {

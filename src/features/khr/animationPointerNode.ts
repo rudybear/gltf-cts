@@ -122,26 +122,13 @@ export const animationPointerNode: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [POINTER_EXT],
-  covers: [
-    `${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.node-translation`, `${POINTER_EXT}/behaviour.node-rotation`, `${POINTER_EXT}/behaviour.node-scale`,
-    `${POINTER_EXT}/behaviour.node-weights`, `${POINTER_EXT}/behaviour.interpolation-step`, `${POINTER_EXT}/behaviour.interpolation-linear`,
-    `${POINTER_EXT}/behaviour.interpolation-cubicspline`, `${POINTER_EXT}/behaviour.normalized-output`, `${POINTER_EXT}/behaviour.multiple-channels`,
-    `${POINTER_EXT}/behaviour.pointer-and-node-channels`, `${POINTER_EXT}/behaviour.fallback-ignored`
-  ],
+  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.node-trs-equivalence`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`],
   coverWhere: {
-    [`${POINTER_EXT}/behaviour.node-translation`]: { path: ["translation"] },
-    [`${POINTER_EXT}/behaviour.node-rotation`]: { path: ["rotation"] },
-    [`${POINTER_EXT}/behaviour.node-scale`]: { path: ["scale"] },
-    [`${POINTER_EXT}/behaviour.node-weights`]: { path: ["weights"] },
-    [`${POINTER_EXT}/behaviour.interpolation-step`]: { interpolation: ["STEP"] },
-    [`${POINTER_EXT}/behaviour.interpolation-linear`]: { interpolation: ["LINEAR"] },
-    [`${POINTER_EXT}/behaviour.interpolation-cubicspline`]: { interpolation: ["CUBICSPLINE"] },
-    [`${POINTER_EXT}/behaviour.normalized-output`]: { output: ["snorm8", "unorm16"] },
-    [`${POINTER_EXT}/behaviour.multiple-channels`]: { nodes: ["mixed", "pointers", "hierarchy"] },
-    [`${POINTER_EXT}/behaviour.pointer-and-node-channels`]: { nodes: ["mixed", "hierarchy"] }
+    [`${POINTER_EXT}/behaviour.node-trs-equivalence`]: { path: ["translation", "rotation", "scale"] },
+    [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["snorm8", "unorm16"] }
   },
   coverNotes: {
-    [`${POINTER_EXT}/behaviour.fallback-ignored`]: "a viewer without the extension ignores the node-less pointer channels (README l.112-113): the check plate stays at its displaced rest pose and the X shows"
+    [`${POINTER_EXT}/behaviour.unsupported-channels-ignored`]: "a viewer without the extension ignores the node-less pointer channels (README l.112-113): the check plate stays at its displaced rest pose and the X shows"
   },
   times: () => segmentTimes(KEY_TIMES, DURATION),
   build(p, cell) {

@@ -220,7 +220,7 @@ function patch(j: GltfJson, semantic: string, f: (row: number[], i: number) => n
 }
 const spec: { id: ViewerId; description: string; covers: string[]; rewrite(j: GltfJson): void }[] = [
   {
-    id: "ignores-extension", description: "Viewer does not implement KHR_gaussian_splatting: the primitive is a core POINTS cloud (1 px points) and the red plate shows", covers: [`${EXT}/kernel`, `${EXT}/behaviour.points-fallback`],
+    id: "ignores-extension", description: "Viewer does not implement KHR_gaussian_splatting: the primitive is a core POINTS cloud (1 px points) and the red plate shows", covers: [`${EXT}/kernel`, `${EXT}/behaviour.unsupported-falls-back-to-points`],
     rewrite: (j) => {
       const prim = j.meshes.find((m: any) => m.name === "splats").primitives[0]; // eslint-disable-line @typescript-eslint/no-explicit-any
       delete prim.extensions;
@@ -229,18 +229,18 @@ const spec: { id: ViewerId; description: string; covers: string[]; rewrite(j: Gl
       prim.attributes = { POSITION: prim.attributes.POSITION, COLOR_0: prim.attributes.COLOR_0 };
     }
   },
-  { id: "ignores-opacity", description: "KHR_gaussian_splatting:OPACITY is ignored (every splat opaque): the invisible red decoys paint over the green", covers: [`${EXT}/behaviour.opacity`], rewrite: (j) => patch(j, "KHR_gaussian_splatting:OPACITY", () => [1]) },
+  { id: "ignores-opacity", description: "KHR_gaussian_splatting:OPACITY is ignored (every splat opaque): the invisible red decoys paint over the green", covers: [`${EXT}/behaviour.opacity-linear-0-1`], rewrite: (j) => patch(j, "KHR_gaussian_splatting:OPACITY", () => [1]) },
   {
-    id: "ignores-rotation", description: "KHR_gaussian_splatting:ROTATION is ignored (identity): rotated ellipsoids stay vertical", covers: [`${EXT}/behaviour.rotation`],
+    id: "ignores-rotation", description: "KHR_gaussian_splatting:ROTATION is ignored (identity): rotated ellipsoids stay vertical", covers: [`${EXT}/behaviour.covariance-from-scale-rotation-node`],
     rewrite: (j) => patch(j, "KHR_gaussian_splatting:ROTATION", () => [0, 0, 0, 1])
   },
-  { id: "scale-halved", description: "SCALE is read at half its value (a kernel of 1.5 instead of 3 sigma): gaps open between the splats", covers: [`${EXT}/behaviour.scale`], rewrite: (j) => patch(j, "KHR_gaussian_splatting:SCALE", (r) => r.map((v) => v / 2)) },
+  { id: "scale-halved", description: "SCALE is read at half its value (a kernel of 1.5 instead of 3 sigma): gaps open between the splats", covers: [`${EXT}/behaviour.covariance-from-scale-rotation-node`], rewrite: (j) => patch(j, "KHR_gaussian_splatting:SCALE", (r) => r.map((v) => v / 2)) },
   {
-    id: "colour-from-color0", description: "the splat colour is taken from COLOR_0 (the point-cloud fallback colour) instead of the SH_DEGREE_0 coefficients", covers: [`${EXT}/behaviour.sh0-colour`],
+    id: "colour-from-color0", description: "the splat colour is taken from COLOR_0 (the point-cloud fallback colour) instead of the SH_DEGREE_0 coefficients", covers: [`${EXT}/behaviour.sh-diffuse-color`],
     rewrite: (j) => patch(j, "KHR_gaussian_splatting:SH_DEGREE_0_COEF_0", () => coefOf(RED_RGB))
   },
   {
-    id: "sh-bias-missing", description: "the +0.5 bias of the zeroth-order spherical harmonic is not applied (colour = coefficient * 0.282): dark instead of green", covers: [`${EXT}/behaviour.sh0-colour`],
+    id: "sh-bias-missing", description: "the +0.5 bias of the zeroth-order spherical harmonic is not applied (colour = coefficient * 0.282): dark instead of green", covers: [`${EXT}/behaviour.sh-diffuse-color`],
     rewrite: (j) => patch(j, "KHR_gaussian_splatting:SH_DEGREE_0_COEF_0", (r) => r.map((v) => (v * SH0 + 0.5 - 1) / SH0))
   }
 ];
@@ -270,21 +270,20 @@ export const gaussianSplattingModule: FeatureModule = registerFeature({
   finalize: (_p, doc) => dropCellDecor(doc),
   covers: [
     `${EXT}/kernel`, `${EXT}/colorSpace`, `${EXT}/projection`, `${EXT}/sortingMethod`,
-    `${EXT}/behaviour.points-fallback`, `${EXT}/behaviour.opacity`, `${EXT}/behaviour.rotation`, `${EXT}/behaviour.scale`, `${EXT}/behaviour.sh0-colour`
+    `${EXT}/behaviour.unsupported-falls-back-to-points`, `${EXT}/behaviour.opacity-linear-0-1`, `${EXT}/behaviour.covariance-from-scale-rotation-node`, `${EXT}/behaviour.sh-diffuse-color`
   ],
   coverWhere: {
     [`${EXT}/kernel`]: { splats: ["grid", "bars"] },
     [`${EXT}/colorSpace`]: { colorSpace: ["srgb_rec709_display", "lin_rec709_display"] },
     [`${EXT}/projection`]: { properties: ["explicit"] },
-    [`${EXT}/sortingMethod`]: { properties: ["explicit"] },
-    [`${EXT}/behaviour.rotation`]: { splats: ["bars"] }
+    [`${EXT}/sortingMethod`]: { properties: ["explicit"] }
   },
   coverNotes: {
     [`${EXT}/colorSpace`]: "weak: both spellings are loaded and render green, but the green classification cannot tell the two colour spaces apart",
     [`${EXT}/projection`]: "weak: only the default value `perspective` exists in the base extension; explicit vs omitted both render the same",
     [`${EXT}/sortingMethod`]: "weak: only `cameraDistance` exists; all splats are opaque or invisible, so the order is not observable",
-    [`${EXT}/behaviour.points-fallback`]: "a viewer without support shows the point cloud: the red plate is visible (1 px points); verified through the mutant `ignores-extension` only",
-    [`${EXT}/behaviour.sh0-colour`]: "SH degrees 1..3 are not tested (an implementation may ignore them, spec l.225)"
+    [`${EXT}/behaviour.unsupported-falls-back-to-points`]: "a viewer without support shows the point cloud: the red plate is visible (1 px points); verified through the mutant `ignores-extension` only",
+    [`${EXT}/behaviour.sh-diffuse-color`]: "SH degrees 1..3 are not tested (an implementation may ignore them, spec l.225)"
   },
   mutants,
   build,

@@ -165,8 +165,8 @@ const spec: { id: ViewerId; description: string; covers: string[] }[] = [
   { id: "ignores-scale", description: "scale is ignored", covers: ["KHR_texture_transform/scale"] },
   { id: "ignores-rotation", description: "rotation is ignored", covers: ["KHR_texture_transform/rotation"] },
   { id: "ignores-texCoord", description: "the extension's texCoord override is ignored: the transform is applied to the textureInfo's own set", covers: ["KHR_texture_transform/texCoord"] },
-  { id: "rotation-clockwise", description: "rotation has the opposite sign: the README GLSL read literally as [c -s; s c] (the spec example then selects the wrong quadrant)", covers: ["KHR_texture_transform/rotation", "KHR_texture_transform/behaviour.rotation-counter-clockwise"] },
-  { id: "rotation-degrees", description: "rotation is read as degrees instead of radians", covers: ["KHR_texture_transform/rotation", "KHR_texture_transform/behaviour.rotation-radians"] },
+  { id: "rotation-clockwise", description: "rotation has the opposite sign: the README GLSL read literally as [c -s; s c] (the spec example then selects the wrong quadrant)", covers: ["KHR_texture_transform/rotation", "KHR_texture_transform/behaviour.rotation-direction"] },
+  { id: "rotation-degrees", description: "rotation is read as degrees instead of radians", covers: ["KHR_texture_transform/rotation"] },
   { id: "offset-first", description: "offset is applied before scale and rotation (uv + offset is then scaled and rotated)", covers: ["KHR_texture_transform/behaviour.matrix-order"] },
   { id: "scale-after-rotation", description: "scale is applied after rotation (T * S * R instead of T * R * S)", covers: ["KHR_texture_transform/behaviour.matrix-order"] },
   { id: "flips-v", description: "the transform is applied in a bottom-left-origin V space (V flipped before and after)", covers: ["KHR_texture_transform/behaviour.uv-origin-top-left"] }
@@ -192,8 +192,8 @@ export const textureTransformModule: FeatureModule = registerFeature({
   extensionsUsed: [EXT],
   covers: [
     "KHR_texture_transform/offset", "KHR_texture_transform/rotation", "KHR_texture_transform/scale", "KHR_texture_transform/texCoord",
-    "KHR_texture_transform/behaviour.matrix-order", "KHR_texture_transform/behaviour.rotation-counter-clockwise", "KHR_texture_transform/behaviour.rotation-radians",
-    "KHR_texture_transform/behaviour.uv-origin-top-left", "KHR_texture_transform/behaviour.emissive-slot"
+    "KHR_texture_transform/behaviour.matrix-order", "KHR_texture_transform/behaviour.rotation-direction",
+    "KHR_texture_transform/behaviour.uv-origin-top-left", "KHR_texture_transform/behaviour.applies-per-textureinfo"
   ],
   coverWhere: {
     "KHR_texture_transform/offset": { transform: ["offset", "offsetScale", "flipV", "specExample", "all"] },
@@ -201,13 +201,12 @@ export const textureTransformModule: FeatureModule = registerFeature({
     "KHR_texture_transform/scale": { transform: ["scale", "offsetScale", "scaleNonUniform", "flipV", "specExample", "all"] },
     "KHR_texture_transform/texCoord": { texCoord: ["override"] },
     "KHR_texture_transform/behaviour.matrix-order": { transform: ["offsetScale", "specExample", "all"] },
-    "KHR_texture_transform/behaviour.rotation-counter-clockwise": { transform: ["rotation90", "rotation30", "specExample", "all"] },
-    "KHR_texture_transform/behaviour.rotation-radians": { transform: ["rotation90", "rotation30", "specExample", "all"] },
+    "KHR_texture_transform/behaviour.rotation-direction": { transform: ["rotation90", "rotation30", "specExample", "all"] },
     "KHR_texture_transform/behaviour.uv-origin-top-left": { transform: ["flipV", "specExample"] },
-    "KHR_texture_transform/behaviour.emissive-slot": { slot: ["emissive"] }
+    "KHR_texture_transform/behaviour.applies-per-textureinfo": { slot: ["emissive"] }
   },
   coverNotes: {
-    "KHR_texture_transform/behaviour.emissive-slot": "the extension on emissiveTexture of a black-based material (emission is the only visible colour)"
+    "KHR_texture_transform/behaviour.applies-per-textureinfo": "the extension on emissiveTexture of a black-based material (emission is the only visible colour)"
   },
   mutants,
   build(p, cell) {

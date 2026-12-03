@@ -135,19 +135,9 @@ export const animationPointerTexture: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   extensionsUsed: [POINTER_EXT, TT_EXT],
-  covers: [
-    `${POINTER_EXT}/behaviour.texture-transform-offset`, `${POINTER_EXT}/behaviour.texture-transform-scale`, `${POINTER_EXT}/behaviour.texture-transform-rotation`,
-    `${POINTER_EXT}/behaviour.interpolation-step`, `${POINTER_EXT}/behaviour.interpolation-linear`, `${POINTER_EXT}/behaviour.interpolation-cubicspline`,
-    `${POINTER_EXT}/behaviour.normalized-output`, `${POINTER_EXT}/behaviour.fallback-ignored`
-  ],
+  covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`],
   coverWhere: {
-    [`${POINTER_EXT}/behaviour.texture-transform-offset`]: { path: ["offset"] },
-    [`${POINTER_EXT}/behaviour.texture-transform-scale`]: { path: ["scale"] },
-    [`${POINTER_EXT}/behaviour.texture-transform-rotation`]: { path: ["rotation"] },
-    [`${POINTER_EXT}/behaviour.interpolation-step`]: { interpolation: ["STEP"] },
-    [`${POINTER_EXT}/behaviour.interpolation-linear`]: { interpolation: ["LINEAR"] },
-    [`${POINTER_EXT}/behaviour.interpolation-cubicspline`]: { interpolation: ["CUBICSPLINE"] },
-    [`${POINTER_EXT}/behaviour.normalized-output`]: { output: ["snorm8", "snorm16"] }
+    [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["snorm8", "snorm16"] }
   },
   times: () => segmentTimes(KEY_TIMES, DURATION),
   build(p, cell) {

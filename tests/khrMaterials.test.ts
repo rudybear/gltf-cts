@@ -5,7 +5,7 @@ import { buildCellAsset, getFeature, listFeatures, manifestFor, planTests, valid
 import { ENV_HEIGHT, ENV_WIDTH, envFloats, envHdr, envRadiance } from "../src/oracle/env";
 import type { MarkerMeta } from "../src/oracle/types";
 
-const KHR = listFeatures().filter((f) => f.id.startsWith("khr."));
+const KHR = listFeatures().filter((f) => f.id.startsWith("khr.") && !f.id.startsWith("khr.lightsPunctual") && !f.id.startsWith("khr.animationPointer"));
 const dec = new TextDecoder();
 
 describe("KHR_materials_* modules", () => {

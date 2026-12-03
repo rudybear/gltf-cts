@@ -106,9 +106,9 @@ const effective = (id: ViewerId) => (p: Params): boolean => {
 };
 
 const mutantSpec: { id: ViewerId; description: string; covers: string[] }[] = [
-  { id: "ignores-extension", description: "Viewer does not implement KHR_texture_basisu: the core texture.source (PNG red X) is used; without a fallback the texture has no image (untextured material)", covers: ["KHR_texture_basisu/source", "KHR_texture_basisu/behaviour.fallback-source", "KHR_texture_basisu/behaviour.required-no-fallback"] },
-  { id: "flips-v", description: "The KTX2 image is uploaded vertically flipped (a GL loader that forgets that KTX2 / glTF images are top-left origin, KTXorientation rd)", covers: ["KHR_texture_basisu/behaviour.orientation-top-left"] },
-  { id: "ignores-alpha", description: "The decoded alpha channel (ETC1S AAA slice / UASTC RGBA) is dropped: the texture is treated as opaque", covers: ["KHR_texture_basisu/behaviour.alpha-channel"] }
+  { id: "ignores-extension", description: "Viewer does not implement KHR_texture_basisu: the core texture.source (PNG red X) is used; without a fallback the texture has no image (untextured material)", covers: ["KHR_texture_basisu/source", "KHR_texture_basisu/behaviour.extension-source-preferred", "KHR_texture_basisu/behaviour.no-fallback-requires-required"] },
+  { id: "flips-v", description: "The KTX2 image is uploaded vertically flipped (a GL loader that forgets that KTX2 / glTF images are top-left origin, KTXorientation rd)", covers: ["KHR_texture_basisu/behaviour.swizzle-orientation-constraints"] },
+  { id: "ignores-alpha", description: "The decoded alpha channel (ETC1S AAA slice / UASTC RGBA) is dropped: the texture is treated as opaque", covers: ["KHR_texture_basisu/behaviour.ktx-header-etc1s-uastc"] }
 ];
 const mutants: Mutant[] = mutantSpec.map((s) => ({
   id: s.id,
@@ -143,30 +143,20 @@ export const basisuModule: FeatureModule = registerFeature({
   oracle: "uvSelect",
   extensionsUsed: [EXT],
   covers: [
-    "KHR_texture_basisu/source",
-    "KHR_texture_basisu/behaviour.fallback-source", "KHR_texture_basisu/behaviour.required-no-fallback",
-    "KHR_texture_basisu/behaviour.uastc", "KHR_texture_basisu/behaviour.etc1s", "KHR_texture_basisu/behaviour.supercompression-zstd",
-    "KHR_texture_basisu/behaviour.mip-pyramid", "KHR_texture_basisu/behaviour.generated-mips", "KHR_texture_basisu/behaviour.alpha-channel",
-    "KHR_texture_basisu/behaviour.orientation-top-left", "KHR_texture_basisu/behaviour.emissive-slot", "KHR_texture_basisu/behaviour.image-ktx2-mimetype"
+    "KHR_texture_basisu/source", "KHR_texture_basisu/behaviour.extension-source-preferred", "KHR_texture_basisu/behaviour.no-fallback-requires-required", "KHR_texture_basisu/behaviour.ktx-header-etc1s-uastc",
+    "KHR_texture_basisu/behaviour.mip-pyramid-when-minified", "KHR_texture_basisu/behaviour.swizzle-orientation-constraints", "KHR_texture_basisu/behaviour.ktx2-mimetype-allowed"
   ],
   coverWhere: {
-    "KHR_texture_basisu/behaviour.fallback-source": { form: ["fallback"] },
-    "KHR_texture_basisu/behaviour.required-no-fallback": { form: ["required"] },
-    "KHR_texture_basisu/behaviour.uastc": { encoding: ["uastc", "uastcRaw"] },
-    "KHR_texture_basisu/behaviour.etc1s": { encoding: ["etc1s"] },
-    "KHR_texture_basisu/behaviour.supercompression-zstd": { encoding: ["uastc"] },
-    "KHR_texture_basisu/behaviour.mip-pyramid": { mips: ["full"], sampler: ["linearMip"] },
-    "KHR_texture_basisu/behaviour.generated-mips": { mips: ["none"], sampler: ["none", "linearMip"] },
-    "KHR_texture_basisu/behaviour.alpha-channel": { slot: ["alpha"] },
-    "KHR_texture_basisu/behaviour.orientation-top-left": { slot: ["baseColor", "emissive"] },
-    "KHR_texture_basisu/behaviour.emissive-slot": { slot: ["emissive"] },
-    "KHR_texture_basisu/behaviour.image-ktx2-mimetype": "implicit"
+    "KHR_texture_basisu/behaviour.extension-source-preferred": { form: ["fallback"] },
+    "KHR_texture_basisu/behaviour.no-fallback-requires-required": { form: ["required"] },
+    "KHR_texture_basisu/behaviour.mip-pyramid-when-minified": { mips: ["full"], sampler: ["linearMip"] },
+    "KHR_texture_basisu/behaviour.swizzle-orientation-constraints": { slot: ["baseColor", "emissive"] },
+    "KHR_texture_basisu/behaviour.ktx2-mimetype-allowed": "implicit"
   },
   coverNotes: {
-    "KHR_texture_basisu/behaviour.required-no-fallback": "all three renderers implement the extension, so the required form is judged by the decoded content (green check), not by refusal; without support the quad is untextured (not green)",
-    "KHR_texture_basisu/behaviour.mip-pyramid": "the quad is magnified on screen, so only level 0 is sampled: only a decoder that fails on the mip chain is caught",
-    "KHR_texture_basisu/behaviour.generated-mips": "same: a KTX2 without mip levels under a mipmapped sampler must still load (engines generate mips); weak",
-    "KHR_texture_basisu/behaviour.image-ktx2-mimetype": "every asset references the KTX2 as image/ktx2 (GLB bufferView with mimeType, embedded data URI, glTF .ktx2 file)"
+    "KHR_texture_basisu/behaviour.no-fallback-requires-required": "all three renderers implement the extension, so the required form is judged by the decoded content (green check), not by refusal; without support the quad is untextured (not green)",
+    "KHR_texture_basisu/behaviour.mip-pyramid-when-minified": "the quad is magnified on screen, so only level 0 is sampled: only a decoder that fails on the mip chain is caught",
+    "KHR_texture_basisu/behaviour.ktx2-mimetype-allowed": "every asset references the KTX2 as image/ktx2 (GLB bufferView with mimeType, embedded data URI, glTF .ktx2 file)"
   },
   mutants,
   build(p, cell) {

@@ -153,19 +153,12 @@ export function catalogue(): SpecItem[] {
 
 const asWheres = (w: Where | Where[] | "implicit" | undefined): Where[] | "implicit" | undefined => (w === "implicit" || w === undefined ? w : Array.isArray(w) ? w : [w]);
 
-/**
- * TEMPORARY (khr-misc branch, until ext-infra's extension catalogue merges): `covers` ids that start with "KHR_" are not validated
- * against the catalogue and are ignored by the matrix. The owner reconciles at merge.
- */
-export const TEMP_SKIP_UNKNOWN_KHR_COVERS = true;
-const tempKhr = (id: string): boolean => TEMP_SKIP_UNKNOWN_KHR_COVERS && id.startsWith("KHR_");
-
 /** Problems with the modules' declarations (unknown ids, bad coverWhere keys / axes / values, empty selections). */
 export function coverageProblems(features: FeatureModule[] = listFeatures()): string[] {
   const known = new Set(catalogue().map((i) => i.id));
   const out: string[] = [];
   for (const f of features) {
-    for (const id of f.covers ?? []) if (!known.has(id) && !tempKhr(id)) out.push(`${f.id}: covers unknown id "${id}"`);
+    for (const id of f.covers ?? []) if (!known.has(id)) out.push(`${f.id}: covers unknown id "${id}"`);
     for (const [id, w] of Object.entries(f.coverWhere ?? {})) {
       if (!(f.covers ?? []).includes(id)) out.push(`${f.id}: coverWhere for "${id}" which is not in covers`);
       for (const one of w === "implicit" ? [] : Array.isArray(w) ? w : [w])

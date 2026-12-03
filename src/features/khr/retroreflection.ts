@@ -175,12 +175,12 @@ const dropExtension = (j: GltfJson): void => {
 };
 
 const spec: { id: ViewerId; description: string; covers: string[]; rewrite(j: GltfJson): void }[] = [
-  { id: "ignores-extension", description: "Viewer does not implement KHR_materials_retroreflection: the material renders as core metallic-roughness", covers: [`${EXT}/retroreflectionFactor`, `${EXT}/behaviour.retro-view-reflection`], rewrite: dropExtension },
-  { id: "default-one", description: "a missing retroreflectionFactor is read as 1 instead of the default 0", covers: [`${EXT}/retroreflectionFactor`], rewrite: (j) => { const e = extOf(j); e.retroreflectionFactor ??= 1; } },
+  { id: "ignores-extension", description: "Viewer does not implement KHR_materials_retroreflection: the material renders as core metallic-roughness", covers: [`${EXT}/retroreflectionFactor`, `${EXT}/behaviour.view-reflected-about-normal`], rewrite: dropExtension },
+  { id: "default-one", description: "a missing retroreflectionFactor is read as 1 instead of the default 0", covers: [`${EXT}/retroreflectionFactor`, `${EXT}/behaviour.factor-times-texture-r`], rewrite: (j) => { const e = extOf(j); e.retroreflectionFactor ??= 1; } },
   { id: "factor-ignored", description: "retroreflectionFactor is ignored (weight 1 whenever the extension is present)", covers: [`${EXT}/retroreflectionFactor`], rewrite: (j) => { const e = extOf(j); if (e.retroreflectionFactor === 0) e.retroreflectionFactor = 1; } },
   { id: "texture-ignored", description: "retroreflectionTexture is ignored: w = retroreflectionFactor everywhere", covers: [`${EXT}/retroreflectionTexture`], rewrite: (j) => { delete extOf(j).retroreflectionTexture; } },
   {
-    id: "texture-green", description: "retroreflectionTexture is read from the G channel instead of R", covers: [`${EXT}/retroreflectionTexture`, `${EXT}/behaviour.texture-red-channel`],
+    id: "texture-green", description: "retroreflectionTexture is read from the G channel instead of R", covers: [`${EXT}/retroreflectionTexture`, `${EXT}/behaviour.factor-times-texture-r`],
     rewrite: (j) => {
       const i = j.images.findIndex((x: any) => x.name === "retro_mask"); // eslint-disable-line @typescript-eslint/no-explicit-any
       if (i < 0) return;
@@ -221,17 +221,16 @@ export const retroreflectionModule: FeatureModule = registerFeature({
   extensionsUsed: [EXT, LIGHTS],
   covers: [
     `${EXT}/retroreflectionFactor`, `${EXT}/retroreflectionTexture`,
-    `${EXT}/behaviour.retro-view-reflection`, `${EXT}/behaviour.texture-red-channel`, `${EXT}/behaviour.default-no-retroreflection`
+    `${EXT}/behaviour.view-reflected-about-normal`, `${EXT}/behaviour.factor-times-texture-r`
   ],
   coverWhere: {
     [`${EXT}/retroreflectionFactor`]: { weight: ["full", "zero", "default"] },
     [`${EXT}/retroreflectionTexture`]: { weight: ["texture"] },
-    [`${EXT}/behaviour.retro-view-reflection`]: { weight: ["full", "texture"] },
-    [`${EXT}/behaviour.texture-red-channel`]: { weight: ["texture"] },
-    [`${EXT}/behaviour.default-no-retroreflection`]: { weight: ["default"] }
+    [`${EXT}/behaviour.view-reflected-about-normal`]: { weight: ["full", "texture"] },
+    [`${EXT}/behaviour.factor-times-texture-r`]: { weight: ["texture", "default"] }
   },
   coverNotes: {
-    [`${EXT}/behaviour.retro-view-reflection`]: "weak: comparePair of a bent-normal swatch against core renders (bright vs dark under a headlight); the blend magnitude between 0 and 1 is not verified",
+    [`${EXT}/behaviour.view-reflected-about-normal`]: "weak: comparePair of a bent-normal swatch against core renders (bright vs dark under a headlight); the blend magnitude between 0 and 1 is not verified",
     [`${EXT}/retroreflectionFactor`]: "weak: only the endpoints 0, 1 and the default are checked (a saturated bright / dark decision)"
   },
   mutants,

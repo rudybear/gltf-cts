@@ -469,7 +469,7 @@ const SPECS: Spec[] = [
   {
     id: "ignores-extension", cases: [...CASES],
     description: "viewer does not implement KHR_lights_punctual (or ignores the lights): nothing lights the scene",
-    covers: ["KHR_lights_punctual/behaviour.lights-rendered"],
+    covers: ["KHR_lights_punctual/behaviour.light-must-render"],
     rewrite: (j) => { delete j.extensions[EXT]; if (!Object.keys(j.extensions).length) delete j.extensions; for (const n of lightNodes(j)) delete n.extensions[EXT]; dropExt(j, EXT); }
   },
   {
@@ -481,7 +481,7 @@ const SPECS: Spec[] = [
   {
     id: "range-default-finite", cases: ["point-default"],
     description: "an absent range is taken as a finite default (2) instead of infinite",
-    covers: ["KHR_lights_punctual/behaviour.default-range-infinite"],
+    covers: ["KHR_lights_punctual/behaviour.range-cutoff"],
     rewrite: (j) => { for (const l of lightsOf(j)) l.range = 2; }
   },
   {
@@ -499,25 +499,25 @@ const SPECS: Spec[] = [
   {
     id: "spot-hard-edge-at-outer", cases: ["spot-cone"],
     description: "no penumbra: the cone is full-bright up to the outer angle (inner = outer)",
-    covers: ["KHR_lights_punctual/light.spot.innerConeAngle", "KHR_lights_punctual/behaviour.spot-smooth-falloff"],
+    covers: ["KHR_lights_punctual/light.spot.innerConeAngle", "KHR_lights_punctual/behaviour.spot-cone-falloff"],
     rewrite: (j) => { for (const l of lightsOf(j)) if (l.spot) l.spot.innerConeAngle = l.spot.outerConeAngle! - 0.002; }
   },
   {
     id: "spot-hard-edge-at-inner", cases: ["spot-cone"],
     description: "no penumbra: the cone ends at the inner angle (outer = inner)",
-    covers: ["KHR_lights_punctual/light.spot.outerConeAngle", "KHR_lights_punctual/behaviour.spot-smooth-falloff"],
+    covers: ["KHR_lights_punctual/light.spot.outerConeAngle", "KHR_lights_punctual/behaviour.spot-cone-falloff"],
     rewrite: (j) => { for (const l of lightsOf(j)) if (l.spot) l.spot.outerConeAngle = l.spot.innerConeAngle! + 0.002; }
   },
   {
     id: "spot-angles-degrees", cases: ["spot-cone", "spot-aim", "node-parent"],
     description: "the cone angles are read as degrees instead of radians (a needle-thin cone)",
-    covers: ["KHR_lights_punctual/light.spot.outerConeAngle", "KHR_lights_punctual/behaviour.spot-angles-radians"],
+    covers: ["KHR_lights_punctual/light.spot.outerConeAngle"],
     rewrite: (j) => { for (const l of lightsOf(j)) if (l.spot) for (const k of ["innerConeAngle", "outerConeAngle"] as const) if (l.spot[k] !== undefined) l.spot[k] = (l.spot[k]! * Math.PI) / 180; }
   },
   {
     id: "spot-default-outer-wide", cases: ["spot-default"],
     description: "the default outerConeAngle is taken as PI/2 instead of PI/4",
-    covers: ["KHR_lights_punctual/light.spot.outerConeAngle", "KHR_lights_punctual/behaviour.spot-defaults"],
+    covers: ["KHR_lights_punctual/light.spot.outerConeAngle", "KHR_lights_punctual/behaviour.spot-cone-angle-defaults"],
     rewrite: (j) => { for (const l of lightsOf(j)) if (l.spot) l.spot.outerConeAngle = Math.PI / 2; }
   },
   {
@@ -541,73 +541,73 @@ const SPECS: Spec[] = [
   {
     id: "direction-plus-z", cases: ["dir-default", "dir-tilt", "dir-colour", "spot-aim", "spot-cone", "spot-default", "node-parent"],
     description: "the light points along +Z instead of -Z",
-    covers: ["KHR_lights_punctual/behaviour.direction-neg-z"],
+    covers: ["KHR_lights_punctual/behaviour.default-direction-neg-z"],
     rewrite: (j) => { for (const n of lightNodes(j)) n.rotation = rv(qMul((n.rotation as Q | undefined) ?? IDENT, axisAngle("y", Math.PI))); }
   },
   {
     id: "rotation-inverted", cases: ["dir-tilt", "dir-scale", "spot-aim"],
     description: "the node rotation is applied with the opposite sign",
-    covers: ["KHR_lights_punctual/behaviour.node-transform"],
+    covers: ["KHR_lights_punctual/behaviour.light-inherits-node-transform"],
     rewrite: (j) => { for (const n of lightNodes(j)) if (n.rotation) n.rotation = rv([-n.rotation[0], -n.rotation[1], -n.rotation[2], n.rotation[3]]); }
   },
   {
     id: "rotation-ignored", cases: ["dir-tilt", "dir-scale", "spot-aim"],
     description: "the node rotation is ignored: the light always points along -Z",
-    covers: ["KHR_lights_punctual/behaviour.node-transform"],
+    covers: ["KHR_lights_punctual/behaviour.light-inherits-node-transform"],
     rewrite: (j) => { for (const n of lightNodes(j)) delete n.rotation; }
   },
   {
     id: "translation-ignored", cases: ["point-falloff", "point-range", "point-default", "spot-default", "spot-cone", "spot-aim", "multiple", "hidden-node"],
     description: "the node translation is ignored: the light sits at the origin of its parent",
-    covers: ["KHR_lights_punctual/behaviour.node-transform"],
+    covers: ["KHR_lights_punctual/behaviour.light-inherits-node-transform"],
     rewrite: (j) => { for (const n of lightNodes(j)) delete n.translation; }
   },
   {
     id: "parent-transform-ignored", cases: ["node-parent"],
     description: "the transform of the light node's parent is ignored (only the local transform applies)",
-    covers: ["KHR_lights_punctual/behaviour.node-transform"],
+    covers: ["KHR_lights_punctual/behaviour.light-inherits-node-transform"],
     rewrite: (j) => { for (const n of j.nodes) if (String(n.name).startsWith("light.0.parent")) { delete n.translation; delete n.rotation; delete n.scale; } }
   },
   {
     id: "scale-scales-range", cases: ["point-scale-down", "point-scale-up"],
     description: "the node's world scale is applied to the light's range",
-    covers: ["KHR_lights_punctual/behaviour.scale-ignored"],
+    covers: ["KHR_lights_punctual/behaviour.properties-ignore-node-scale"],
     rewrite: (j) => { for (const n of lightNodes(j)) { const d = defOf(j, n); if (d.range !== undefined) d.range = r6(d.range * sOf(n)); } }
   },
   {
     id: "scale-scales-intensity", cases: ["dir-scale"],
     description: "the node's world scale multiplies the light's intensity",
-    covers: ["KHR_lights_punctual/behaviour.scale-ignored"],
+    covers: ["KHR_lights_punctual/behaviour.properties-ignore-node-scale"],
     rewrite: (j) => { for (const n of lightNodes(j)) { const d = defOf(j, n); d.intensity = r6((d.intensity ?? 1) * sOf(n)); } }
   },
   {
     id: "falloff-linear", cases: ["point-falloff"],
     description: "attenuation goes like 1/d instead of 1/d^2",
-    covers: ["KHR_lights_punctual/behaviour.inverse-square"],
+    covers: ["KHR_lights_punctual/behaviour.inverse-square-attenuation"],
     rewrite: bakeGain({ falloff: "inv1" }), opts: { falloff: "inv1" }
   },
   {
     id: "falloff-none", cases: ["point-falloff"],
     description: "no distance attenuation at all",
-    covers: ["KHR_lights_punctual/behaviour.inverse-square"],
+    covers: ["KHR_lights_punctual/behaviour.inverse-square-attenuation"],
     rewrite: bakeGain({ falloff: "none" }), opts: { falloff: "none" }
   },
   {
     id: "only-first-light", cases: ["multiple"],
     description: "only the first light of the lights array is used (the node.light index is ignored)",
-    covers: ["KHR_lights_punctual/node.light", "KHR_lights_punctual/behaviour.multiple-lights"],
+    covers: ["KHR_lights_punctual/behaviour.light-must-render"],
     rewrite: (j) => { for (const n of lightNodes(j)) n.extensions[EXT].light = 0; }
   },
   {
     id: "only-last-light", cases: ["multiple"],
     description: "only the last light of the lights array is used",
-    covers: ["KHR_lights_punctual/node.light", "KHR_lights_punctual/behaviour.multiple-lights"],
+    covers: ["KHR_lights_punctual/behaviour.light-must-render"],
     rewrite: (j) => { const last = lightsOf(j).length - 1; for (const n of lightNodes(j)) n.extensions[EXT].light = last; }
   },
   {
     id: "ignores-node-visibility", cases: ["hidden-node"],
     description: "KHR_node_visibility visible=false is not applied to the light on that node",
-    covers: ["KHR_lights_punctual/behaviour.hidden-node-light-off"],
+    covers: [],
     rewrite: (j) => { for (const n of j.nodes) if (n.extensions?.[VIS]) delete n.extensions[VIS]; }
   }
 ];
@@ -634,9 +634,9 @@ const mutants: Mutant[] = SPECS.map((s) => ({
   rewrite: (j, p) => s.rewrite(j, p)
 }));
 
-const allCovers = ["light.type=directional", "light.type=point", "light.type=spot", "light.color", "light.intensity", "light.range", "light.spot.innerConeAngle", "light.spot.outerConeAngle", "node.light",
-  "behaviour.lights-rendered", "behaviour.direction-neg-z", "behaviour.node-transform", "behaviour.scale-ignored", "behaviour.intensity-units", "behaviour.inverse-square", "behaviour.range-cutoff",
-  "behaviour.default-range-infinite", "behaviour.spot-smooth-falloff", "behaviour.spot-angles-radians", "behaviour.spot-defaults", "behaviour.multiple-lights", "behaviour.hidden-node-light-off"].map((x) => `KHR_lights_punctual/${x}`);
+const allCovers = ["light.type=directional", "light.type=point", "light.type=spot", "light.color", "light.intensity", "light.range", "light.spot.innerConeAngle", "light.spot.outerConeAngle", 
+  "behaviour.light-must-render", "behaviour.default-direction-neg-z", "behaviour.light-inherits-node-transform", "behaviour.properties-ignore-node-scale", "behaviour.intensity-units", "behaviour.inverse-square-attenuation", "behaviour.range-cutoff",
+  "behaviour.range-cutoff", "behaviour.spot-cone-falloff", "behaviour.spot-cone-angle-defaults"].filter((x, i, a) => a.indexOf(x) === i).map((x) => `KHR_lights_punctual/${x}`);
 const K = (x: string) => `KHR_lights_punctual/${x}`;
 
 export const lightsPunctualModule: FeatureModule = registerFeature({
@@ -658,25 +658,19 @@ export const lightsPunctualModule: FeatureModule = registerFeature({
     [K("light.range")]: { case: ["point-range", "point-scale-down", "point-scale-up", "multiple", "hidden-node"] },
     [K("light.spot.innerConeAngle")]: { case: ["spot-cone"] },
     [K("light.spot.outerConeAngle")]: { case: ["spot-cone", "spot-default"] },
-    [K("node.light")]: { case: ["multiple"] },
-    [K("behaviour.lights-rendered")]: {},
-    [K("behaviour.direction-neg-z")]: { case: ["dir-default", "dir-tilt", "spot-aim"] },
-    [K("behaviour.node-transform")]: { case: ["dir-tilt", "spot-aim", "node-parent", "point-falloff"] },
-    [K("behaviour.scale-ignored")]: { case: ["dir-scale", "point-scale-down", "point-scale-up"] },
+    [K("behaviour.light-must-render")]: {},
+    [K("behaviour.default-direction-neg-z")]: { case: ["dir-default", "dir-tilt", "spot-aim"] },
+    [K("behaviour.light-inherits-node-transform")]: { case: ["dir-tilt", "spot-aim", "node-parent", "point-falloff"] },
+    [K("behaviour.properties-ignore-node-scale")]: { case: ["dir-scale", "point-scale-down", "point-scale-up"] },
     [K("behaviour.intensity-units")]: { case: ["dir-tilt", "dir-scale"] },
-    [K("behaviour.inverse-square")]: { case: ["point-falloff"] },
-    [K("behaviour.range-cutoff")]: { case: ["point-range"] },
-    [K("behaviour.default-range-infinite")]: { case: ["point-default"] },
-    [K("behaviour.spot-smooth-falloff")]: { case: ["spot-cone"] },
-    [K("behaviour.spot-angles-radians")]: { case: ["spot-cone", "spot-aim", "node-parent"] },
-    [K("behaviour.spot-defaults")]: { case: ["spot-default"] },
-    [K("behaviour.multiple-lights")]: { case: ["multiple"] },
-    [K("behaviour.hidden-node-light-off")]: { case: ["hidden-node"] }
+    [K("behaviour.inverse-square-attenuation")]: { case: ["point-falloff"] },
+    [K("behaviour.range-cutoff")]: { case: ["point-range", "point-default"] },
+    [K("behaviour.spot-cone-falloff")]: { case: ["spot-cone"] },
+    [K("behaviour.spot-cone-angle-defaults")]: { case: ["spot-default"] }
   },
   coverNotes: {
-    [K("behaviour.spot-smooth-falloff")]: "only that a penumbra exists (probes at f = 0.92 lit, 0.15 dark); the exact curve is not normative and engines differ",
+    [K("behaviour.spot-cone-falloff")]: "only that a penumbra exists (probes at f = 0.92 lit, 0.15 dark); the exact curve is not normative and engines differ",
     [K("behaviour.intensity-units")]: "lux / candela are checked as x PI and / PI mutants of a matte Lambert probe; absolute photometric units cannot be verified further",
-    [K("behaviour.hidden-node-light-off")]: "needs KHR_node_visibility in the viewer too"
   },
   mutants,
   finalize(p, doc) {

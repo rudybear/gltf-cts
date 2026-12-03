@@ -68,26 +68,23 @@ export const dracoModule: FeatureModule = registerFeature({
   lighting: litIf((p) => hasSem(p, "NORMAL")),
   covers: [
     "KHR_draco_mesh_compression/bufferView", "KHR_draco_mesh_compression/attributes",
-    "KHR_draco_mesh_compression/behaviour.decoded-data-replaces-accessors", "KHR_draco_mesh_compression/behaviour.attribute-ids",
-    "KHR_draco_mesh_compression/behaviour.additional-attributes-uncompressed", "KHR_draco_mesh_compression/behaviour.optional-fallback",
-    "KHR_draco_mesh_compression/behaviour.required-no-fallback", "KHR_draco_mesh_compression/behaviour.mode-triangles",
-    "KHR_draco_mesh_compression/behaviour.attributes-position", "KHR_draco_mesh_compression/behaviour.attributes-normal",
-    "KHR_draco_mesh_compression/behaviour.attributes-texcoord", "KHR_draco_mesh_compression/behaviour.attributes-color"
+    "KHR_draco_mesh_compression/behaviour.decode-before-accessors", "KHR_draco_mesh_compression/behaviour.attribute-id-mapping",
+    "KHR_draco_mesh_compression/behaviour.extra-attributes-loaded-normally", "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode",
+    "KHR_draco_mesh_compression/behaviour.required-when-no-uncompressed-fallback", "KHR_draco_mesh_compression/behaviour.required-primitive-only-draco-data",
+    "KHR_draco_mesh_compression/behaviour.mode-triangles-or-strip"
   ],
   coverWhere: {
-    "KHR_draco_mesh_compression/behaviour.attribute-ids": { ids: ["reversed"] },
-    "KHR_draco_mesh_compression/behaviour.additional-attributes-uncompressed": { attrs: ["pos"] },
-    "KHR_draco_mesh_compression/behaviour.optional-fallback": { form: ["decoy"] },
-    "KHR_draco_mesh_compression/behaviour.required-no-fallback": { form: ["required"] },
-    "KHR_draco_mesh_compression/behaviour.attributes-normal": { attrs: ["posNormalUv", "all"] },
-    "KHR_draco_mesh_compression/behaviour.attributes-texcoord": { attrs: ["posUv", "posNormalUv", "posUvColor", "all"] },
-    "KHR_draco_mesh_compression/behaviour.attributes-color": { attrs: ["posUvColor", "all"] }
+    "KHR_draco_mesh_compression/behaviour.attribute-id-mapping": { ids: ["reversed"] },
+    "KHR_draco_mesh_compression/behaviour.extra-attributes-loaded-normally": { attrs: ["pos"] },
+    "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode": { form: ["decoy"] },
+    "KHR_draco_mesh_compression/behaviour.required-when-no-uncompressed-fallback": { form: ["required"] },
+    "KHR_draco_mesh_compression/behaviour.required-primitive-only-draco-data": { form: ["required"] }
   },
   coverNotes: {
-    "KHR_draco_mesh_compression/behaviour.attributes-normal": "the decoded normals are only visible through the lit shading (front-facing normals = lit green, the decoy's normals face away): weak, a viewer that drops NORMAL and uses the flat geometric normal still shows green",
-    "KHR_draco_mesh_compression/behaviour.mode-triangles": "TRIANGLES only: the generator cannot encode a TRIANGLE_STRIP with a defined face order (see the README engine findings)",
-    "KHR_draco_mesh_compression/behaviour.required-no-fallback": "a viewer without the decoder must refuse: the harness sees no green (the asset fails to load), not a distinct 'refused' outcome",
-    "KHR_draco_mesh_compression/behaviour.optional-fallback": "the fallback accessors are a deliberate DECOY (the spec's non-normative advice is equivalent data): proves which data the viewer used"
+    "KHR_draco_mesh_compression/attributes": "POSITION is always compressed; NORMAL / TEXCOORD_0 / COLOR_0 are compressed in the multi-attribute permutations. Decoded normals are only visible through the lit shading (front-facing normals = lit green, the decoy's normals face away): weak, a viewer that drops NORMAL and uses the flat geometric normal still shows green",
+    "KHR_draco_mesh_compression/behaviour.mode-triangles-or-strip": "TRIANGLES only: the generator cannot encode a TRIANGLE_STRIP with a defined face order (see the README engine findings)",
+    "KHR_draco_mesh_compression/behaviour.required-when-no-uncompressed-fallback": "a viewer without the decoder must refuse: the harness sees no green (the asset fails to load), not a distinct 'refused' outcome",
+    "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode": "the fallback accessors are a deliberate DECOY (the spec's non-normative advice is equivalent data): proves which data the viewer used"
   },
   mutants: [
     mutant({

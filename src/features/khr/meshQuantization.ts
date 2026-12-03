@@ -366,13 +366,13 @@ function effective(id: Viewer, p: Params): boolean {
 }
 
 const SPEC: { id: Viewer; description: string; covers: string[] }[] = [
-  { id: "ignores-normalized", description: "accessor.normalized is ignored: normalized integers are read as raw integers (positions / UVs / deltas are 127x .. 65535x too big)", covers: ["KHR_mesh_quantization/behaviour.signed-normalized-decoding", "KHR_mesh_quantization/behaviour.unsigned-normalized-decoding"] },
-  { id: "treats-as-normalized", description: "non-normalized integers are treated as normalized (value / 127 .. 65535): the quantized range collapses", covers: ["KHR_mesh_quantization/behaviour.integer-values-not-normalized"] },
-  { id: "signed-read-as-unsigned", description: "BYTE / SHORT data is read as UNSIGNED_BYTE / UNSIGNED_SHORT (negative values wrap)", covers: ["KHR_mesh_quantization/behaviour.signed-types"] },
-  { id: "unsigned-read-as-signed", description: "UNSIGNED_BYTE / UNSIGNED_SHORT data is read as BYTE / SHORT (large values turn negative)", covers: ["KHR_mesh_quantization/behaviour.unsigned-types"] },
-  { id: "ignores-dequantization", description: "the dequantization transform is dropped: node scale + translation (position, morph), inverseBindMatrices (skin) or KHR_texture_transform (texcoord) are ignored", covers: ["KHR_mesh_quantization/behaviour.dequantization-node-transform", "KHR_mesh_quantization/behaviour.dequantization-inverse-bind-matrices", "KHR_mesh_quantization/behaviour.dequantization-texture-transform"] },
-  { id: "ignores-stride-padding", description: "elements are read tightly packed although each element is padded to 4 bytes (BYTE VEC3 stride 4, SHORT VEC3 stride 8)", covers: ["KHR_mesh_quantization/behaviour.element-4byte-alignment"] },
-  { id: "ignores-attribute", description: "a quantized NORMAL / TANGENT attribute is ignored (flat +Z normal / tangents generated from the UVs)", covers: ["KHR_mesh_quantization/behaviour.normal-types", "KHR_mesh_quantization/behaviour.tangent-types"] }
+  { id: "ignores-normalized", description: "accessor.normalized is ignored: normalized integers are read as raw integers (positions / UVs / deltas are 127x .. 65535x too big)", covers: ["KHR_mesh_quantization/behaviour.normalized-int-decoding"] },
+  { id: "treats-as-normalized", description: "non-normalized integers are treated as normalized (value / 127 .. 65535): the quantized range collapses", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
+  { id: "signed-read-as-unsigned", description: "BYTE / SHORT data is read as UNSIGNED_BYTE / UNSIGNED_SHORT (negative values wrap)", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
+  { id: "unsigned-read-as-signed", description: "UNSIGNED_BYTE / UNSIGNED_SHORT data is read as BYTE / SHORT (large values turn negative)", covers: ["KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types"] },
+  { id: "ignores-dequantization", description: "the dequantization transform is dropped: node scale + translation (position, morph), inverseBindMatrices (skin) or KHR_texture_transform (texcoord) are ignored", covers: ["KHR_mesh_quantization/behaviour.position-dequant-node-transform", "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind", "KHR_mesh_quantization/behaviour.texcoord-dequant-via-texture-transform"] },
+  { id: "ignores-stride-padding", description: "elements are read tightly packed although each element is padded to 4 bytes (BYTE VEC3 stride 4, SHORT VEC3 stride 8)", covers: ["KHR_mesh_quantization/behaviour.four-byte-element-alignment"] },
+  { id: "ignores-attribute", description: "a quantized NORMAL / TANGENT attribute is ignored (flat +Z normal / tangents generated from the UVs)", covers: ["KHR_mesh_quantization/behaviour.normal-tangent-normalized-types"] }
 ];
 export const mutants: Mutant[] = SPEC.map((s) => ({
   id: s.id,
@@ -404,42 +404,36 @@ export const meshQuantizationModule: FeatureModule = registerFeature({
   oracle: "occlude",
   lighting: (p) => (p.attr === "normal" || p.attr === "tangent" ? "lit" : undefined),
   extensionsUsed: [EXT],
+  extensionsRequired: [EXT],
   covers: [
-    "KHR_mesh_quantization/behaviour.position-types", "KHR_mesh_quantization/behaviour.texcoord-types", "KHR_mesh_quantization/behaviour.normal-types",
-    "KHR_mesh_quantization/behaviour.tangent-types", "KHR_mesh_quantization/behaviour.morph-target-types", "KHR_mesh_quantization/behaviour.required-extension",
-    "KHR_mesh_quantization/behaviour.dequantization-node-transform", "KHR_mesh_quantization/behaviour.dequantization-texture-transform",
-    "KHR_mesh_quantization/behaviour.dequantization-inverse-bind-matrices", "KHR_mesh_quantization/behaviour.signed-normalized-decoding",
-    "KHR_mesh_quantization/behaviour.unsigned-normalized-decoding", "KHR_mesh_quantization/behaviour.integer-values-not-normalized",
-    "KHR_mesh_quantization/behaviour.signed-types", "KHR_mesh_quantization/behaviour.unsigned-types", "KHR_mesh_quantization/behaviour.element-4byte-alignment"
+    "KHR_mesh_quantization/behaviour.position-integer-types", "KHR_mesh_quantization/behaviour.texcoord-integer-types", "KHR_mesh_quantization/behaviour.normal-tangent-normalized-types",
+    "KHR_mesh_quantization/behaviour.morph-target-types", "KHR_mesh_quantization/behaviour.must-be-required",
+    "KHR_mesh_quantization/behaviour.position-dequant-node-transform", "KHR_mesh_quantization/behaviour.texcoord-dequant-via-texture-transform",
+    "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind", "KHR_mesh_quantization/behaviour.normalized-int-decoding",
+    "KHR_mesh_quantization/behaviour.four-byte-element-alignment"
   ],
   coverWhere: {
-    "KHR_mesh_quantization/behaviour.position-types": { attr: ["position", "skin"] },
-    "KHR_mesh_quantization/behaviour.texcoord-types": { attr: ["texcoord"] },
-    "KHR_mesh_quantization/behaviour.normal-types": { attr: ["normal"] },
-    "KHR_mesh_quantization/behaviour.tangent-types": { attr: ["tangent"] },
+    "KHR_mesh_quantization/behaviour.position-integer-types": { attr: ["position", "skin"] },
+    "KHR_mesh_quantization/behaviour.texcoord-integer-types": { attr: ["texcoord"] },
+    "KHR_mesh_quantization/behaviour.normal-tangent-normalized-types": { attr: ["normal", "tangent"] },
     "KHR_mesh_quantization/behaviour.morph-target-types": { attr: ["morph"] },
-    "KHR_mesh_quantization/behaviour.required-extension": "implicit",
-    "KHR_mesh_quantization/behaviour.dequantization-node-transform": { attr: ["position", "morph"] },
-    "KHR_mesh_quantization/behaviour.dequantization-texture-transform": { attr: ["texcoord"], xform: ["dequant"] },
-    "KHR_mesh_quantization/behaviour.dequantization-inverse-bind-matrices": { attr: ["skin"] },
-    "KHR_mesh_quantization/behaviour.signed-normalized-decoding": { type: ["i8n", "i16n"] },
-    "KHR_mesh_quantization/behaviour.unsigned-normalized-decoding": { type: ["u8n", "u16n"] },
-    "KHR_mesh_quantization/behaviour.integer-values-not-normalized": { type: ["i8", "u8", "i16", "u16"] },
-    "KHR_mesh_quantization/behaviour.signed-types": { type: ["i8", "i8n", "i16", "i16n"] },
-    "KHR_mesh_quantization/behaviour.unsigned-types": { type: ["u8", "u8n", "u16", "u16n"] },
-    "KHR_mesh_quantization/behaviour.element-4byte-alignment": [{ attr: ["position", "skin", "morph"] }, { attr: ["texcoord"], type: ["i8", "i8n", "u8", "u8n"] }]
+    "KHR_mesh_quantization/behaviour.must-be-required": "implicit",
+    "KHR_mesh_quantization/behaviour.position-dequant-node-transform": { attr: ["position", "morph"] },
+    "KHR_mesh_quantization/behaviour.texcoord-dequant-via-texture-transform": { attr: ["texcoord"], xform: ["dequant"] },
+    "KHR_mesh_quantization/behaviour.position-dequant-inverse-bind": { attr: ["skin"] },
+    "KHR_mesh_quantization/behaviour.normalized-int-decoding": { type: ["i8n", "i16n", "u8n", "u16n"] },
+    "KHR_mesh_quantization/behaviour.four-byte-element-alignment": [{ attr: ["position", "skin", "morph"] }, { attr: ["texcoord"], type: ["i8", "i8n", "u8", "u8n"] }]
   },
   coverNotes: {
-    "KHR_mesh_quantization/behaviour.required-extension": "the extension is listed in extensionsRequired; a viewer without it must refuse (not tested: every engine supports it, and the unsupported case is covered by ext.required)",
-    "KHR_mesh_quantization/behaviour.signed-normalized-decoding": "positions are only checked to ~0.3% (a divisor of 128 instead of 127 moves a vertex < 1 pixel); NORMAL / TANGENT compare shading",
-    "KHR_mesh_quantization/behaviour.normal-types": "a wrong normalization divisor is hidden by the shader's renormalization; the mutants are sign / attribute handling",
-    "KHR_mesh_quantization/behaviour.element-4byte-alignment": "checked on the geometric cells (VEC3 byte / short, VEC2 byte); VEC2 short is naturally aligned and the lit NORMAL / TANGENT swatches carry one constant vector, so a garbled stride stays below the pair tolerance"
+    "KHR_mesh_quantization/behaviour.must-be-required": "the extension is listed in extensionsRequired; a viewer without it must refuse (not tested: every engine supports it, and the unsupported case is covered by ext.required)",
+    "KHR_mesh_quantization/behaviour.normalized-int-decoding": "positions are only checked to ~0.3% (a divisor of 128 instead of 127 moves a vertex < 1 pixel); NORMAL / TANGENT compare shading",
+    "KHR_mesh_quantization/behaviour.normal-tangent-normalized-types": "a wrong normalization divisor is hidden by the shader's renormalization; the mutants are sign / attribute handling",
+    "KHR_mesh_quantization/behaviour.four-byte-element-alignment": "checked on the geometric cells (VEC3 byte / short, VEC2 byte); VEC2 short is naturally aligned and the lit NORMAL / TANGENT swatches carry one constant vector, so a garbled stride stays below the pair tolerance"
   },
   mutants,
   build(p, cell) {
     const a = attrOf(p);
     const doc = cell.scene.doc;
-    doc.json.extensionsRequired = [EXT];
     if (a === "texcoord" && p.xform === "dequant") doc.json.extensionsUsed = [EXT, EXT_TT];
     if (a === "normal" || a === "tangent") { buildLit(cell, a, p.type as QT); return; }
     addXPlate(cell);

@@ -26,7 +26,9 @@ export interface FlagSpec {
 const payload = (kind: string, prop: string): Record<string, unknown> | undefined => (kind === "none" ? undefined : kind === "absent" ? {} : { [prop]: kind === "true" });
 
 export function flagModule(s: FlagSpec): FeatureModule {
-  const covers = [`${s.ext}/${s.prop}`, `${s.ext}/behaviour.no-visual-effect`, `${s.ext}/behaviour.hierarchy-inheritance`, `${s.ext}/behaviour.default-true`];
+  const INHERIT = `${s.ext}/behaviour.ancestor-un${s.prop}-propagates`;
+  const DEFAULT = `${s.ext}/behaviour.default-${s.prop}`;
+  const covers = [`${s.ext}/${s.prop}`, INHERIT, DEFAULT];
   /** Nodes whose own extension value (after the default rule) makes them unselectable/unhoverable, and whether an ancestor does. */
   const flagged = (j: GltfJson, i: number, want: (v: any) => boolean) => want(j.nodes[i].extensions?.[s.ext]); // eslint-disable-line @typescript-eslint/no-explicit-any
   /** Rewrite of a viewer that maps the flag to visibility: `hides(node ext)` nodes lose their mesh (`subtree`: and all descendants). */
@@ -56,15 +58,13 @@ export function flagModule(s: FlagSpec): FeatureModule {
     covers,
     coverWhere: {
       [`${s.ext}/${s.prop}`]: [{ self: ["true", "false"] }, { ancestor: ["true", "false"] }],
-      [`${s.ext}/behaviour.hierarchy-inheritance`]: { ancestor: ["false"] },
-      [`${s.ext}/behaviour.default-true`]: [{ self: ["absent"] }, { ancestor: ["absent"] }],
-      [`${s.ext}/behaviour.no-visual-effect`]: "implicit"
+      [INHERIT]: { ancestor: ["false"] },
+      [DEFAULT]: [{ self: ["absent"] }, { ancestor: ["absent"] }]
     },
     coverNotes: {
       [`${s.ext}/${s.prop}`]: `only "the property is accepted and has no rendering effect" is testable here (the ${s.noun} action itself is host-defined, spec "${s.specLines}"); a viewer that maps it to visibility is caught by the hides-* mutants`,
-      [`${s.ext}/behaviour.hierarchy-inheritance`]: `the inherited false is only visible through the mutant that hides the whole subtree; a viewer that fails to inherit shows the same picture (not observable without a ${s.noun} action)`,
-      [`${s.ext}/behaviour.default-true`]: "an extension object without the property must read as true: observable only through the mutant that reads it as false and hides the node",
-      [`${s.ext}/behaviour.no-visual-effect`]: "every asset contains it; mutants: drops-asset and the hides-* family"
+      [INHERIT]: `the inherited false is only visible through the mutant that hides the whole subtree; a viewer that fails to inherit shows the same picture (not observable without a ${s.noun} action)`,
+      [DEFAULT]: "an extension object without the property must read as true: observable only through the mutant that reads it as false and hides the node"
     },
     extensionsUsed: [s.ext],
     build(_p, cell) {

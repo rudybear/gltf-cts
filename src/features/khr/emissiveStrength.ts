@@ -99,9 +99,9 @@ const effective = (id: Viewer, p: Params): boolean => {
 };
 const SPEC: { id: Viewer; description: string; covers: string[] }[] = [
   { id: "ignores-extension", description: "Viewer does not implement KHR_materials_emissive_strength: strength 1 (the core, clamped emissive)", covers: ["KHR_materials_emissive_strength/emissiveStrength"] },
-  { id: "strength-at-least-one", description: "Viewer clamps the strength to >= 1: strengths below one leave the full emissive", covers: ["KHR_materials_emissive_strength/behaviour.strength-below-one"] },
-  { id: "scales-base-colour", description: "The strength multiplies the base colour instead of the emissive term only", covers: ["KHR_materials_emissive_strength/behaviour.emissive-only"] },
-  { id: "default-zero", description: "A missing emissiveStrength is read as 0 instead of the default 1.0", covers: ["KHR_materials_emissive_strength/behaviour.default-one"] }
+  { id: "strength-at-least-one", description: "Viewer clamps the strength to >= 1: strengths below one leave the full emissive", covers: ["KHR_materials_emissive_strength/behaviour.multiplies-emissive"] },
+  { id: "scales-base-colour", description: "The strength multiplies the base colour instead of the emissive term only", covers: ["KHR_materials_emissive_strength/behaviour.multiplies-emissive"] },
+  { id: "default-zero", description: "A missing emissiveStrength is read as 0 instead of the default 1.0", covers: ["KHR_materials_emissive_strength/behaviour.multiplies-emissive"] }
 ];
 const mutants: Mutant[] = SPEC.map((s) => ({
   id: s.id,
@@ -122,20 +122,9 @@ export const emissiveStrengthModule: FeatureModule = registerFeature({
   valid: (p) => (ALLOWED[p.kind as Kind].includes(strengthOf(p)) ? true : "the strength is fixed per design (see the module header)"),
   oracle: "occlude",
   extensionsUsed: [EXT],
-  covers: [
-    "KHR_materials_emissive_strength/emissiveStrength", "KHR_materials_emissive_strength/behaviour.strength-above-one", "KHR_materials_emissive_strength/behaviour.strength-below-one",
-    "KHR_materials_emissive_strength/behaviour.emissive-only", "KHR_materials_emissive_strength/behaviour.default-one", "KHR_materials_emissive_strength/behaviour.emissive-texture"
-  ],
-  coverWhere: {
-    "KHR_materials_emissive_strength/behaviour.strength-above-one": { kind: ["factor", "texture"] },
-    "KHR_materials_emissive_strength/behaviour.strength-below-one": { kind: ["down"] },
-    "KHR_materials_emissive_strength/behaviour.emissive-only": { kind: ["factor", "texture", "down"] },
-    "KHR_materials_emissive_strength/behaviour.default-one": { kind: ["default"] },
-    "KHR_materials_emissive_strength/behaviour.emissive-texture": { kind: ["texture"] }
-  },
+  covers: ["KHR_materials_emissive_strength/emissiveStrength", "KHR_materials_emissive_strength/behaviour.multiplies-emissive"],
   coverNotes: {
-    "KHR_materials_emissive_strength/behaviour.strength-above-one": "the staging has no tone mapping and no bloom: only the clamp of the emissive term is observable (a strength of 2 and 1000 look alike once clamped); the amount of HDR light is not measurable from a render",
-    "KHR_materials_emissive_strength/behaviour.emissive-only": "the base colour is deliberately non-zero so a viewer that scales the wrong term shows it"
+    "KHR_materials_emissive_strength/behaviour.multiplies-emissive": "the staging has no tone mapping and no bloom: only the clamp of the emissive term is observable (a strength of 2 and 1000 look alike once clamped); the amount of HDR light is not measurable from a render. The base colour is deliberately non-zero so a viewer that scales the wrong term shows it"
   },
   mutants,
   build

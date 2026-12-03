@@ -158,15 +158,15 @@ function effective(id: Viewer, p: Params): boolean {
 }
 
 const SPEC: { id: Viewer; description: string; covers: string[] }[] = [
-  { id: "ignores-extension", description: "Viewer does not implement KHR_materials_unlit: the core PBR fallback is shaded and the red emissive decoy is added", covers: ["KHR_materials_unlit/behaviour.unlit-shading", "KHR_materials_unlit/behaviour.ignores-emissive"] },
-  { id: "applies-lighting", description: "An 'unlit' viewer that still shades the base colour with the scene lights (a tilted plate goes dark)", covers: ["KHR_materials_unlit/behaviour.unlit-shading"] },
-  { id: "applies-metallic", description: "An 'unlit' viewer that still applies metallicFactor (no diffuse colour): the plate turns black", covers: ["KHR_materials_unlit/behaviour.ignores-metallic-roughness"] },
-  { id: "applies-occlusion", description: "An 'unlit' viewer that still applies occlusionTexture: the plate turns black", covers: ["KHR_materials_unlit/behaviour.ignores-occlusion"] },
-  { id: "ignores-vertex-colour", description: "Vertex colours (COLOR_0) are ignored on an unlit material", covers: ["KHR_materials_unlit/behaviour.vertex-colour"] },
-  { id: "ignores-baseColorTexture", description: "baseColorTexture is ignored on an unlit material", covers: ["KHR_materials_unlit/behaviour.base-color-term"] },
-  { id: "ignores-alpha", description: "alphaMode / alpha are ignored on an unlit material: the alpha-0 red decoy is drawn", covers: ["KHR_materials_unlit/behaviour.alpha-applies"] },
-  { id: "ignores-doubleSided", description: "doubleSided is ignored on an unlit material: single-sided back faces are drawn", covers: ["KHR_materials_unlit/behaviour.double-sided-applies"] },
-  { id: "culls-unlit-back-faces", description: "Back faces of unlit materials are always culled although doubleSided is true", covers: ["KHR_materials_unlit/behaviour.double-sided-applies"] }
+  { id: "ignores-extension", description: "Viewer does not implement KHR_materials_unlit: the core PBR fallback is shaded and the red emissive decoy is added", covers: ["KHR_materials_unlit/behaviour.constant-shading", "KHR_materials_unlit/behaviour.ignores-other-pbr-properties"] },
+  { id: "applies-lighting", description: "An 'unlit' viewer that still shades the base colour with the scene lights (a tilted plate goes dark)", covers: ["KHR_materials_unlit/behaviour.constant-shading"] },
+  { id: "applies-metallic", description: "An 'unlit' viewer that still applies metallicFactor (no diffuse colour): the plate turns black", covers: ["KHR_materials_unlit/behaviour.ignores-other-pbr-properties"] },
+  { id: "applies-occlusion", description: "An 'unlit' viewer that still applies occlusionTexture: the plate turns black", covers: ["KHR_materials_unlit/behaviour.ignores-other-pbr-properties"] },
+  { id: "ignores-vertex-colour", description: "Vertex colours (COLOR_0) are ignored on an unlit material", covers: ["KHR_materials_unlit/behaviour.constant-shading"] },
+  { id: "ignores-baseColorTexture", description: "baseColorTexture is ignored on an unlit material", covers: ["KHR_materials_unlit/behaviour.constant-shading"] },
+  { id: "ignores-alpha", description: "alphaMode / alpha are ignored on an unlit material: the alpha-0 red decoy is drawn", covers: ["KHR_materials_unlit/behaviour.alpha-and-double-sided-apply"] },
+  { id: "ignores-doubleSided", description: "doubleSided is ignored on an unlit material: single-sided back faces are drawn", covers: ["KHR_materials_unlit/behaviour.alpha-and-double-sided-apply"] },
+  { id: "culls-unlit-back-faces", description: "Back faces of unlit materials are always culled although doubleSided is true", covers: ["KHR_materials_unlit/behaviour.alpha-and-double-sided-apply"] }
 ];
 const mutants: Mutant[] = SPEC.map((s) => ({
   id: s.id,
@@ -189,24 +189,16 @@ export const unlitModule: FeatureModule = registerFeature({
   lighting: () => "lit",
   extensionsUsed: [EXT],
   covers: [
-    "KHR_materials_unlit/behaviour.unlit-shading", "KHR_materials_unlit/behaviour.ignores-emissive", "KHR_materials_unlit/behaviour.ignores-metallic-roughness",
-    "KHR_materials_unlit/behaviour.ignores-occlusion", "KHR_materials_unlit/behaviour.vertex-colour", "KHR_materials_unlit/behaviour.base-color-term",
-    "KHR_materials_unlit/behaviour.alpha-applies", "KHR_materials_unlit/behaviour.double-sided-applies", "KHR_materials_unlit/behaviour.fallback-pbr"
+    "KHR_materials_unlit/behaviour.constant-shading", "KHR_materials_unlit/behaviour.ignores-other-pbr-properties",
+    "KHR_materials_unlit/behaviour.alpha-and-double-sided-apply", "KHR_materials_unlit/behaviour.pbr-fallback-for-unsupported"
   ],
   coverWhere: {
-    "KHR_materials_unlit/behaviour.unlit-shading": { case: ["factor", "vertexColor", "metallic", "occlusion"], shape: ["tilted"] },
-    "KHR_materials_unlit/behaviour.ignores-emissive": "implicit",
-    "KHR_materials_unlit/behaviour.ignores-metallic-roughness": { case: ["metallic"] },
-    "KHR_materials_unlit/behaviour.ignores-occlusion": { case: ["occlusion"] },
-    "KHR_materials_unlit/behaviour.vertex-colour": { case: ["vertexColor", "product"] },
-    "KHR_materials_unlit/behaviour.base-color-term": { case: ["factor", "texture", "vertexColor", "product"] },
-    "KHR_materials_unlit/behaviour.alpha-applies": { case: ["alphaMask", "alphaBlend"] },
-    "KHR_materials_unlit/behaviour.double-sided-applies": { case: ["backCulled", "backShown"] },
-    "KHR_materials_unlit/behaviour.fallback-pbr": "implicit"
+    "KHR_materials_unlit/behaviour.alpha-and-double-sided-apply": { case: ["alphaMask", "alphaBlend", "backCulled", "backShown"] },
+    "KHR_materials_unlit/behaviour.pbr-fallback-for-unsupported": "implicit"
   },
   coverNotes: {
-    "KHR_materials_unlit/behaviour.ignores-emissive": "caught by ignores-extension only: an engine that implements unlit AND adds emissive is a real-renderer finding, not a declared mutant (it cannot be written as a JSON rewrite, the renderers' own unlit paths decide)",
-    "KHR_materials_unlit/behaviour.fallback-pbr": "the optional extension: without it every cell shows the PBR fallback (red emissive decoy); the extension is not required, so a viewer lacking it renders the fallback and the cell is red by design"
+    "KHR_materials_unlit/behaviour.ignores-other-pbr-properties": "emissive: caught by ignores-extension only: an engine that implements unlit AND adds emissive is a real-renderer finding, not a declared mutant (it cannot be written as a JSON rewrite, the renderers' own unlit paths decide)",
+    "KHR_materials_unlit/behaviour.pbr-fallback-for-unsupported": "the optional extension: without it every cell shows the PBR fallback (red emissive decoy); the extension is not required, so a viewer lacking it renders the fallback and the cell is red by design"
   },
   mutants,
   build
