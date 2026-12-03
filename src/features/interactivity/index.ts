@@ -47,6 +47,7 @@ export const interactivityMathEdge = defineGridModule({
   cells: () => cellsOf(vectorSpecs(), true)
 });
 import "./scenarios";
+import "./inputSmoke";
 export const interactivityFlow = defineGridModule({
   id: "interactivity.flow", group: "Interactivity_Flow",
   summary: "KHR_interactivity control flow, state and events: sequence (socket order), branch, switch, while, for, doN, multiGate, waitAll, throttle, setDelay / cancelDelay, variables, variable/interpolate, onTick, onStart order, custom events, debug/log. Order logs and counters are checked inside the graph.",

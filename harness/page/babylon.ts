@@ -15,7 +15,9 @@ import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, world
 import { capture } from "./capture";
 import { advance, installClock, stepsOf, uninstallClock } from "./clock";
 import { LIT, normalised } from "./lighting";
-import "./types";
+import { registerSession } from "./session";
+import type { RenderRequest } from "./types";
+import type { AssetContainer } from "@babylonjs/core/assetContainer";
 
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 const { engine, scene, camera } = createBabylonStage(canvas);
@@ -42,60 +44,90 @@ const environment = async (kind: "softbox" | "furnace"): Promise<BaseTexture> =>
   return tex;
 };
 
-window.harnessRender = async (req) => {
-  engine.setHardwareScalingLevel(1);
-  const env = req.lighting === "env" || req.lighting === "furnace";
-  scene.environmentTexture = env ? await environment(req.lighting === "furnace" ? "furnace" : "softbox") : null;
-  engine.setSize(req.width, req.height);
-  const lit = req.lighting === "lit";
-  ambient.intensity = env ? 0 : lit ? LIT.ambient : 1;
-  sun.intensity = lit ? LIT.sun * Math.PI : 0; // Babylon's PBR divides a directional light's Lambert term by PI, unlike its ambient
-  // KHR_interactivity is built into the glTF loader (autoStart: the graph starts when the asset is ready); a fake clock makes ticks deterministic
-  if (req.interactivity) installClock();
-  const container = req.glb
-    ? await loadIntoScene(scene, Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb")
-    : await loadIntoScene(scene, new TextEncoder().encode(req.gltf), "gltf");
-  try {
-    if (req.assetCamera !== undefined) {
-      // Camera test: render through the camera the glTF loader created for cameras[assetCamera]. Babylon takes the aspect
-      // ratio from the render size (the camera's glTF aspectRatio is not used) and maxZ 0 = infinite far plane.
-      const gc = gltfCameraOf(container, req.assetCamera);
-      if (!gc) throw new Error(`Babylon.js loader created no camera for glTF camera ${req.assetCamera}`);
-      scene.activeCamera = gc;
-      scene.render();
-      scene.render();
-      const out = capture(canvas, dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
-      scene.activeCamera = camera;
-      return out;
-    }
-    const cam = babylonCamera(req.camera, worldBounds(container).max.z);
-    Object.assign(camera, { orthoLeft: cam.orthoLeft, orthoRight: cam.orthoRight, orthoTop: cam.orthoTop, orthoBottom: cam.orthoBottom, minZ: 0.01, maxZ: 1000 });
-    camera.position.set(...cam.position);
-    camera.setTarget(new Vector3(...cam.target));
-    if (req.time !== undefined) {
-      // every animation group, paused at `time` (the glTF loader maps seconds to frames at 60 fps; goToFrame clamps to each channel's key range)
-      for (const g of container.animationGroups) {
-        g.start(false, 1, g.from, g.to);
-        g.pause();
-        g.goToFrame(req.time * 60);
-      }
-    }
-    if (req.interactivity) {
-      const { n, ms } = stepsOf(req.interactivity);
-      for (let i = 0; i < n; i++) {
-        advance(ms);
-        // the flow graph's tick reads engine.getDeltaTime(), which beginFrame measures from performance.now (the fake clock)
-        engine.beginFrame();
-        scene.render();
-        engine.endFrame();
-      }
-    }
-    scene.render();
-    scene.render();
-    return capture(canvas, dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
-  } finally {
-    if (req.interactivity) uninstallClock();
-    unloadContainer(container);
-  }
+const info = (): string => (dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
+/** The render in flight between begin and end. */
+let current: { container: AssetContainer; req: RenderRequest; clock: boolean; ms: number } | undefined;
+const cleanup = (): void => {
+  if (!current) return;
+  if (current.clock) uninstallClock();
+  unloadContainer(current.container);
+  current = undefined;
 };
-(window as unknown as { harnessReady: boolean }).harnessReady = true;
+
+registerSession({
+  async begin(req) {
+    cleanup(); // a previous render that never reached end (the driver failed between the calls)
+    engine.setHardwareScalingLevel(1);
+    const env = req.lighting === "env" || req.lighting === "furnace";
+    scene.environmentTexture = env ? await environment(req.lighting === "furnace" ? "furnace" : "softbox") : null;
+    engine.setSize(req.width, req.height);
+    const lit = req.lighting === "lit";
+    ambient.intensity = env ? 0 : lit ? LIT.ambient : 1;
+    sun.intensity = lit ? LIT.sun * Math.PI : 0; // Babylon's PBR divides a directional light's Lambert term by PI, unlike its ambient
+    // KHR_interactivity is built into the glTF loader (autoStart: the graph starts when the asset is ready); a fake clock makes ticks deterministic
+    if (req.interactivity) installClock();
+    let container: AssetContainer;
+    try {
+      container = req.glb
+        ? await loadIntoScene(scene, Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb")
+        : await loadIntoScene(scene, new TextEncoder().encode(req.gltf), "gltf");
+    } catch (e) {
+      if (req.interactivity) uninstallClock();
+      throw e;
+    }
+    current = { container, req, clock: !!req.interactivity, ms: req.interactivity ? stepsOf(req.interactivity).ms : 0 };
+    try {
+      if (req.assetCamera === undefined) {
+        const cam = babylonCamera(req.camera, worldBounds(container).max.z);
+        Object.assign(camera, { orthoLeft: cam.orthoLeft, orthoRight: cam.orthoRight, orthoTop: cam.orthoTop, orthoBottom: cam.orthoBottom, minZ: 0.01, maxZ: 1000 });
+        camera.position.set(...cam.position);
+        camera.setTarget(new Vector3(...cam.target));
+        if (req.time !== undefined) {
+          // every animation group, paused at `time` (the glTF loader maps seconds to frames at 60 fps; goToFrame clamps to each channel's key range)
+          for (const g of container.animationGroups) {
+            g.start(false, 1, g.from, g.to);
+            g.pause();
+            g.goToFrame(req.time * 60);
+          }
+        }
+      }
+    } catch (e) {
+      cleanup();
+      throw e;
+    }
+    return req.interactivity ? stepsOf(req.interactivity) : { n: 0, ms: 0 };
+  },
+  async step(n) {
+    if (!current) throw new Error("harnessStep before harnessBegin");
+    for (let i = 0; i < n; i++) {
+      advance(current.ms);
+      // the flow graph's tick reads engine.getDeltaTime(), which beginFrame measures from performance.now (the fake clock)
+      engine.beginFrame();
+      scene.render();
+      engine.endFrame();
+    }
+  },
+  async end() {
+    if (!current) throw new Error("harnessEnd before harnessBegin");
+    const { container, req } = current;
+    try {
+      if (req.assetCamera !== undefined) {
+        // Camera test: render through the camera the glTF loader created for cameras[assetCamera]. Babylon takes the aspect
+        // ratio from the render size (the camera's glTF aspectRatio is not used) and maxZ 0 = infinite far plane.
+        const gc = gltfCameraOf(container, req.assetCamera);
+        if (!gc) throw new Error(`Babylon.js loader created no camera for glTF camera ${req.assetCamera}`);
+        scene.activeCamera = gc;
+        scene.render();
+        scene.render();
+        const out = capture(canvas, info());
+        scene.activeCamera = camera;
+        return out;
+      }
+      scene.render();
+      scene.render();
+      return capture(canvas, info());
+    } finally {
+      cleanup();
+    }
+  }
+});

@@ -110,6 +110,14 @@ export function gridSize(n: number, cols = COLS): [number, number] {
 
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
+/** World XY of the centre of the red-X / green-check plates of tile `i` in a grid of `n` cells (cell origin at 0, 0). */
+export function tileCenter(i: number, n: number, cols = COLS): [number, number] {
+  const [W, H] = gridSize(n, cols);
+  const col = i % cols;
+  const row = Math.floor(i / cols);
+  return [r4(-W / 2 + 0.05 + TILE_W * (col + 0.5)), r4(H / 2 - 0.05 - TILE_H * row - 0.05 - 0.5)];
+}
+
 /**
  * Build the cells and the graph into a CellBuilder created with `size = gridSize(cells.length)`.
  * Returns what the headless judge and the test-Json need.
@@ -117,7 +125,6 @@ const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
   if (cells.length > MAX_CELLS) throw new Error(`at most ${MAX_CELLS} cells per asset (start sequence ids are two digits)`);
   const g = new GraphBuilder();
-  const [W, H] = gridSize(cells.length);
   const doc = cell.scene.doc;
   const float3 = () => g.type("float3");
   // the Khronos Sample Renderer needs a `ref` entry in `types` as soon as a node outputs a reference (flow/setDelay lastDelay); unused types are valid
@@ -129,11 +136,7 @@ export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
   const startOutputs: { socket: string; node: number }[] = [];
 
   cells.forEach((def, i) => {
-    const col = i % COLS;
-    const row = Math.floor(i / COLS);
-    const cx = r4(-W / 2 + 0.05 + TILE_W * (col + 0.5));
-    const top = H / 2 - 0.05 - TILE_H * row;
-    const cy = r4(top - 0.05 - 0.5);
+    const [cx, cy] = tileCenter(i, cells.length);
     // red X (always visible) and the green check (hidden behind the backplate until the graph moves it)
     addXPlate(cell);
     // addXPlate puts the plate at the cell centre: move it to the tile

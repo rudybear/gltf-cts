@@ -32,6 +32,13 @@ export interface Lit {
 export type Src = Sock | Lit;
 export const isSock = (s: Src): s is Sock => "node" in s;
 
+/** Operations defined by KHR_node_selectability / KHR_node_hoverability: the declaration needs `extension` and the output value sockets (their READMEs, "Interaction with KHR_interactivity"). */
+export const EXTENSION_OPS: Record<string, { extension: string; outputs: Record<string, Sig> }> = {
+  "event/onSelect": { extension: "KHR_node_selectability", outputs: { selectedNode: "ref", controllerIndex: "int", selectionPoint: "float3", selectionRayOrigin: "float3", event: "ref" } },
+  "event/onHoverIn": { extension: "KHR_node_hoverability", outputs: { hoveredNode: "ref", controllerIndex: "int", event: "ref" } },
+  "event/onHoverOut": { extension: "KHR_node_hoverability", outputs: { hoveredNode: "ref", controllerIndex: "int", event: "ref" } }
+};
+
 export interface GNode {
   declaration: number;
   configuration?: Record<string, { value: (number | boolean | string)[] }>;
@@ -47,7 +54,7 @@ export interface NodeOpts {
 
 export class GraphBuilder {
   types: { signature: string }[] = [];
-  decls: { op: string }[] = [];
+  decls: { op: string; extension?: string; outputValueSockets?: Record<string, { type: number }> }[] = [];
   nodes: GNode[] = [];
   variables: { type: number; name?: string; value?: (number | boolean | string)[] }[] = [];
   events: { id?: string; name?: string; values?: Record<string, { type: number; value?: (number | boolean | string)[] }> }[] = [];
@@ -64,7 +71,11 @@ export class GraphBuilder {
   }
   decl(op: string): number {
     let i = this.decls.findIndex((d) => d.op === op);
-    if (i < 0) i = this.decls.push({ op }) - 1;
+    if (i < 0) {
+      // operations of additional interactivity extensions carry `extension` and their output sockets (spec l.5108-5160)
+      const ext = EXTENSION_OPS[op];
+      i = this.decls.push(ext ? { op, extension: ext.extension, outputValueSockets: Object.fromEntries(Object.entries(ext.outputs).map(([k, sig]) => [k, { type: this.type(sig) }])) } : { op }) - 1;
+    }
     return i;
   }
 
