@@ -58,31 +58,6 @@
       "featureId": "khr.diffuseTransmission",
       "expect": "not-green",
       "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its grey base colour instead of the transmitted colour. Our assets are fine: the Khronos Sample Renderer and Babylon.js render the same plates correctly."
-    },
-    {
-      "test": "Interactivity_Math_Float_05",
-      "expect": "red",
-      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: math/clamp computes max(b, min(c, a)), wrong when b > c (spec l.759-782)"
-    },
-    {
-      "test": "Interactivity_Math_Vector_01",
-      "expect": "red",
-      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: math/inverse of a singular or NaN matrix does not return the all-zero matrix with isValid false (spec l.1779-1799)"
-    },
-    {
-      "test": "Interactivity_Math_Vector_02",
-      "expect": "red",
-      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: math/inverse float4x4: singular matrix result (spec l.1779-1799)"
-    },
-    {
-      "test": "Interactivity_Math_Int_01",
-      "expect": "red",
-      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: int math/clamp computes max(b, min(c, a)) (spec l.2693: min(max(a, min(b, c)), max(b, c)))"
-    },
-    {
-      "test": "Interactivity_Defaults_01",
-      "expect": "red",
-      "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: an output flow whose socket is omitted (default in, spec l.5398) is not activated when queued from flow/for completed"
     }
   ],
   "Babylon.js 9.38.1": [
