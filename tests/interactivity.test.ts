@@ -15,11 +15,6 @@ export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {
   "math/clamp#float2": "same (math/clamp, l.759)", "math/clamp#float3": "same", "math/clamp#float4": "same",
   "math/clamp#float2x2": "same", "math/clamp#float3x3": "same", "math/clamp#float4x4": "same",
   "math/clamp#int": "same for int (l.2693)",
-  "math/mix#float": "interpreter computes a + (b - a) * c; spec l.799 is (1 - c) * a + c * b (differs for huge / infinite operands)",
-  "math/mix#float2": "interpreter takes a scalar c; spec l.799 declares c as floatN (same type as a and b, per component)",
-  "math/mix#float3": "same", "math/mix#float4": "same", "math/mix#float2x2": "same", "math/mix#float3x3": "same", "math/mix#float4x4": "same",
-  "math/transform#float2": "interpreter has no float2 / float2x2 overload (spec l.1652)",
-  "math/transform#float3": "interpreter has no float3 / float3x3 overload; it registers (float4x4, float3) instead",
   "default input flow socket": "an output flow whose `socket` is omitted (default `in`, l.5398) is not activated when queued from flow/for `completed` (flow/for, flow/sequence, ... compare the socket with \"in\")",
   "math/inverse#float2x2": "singular / NaN matrix: spec l.1779 requires an all-+0 matrix and isValid false",
   "math/inverse#float3x3": "same (singular matrix)",
@@ -45,7 +40,7 @@ describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi
 });
 
 /** Mutants that reproduce the reference interpreter's own (documented) deviation: in the headless run they change nothing there. */
-const MIRRORS_INTERPRETER = new Set(["clamp-assumes-ordered-bounds", "mix-offset-form"]);
+const MIRRORS_INTERPRETER = new Set(["clamp-assumes-ordered-bounds"]);
 
 describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", () => {
   for (const f of interactivityFeatures()) {
@@ -76,7 +71,7 @@ describe("generated graphs are valid (@gltfi/verify validateExtension)", () => {
     it(`${f.id}: 0 validation errors (except overloads the validator wrongly rejects)`, () => {
       for (const params of validPermutations(f).valid) {
         const n = errorsOf(judgeAsset(f, params).json);
-        expect(n, `${f.id} set ${params.set}`).toBe(f.id === "interactivity.math.edge" ? 19 : 0);
+        expect(n, `${f.id} set ${params.set}`).toBe(0);
       }
     });
   }
