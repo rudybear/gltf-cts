@@ -103,6 +103,8 @@ export interface ChannelData {
   path: AnimPath;
   /** Array length of the animated property (morph target count for weights, else 1). */
   n: number;
+  /** A channel on a single element of the weights array ("/nodes/N/weights/2"): the sampled value is that one weight, `n` is 1. */
+  element?: number;
 }
 
 /**
@@ -160,10 +162,21 @@ export function sampleChannel(ch: ChannelData, tIn: number, o: AnimOptions = {})
 export type ReadAccessor = (index: number) => number[][];
 
 /** Node property targeted by a KHR_animation_pointer channel ("/nodes/3/translation" -> node 3, path translation), if it is one. */
-export function nodePointer(target: any): { node: number; path: AnimPath } | undefined {
+export function nodePointer(target: any): { node: number; path: AnimPath; element?: number } | undefined {
   if (target?.path !== "pointer") return undefined;
-  const m = /^\/nodes\/(\d+)\/(translation|rotation|scale|weights)$/.exec(target.extensions?.KHR_animation_pointer?.pointer ?? "");
-  return m ? { node: Number(m[1]), path: m[2] as AnimPath } : undefined;
+  const m = /^\/nodes\/(\d+)\/(translation|rotation|scale|weights(?:\/\d+)?)$/.exec(target.extensions?.KHR_animation_pointer?.pointer ?? "");
+  if (!m) return undefined;
+  const [path, element] = m[2].split("/");
+  return { node: Number(m[1]), path: path as AnimPath, ...(element !== undefined ? { element: Number(element) } : {}) };
+}
+
+/** Merge one sampled channel value into a node's animated state (a weights element writes one slot of the array, sized by the mesh's targets). */
+export function applySample(state: NodeAnim, data: ChannelData, v: number[], targets: number): void {
+  if (data.element !== undefined) {
+    const w = state.weights ?? new Array(targets).fill(0);
+    w[data.element] = v[0];
+    state.weights = w;
+  } else state[data.path] = v;
 }
 
 /**
@@ -181,8 +194,8 @@ export function animationChannels(json: any, read: ReadAccessor, animation: numb
     const path = (ptr ? ptr.path : ch.target?.path) as AnimPath;
     if (node === undefined || !s || !(path in DIMS)) continue;
     const mesh = json.nodes?.[node]?.mesh;
-    const n = path === "weights" ? (json.meshes?.[mesh]?.primitives?.[0]?.targets?.length ?? 0) : 1;
-    out.push({ node, data: { times: read(s.input).map((r) => r[0]), rows: read(s.output), interp: s.interpolation ?? "LINEAR", path, n } });
+    const n = path === "weights" && ptr?.element === undefined ? (json.meshes?.[mesh]?.primitives?.[0]?.targets?.length ?? 0) : 1;
+    out.push({ node, data: { times: read(s.input).map((r) => r[0]), rows: read(s.output), interp: s.interpolation ?? "LINEAR", path, n, ...(ptr?.element !== undefined ? { element: ptr.element } : {}) } });
   }
   return out;
 }
@@ -219,7 +232,7 @@ export function animatedState(json: any, read: ReadAccessor, t: number, o: AnimO
       const v = sampleChannel(data, t, o);
       if (!v) continue;
       const s = state.get(node) ?? {};
-      s[data.path] = v;
+      applySample(s, data, v, json.meshes?.[json.nodes?.[node]?.mesh]?.primitives?.[0]?.targets?.length ?? 0);
       state.set(node, s);
     }
   });
@@ -228,7 +241,12 @@ export function animatedState(json: any, read: ReadAccessor, t: number, o: AnimO
 
 /** Local matrix of a node with animated overrides (T * R * S, or its matrix). */
 export function localWith(node: any, anim?: NodeAnim): Mat4 {
-  if (node.matrix) return [...node.matrix];
+  if (node.matrix) {
+    // KHR_animation_pointer: /nodes/N/translation is always defined, even with `matrix` (ObjectModel.adoc): it replaces the matrix's translation column
+    const m: Mat4 = [...node.matrix];
+    if (anim?.translation) [m[12], m[13], m[14]] = anim.translation;
+    return m;
+  }
   return mul(
     translation(anim?.translation ?? node.translation ?? [0, 0, 0]),
     mul(rotation(anim?.rotation ?? node.rotation ?? [0, 0, 0, 1]), scaling(anim?.scale ?? node.scale ?? [1, 1, 1]))

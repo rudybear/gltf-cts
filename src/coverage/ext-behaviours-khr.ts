@@ -20,6 +20,10 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
   eb("KHR_animation_pointer", "unsupported-channels-ignored", "Animation", "A reader without the extension skips the node-less channel, leaving the property at its static value", "README.md l.112-113", { testable: false, note: "describes behaviour of non-supporting readers" }),
   eb("KHR_animation_pointer", "node-trs-equivalence", "Animation", "Pointer to /nodes/N/rotation animates identically to a plain rotation channel on node N", "README.md l.121-173"),
 
+  eb("KHR_animation_pointer", "weights-element-pointer", "Animation", "/nodes/N/weights/I addresses ONE morph weight (a float: SCALAR output); one channel per element", "ObjectModel.adoc l.187, README.md l.70-86"),
+  eb("KHR_animation_pointer", "matrix-node-translation", "Animation", "/nodes/N/translation is always defined, also for a node with `matrix` (it replaces the matrix's translation column; rotation and scale pointers are undefined there)", "ObjectModel.adoc l.192-200"),
+  eb("KHR_animation_pointer", "node-scale-sign-flip", "Animation", "A node scale animated across a sign change flips the determinant during playback: the winding order of the node's meshes is recomputed", "README.md l.121-173, Specification.adoc (node transform winding)"),
+
   // ---- KHR_lights_punctual
   eb("KHR_lights_punctual", "light-must-render", "Lights", "A conforming renderer loads the light definitions and shades the scene with them", "README.md l.36"),
   eb("KHR_lights_punctual", "light-inherits-node-transform", "Lights", "A light instance takes position and orientation from the world transform of its node", "README.md l.34, l.77"),

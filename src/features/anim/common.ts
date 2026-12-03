@@ -22,7 +22,7 @@
 import { dataUri, f32 } from "../../builder/bytes";
 import { CT, type Doc } from "../../builder/doc";
 import type { CellBuilder } from "../../cell/cell";
-import { animatedState, animationChannels, nodeWorldAt, sampleChannel, type AnimPath, type ChannelData, type Interp, type NodeAnim } from "../../oracle/animation";
+import { animatedState, animationChannels, applySample, nodeWorldAt, sampleChannel, type AnimPath, type ChannelData, type Interp, type NodeAnim } from "../../oracle/animation";
 import { loadBuffers, readAccessor } from "../../oracle/sceneEval";
 import { transformPoint, type Mat4 } from "../../oracle/mat4";
 import type { SamplePoint, TimedFrame } from "../../oracle/types";
@@ -84,6 +84,8 @@ export interface Track {
   sparseOutput?: SparseOpt;
   /** Target the node property with a KHR_animation_pointer channel ("/nodes/N/<path>") instead of target.node + target.path. */
   pointer?: boolean;
+  /** With `pointer`: the pointer string for the node carrying the track (default "/nodes/N/<path>"). */
+  pointerTo?: (node: number) => string;
 }
 
 export interface Rest {
@@ -187,7 +189,7 @@ export function addPointerChannel(anim: ReturnType<typeof getAnimation>, sampler
 }
 export function addTrack(doc: Doc, anim: ReturnType<typeof getAnimation>, node: number, t: Track): number {
   const s = addSampler(doc, anim, t);
-  if (t.pointer) addPointerChannel(anim, s, `/nodes/${node}/${t.path}`);
+  if (t.pointer) addPointerChannel(anim, s, t.pointerTo ? t.pointerTo(node) : `/nodes/${node}/${t.path}`);
   else addChannel(anim, s, node, t.path);
   return s;
 }
@@ -300,7 +302,7 @@ export function stateFn(snap: Snapshot, anim: number): (t: number) => Map<number
       const v = sampleChannel(data, t);
       if (!v) continue;
       const s = state.get(node) ?? {};
-      s[data.path] = v;
+      applySample(s, data, v, snap.json.meshes?.[snap.json.nodes?.[node]?.mesh]?.primitives?.[0]?.targets?.length ?? 0);
       state.set(node, s);
     }
     return state;

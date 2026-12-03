@@ -2,3 +2,4 @@
 import "./animationPointerNode";
 import "./animationPointerTexture";
 import "./animationPointerFactors";
+import "./animationPointerObjects";
