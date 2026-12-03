@@ -104,7 +104,8 @@ function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR): CellDef {
         g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a: g.get(doneAt), b: g.f(dur) }) }), b: g.f(0.12) }),
         g.and([fin.ok, close(g, fx.sig, fin.v, S.pass)])
       ];
-      c.finish(g.and(rows), rows);
+      // the interpolation itself moves the plate into view: a failed check puts the property back (RED MEANS FAIL)
+      c.finish(g.and(rows), rows, null, () => pset(g, S.ptr, fx.sig, g.konst(fx.sig, S.rest)));
     }
   };
 }
@@ -114,7 +115,7 @@ function errCell(): CellDef {
   return {
     id: "pointer/interpolate err", label: ["interpolate err", "bad duration, p, ptr"], covers: [...PTR_NODES, N("pointer/interpolate"), N("pointer/interpolate.config:pointer"), N("pointer/interpolate.config:type"), P("/nodes/{}/translation"), P("/extensions/KHR_interactivity/activeCamera/perspective/yfov")],
     spec: `${SPEC} l.4223-4233: duration NaN / infinite / negative, a p1 / p2 component NaN or infinite or a first component outside [0, 1], a read-only property, an unresolvable pointer and a null reference parameter all activate \`err\` (and neither \`out\` nor \`done\`)`,
-    stage: (st) => { st.doc.json.nodes[st.checkNode].translation = [st.center[0], st.center[1], PASS_Z]; return { ptr: `/nodes/${st.checkNode}/translation` }; },
+    stage: (st) => { st.doc.json.nodes[st.checkNode].translation = [st.center[0], st.center[1], REST_Z]; return { ptr: `/nodes/${st.checkNode}/translation` }; },
     emit(c, S) {
       c.duration = 0.5;
       const g = c.g;

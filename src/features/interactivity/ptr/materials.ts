@@ -45,7 +45,7 @@ export function materialCells(): CellDef[] {
   cells.push({
     id: "/materials/{}/doubleSided", label: ["doubleSided", "ro bool"], spec: `${OM} l.231 (doubleSided, bool, read-only): get returns the authored true, pointer/set answers err (Specification.adoc l.4129-4131)`,
     covers: [...PTR_NODES, ...PTR_SET, P("/materials/{}/doubleSided")],
-    stage(st) { st.doc.json.nodes[st.checkNode].translation = [st.center[0], st.center[1], -0.0625]; return { m: plateMat(st, (m) => { m.doubleSided = true; }) }; },
+    stage(st) { const m = plateMat(st, (j) => { j.doubleSided = true; }); st.doc.json.nodes[st.checkNode].translation = [st.center[0], st.center[1], -0.0625]; return { m }; },
     emit(c, S) {
       const g = c.g;
       const ptr = `${S.m.pointerBase}/doubleSided`;
