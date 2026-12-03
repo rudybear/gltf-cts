@@ -112,6 +112,12 @@ export const BEHAVIOURS: SpecItem[] = [
   b("mesh-instancing-transforms", "Meshes & Primitives", "One mesh instantiated by several nodes keeps each node's own transform (l.2176)", "Instantiation"),
   b("mesh-instancing-weights", "Morph targets", "One mesh instantiated by several nodes: each node's weights override the mesh default independently; a node without weights uses the mesh default; an explicit zero overrides (l.2176, l.2221)", "Instantiation"),
   b("animation-per-instance-weights", "Animations", "A weights channel animates only the node it targets: other instances of the same mesh keep their own weights (l.2176, l.2221)", "Animations"),
+  // ---- P2 texture / material gaps (spec audit G43-G64): Specification.adoc line numbers of the local 2.0 copy
+  b("alpha-cutoff-equal-keeps", "Materials", "MASK: an alpha value greater than OR EQUAL to the cutoff is rendered fully opaque (l.2940)", "Alpha coverage"),
+  b("alpha-cutoff-above-one", "Materials", "An alpha cutoff above 1.0 makes the MASK material fully transparent (l.2945)", "Alpha coverage"),
+  b("alpha-cutoff-zero", "Materials", "alphaCutoff 0 is a value, not \"unset\": every alpha is kept (the default 0.5 does not apply)", "Alpha coverage (l.2940)"),
+  b("alpha-cutoff-ignored-outside-mask", "Materials", "alphaCutoff is ignored when alphaMode is OPAQUE or BLEND (l.2940)", "Alpha coverage"),
+  b("base-alpha-linear", "Materials", "The alpha channel of the base colour texture is linear: only RGB is sRGB-decoded (l.2715)", "Metallic-roughness material"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

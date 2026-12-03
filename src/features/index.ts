@@ -73,3 +73,6 @@ import "./khr/volume";
 import "./khr/dispersion";
 import "./khr/diffuseTransmission";
 import "./lit/normalGate";
+
+// P2 texture / material gaps (spec audit rows G43-G64)
+import "./materialAlphaEdge";
