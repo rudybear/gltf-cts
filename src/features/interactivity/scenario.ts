@@ -14,8 +14,7 @@ import { registerFeature } from "../registry";
 import type { FeatureModule, Mutant, Params } from "../types";
 import { ATLAS_TL, CHECK_LAYER, CHECK_SIZE, CHECK_TL, NEAREST_CLAMP, SAMPLES_128, X_LAYER, X_SIZE, X_TL, geomImage } from "../geom/common";
 import { MAX_CELLS, REST_Z, TILE_H, TILE_W, COLS, gridSize } from "./asset";
-import { droppedCovers, testJson } from "./module";
-import catalogue from "../../coverage/ext-catalogue.json";
+import { KNOWN, behavioursOf, droppedCovers, testJson } from "./module";
 
 export type Effect = "translation" | "material" | "visibility" | "texTransform";
 export interface ScenarioCell {
@@ -31,6 +30,8 @@ export interface ScenarioCell {
     rotation?: number[];
     nodeExtensions?: Record<string, unknown>;
     camera?: { yfov: number };
+    /** Leave the carrier node / material outside the default scene (spec l.3868: pointers also work for nodes outside the current scene). Default: inside, hidden behind the backplate. */
+    outsideScene?: boolean;
     material?: Record<string, unknown>;
   };
   weak?: string;
@@ -47,7 +48,6 @@ export interface ScenarioSpec {
   mutants?: (cells: ScenarioCell[]) => Mutant[];
 }
 
-const KNOWN = new Set((catalogue.items as { id: string }[]).map((i) => i.id));
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
 export function buildScenario(cell: CellBuilder, graph: Record<string, any>, cells: ScenarioCell[]): void { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -83,8 +83,8 @@ export function buildScenario(cell: CellBuilder, graph: Record<string, any>, cel
     if (c.effect === "visibility") { doc.json.nodes[checkNode].extensions = { KHR_node_visibility: { visible: false } }; used.add("KHR_node_visibility"); }
     const lbl = addLabelQuad(scene, `label.${c.id}`, c.label, TILE_W - 0.1, 0.42, { scale: 2 });
     doc.json.nodes[lbl.node].translation = [0, r4(-0.5 - 0.04 - lbl.h / 2), 0.001];
-    const group = scene.node({ name: `cell.${c.id}`, translation: [cx, cy, 0], children: [xNode, checkNode, lbl.node] });
-    cell.addChild(group);
+    const children = [xNode, checkNode, lbl.node];
+    const inScene = !c.carrier?.outsideScene;
     map.set(`nodes/${1000 + k}`, checkNode);
     map.set(`materials/${1000 + k}`, mat);
     // carriers
@@ -94,14 +94,28 @@ export function buildScenario(cell: CellBuilder, graph: Record<string, any>, cel
       if (c.carrier.rotation) cn.rotation = c.carrier.rotation;
       if (c.carrier.scale) cn.scale = c.carrier.scale;
       if (c.carrier.nodeExtensions) { cn.extensions = c.carrier.nodeExtensions; for (const e of Object.keys(c.carrier.nodeExtensions)) used.add(e); }
-      map.set(`nodes/${2000 + k}`, doc.push("nodes", cn));
+      const idx = doc.push("nodes", cn);
+      if (inScene) children.push(idx);
+      map.set(`nodes/${2000 + k}`, idx);
     }
-    if (c.carrier?.camera) map.set(`cameras/${2000 + k}`, doc.push("cameras", { type: "perspective", perspective: { yfov: c.carrier.camera.yfov, znear: 0.1, zfar: 10 } }));
+    if (c.carrier?.camera) {
+      const cam = doc.push("cameras", { type: "perspective", perspective: { yfov: c.carrier.camera.yfov, znear: 0.1, zfar: 10 } });
+      map.set(`cameras/${2000 + k}`, cam);
+      if (inScene) children.push(doc.push("nodes", { name: `cam.${c.id}`, camera: cam }));
+    }
     if (c.carrier?.material) {
       const m = JSON.parse(JSON.stringify(c.carrier.material));
       for (const e of Object.keys(m.extensions ?? {})) used.add(e);
-      map.set(`materials/${2000 + k}`, doc.push("materials", { name: `in.${c.id}`, ...m }));
+      const mi = doc.push("materials", { name: `in.${c.id}`, ...m });
+      map.set(`materials/${2000 + k}`, mi);
+      if (inScene) {
+        // a tiny quad behind the backplate uses the material, so engines instantiate it
+        const q = scene.quadMesh(`in.${k}`, 0.01, 0.01, mi);
+        children.push(scene.node({ name: `in.mesh.${c.id}`, mesh: q, translation: [0, 0, -0.2] }));
+      }
     }
+    const group = scene.node({ name: `cell.${c.id}`, translation: [cx, cy, 0], children });
+    cell.addChild(group);
     const sz = (SZ: number) => SZ;
     void sz;
     cell.addMarker({
@@ -115,7 +129,14 @@ export function buildScenario(cell: CellBuilder, graph: Record<string, any>, cel
     if (idx === undefined) throw new Error(`placeholder ${m0} has no scene object`);
     return `/${kind}/${idx}`;
   });
-  doc.json.extensions = { ...(doc.json.extensions ?? {}), KHR_interactivity: { graphs: [JSON.parse(text)] } };
+  const g = JSON.parse(text);
+  // The transpiler omits the default sockets ("value" of a value reference, "in" of a flow target: spec l.5309, l.5398). Both are valid, but some
+  // engines do not apply the defaults (see docs/interactivity.md); write them explicitly here and test the omitted forms in interactivity.defaults.
+  for (const n of g.nodes ?? []) {
+    for (const v of Object.values<any>(n.values ?? {})) if (v.node !== undefined && v.socket === undefined) v.socket = "value"; // eslint-disable-line @typescript-eslint/no-explicit-any
+    for (const f of Object.values<any>(n.flows ?? {})) if (f.socket === undefined) f.socket = "in"; // eslint-disable-line @typescript-eslint/no-explicit-any
+  }
+  doc.json.extensions = { ...(doc.json.extensions ?? {}), KHR_interactivity: { graphs: [g] } };
   const eu = new Set<string>(doc.json.extensionsUsed ?? []);
   for (const e of used) eu.add(e);
   doc.json.extensionsUsed = [...eu];
@@ -131,7 +152,7 @@ function pointerOf(c: ScenarioCell, node: number, mat: number): string {
 }
 
 export function defineScenarioModule(s: ScenarioSpec): FeatureModule {
-  const cells = s.cells.map((c) => ({ ...c, covers: c.covers.filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
+  const cells = s.cells.map((c) => ({ ...c, covers: [...c.covers, ...behavioursOf(c.id)].filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
   const covers = [...new Set(cells.flatMap((c) => c.covers))];
   const dur = Math.round((Math.max(0.1, ...cells.map((c) => c.duration ?? 0)) + 0.25) * 1000) / 1000;
   const ext = ["KHR_interactivity", ...(s.extraExtensions ?? [])];

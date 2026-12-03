@@ -18,6 +18,7 @@ export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {
   "math/mix#float3": "same", "math/mix#float4": "same", "math/mix#float2x2": "same", "math/mix#float3x3": "same", "math/mix#float4x4": "same",
   "math/transform#float2": "interpreter has no float2 / float2x2 overload (spec l.1652)",
   "math/transform#float3": "interpreter has no float3 / float3x3 overload; it registers (float4x4, float3) instead",
+  "default input flow socket": "an output flow whose `socket` is omitted (default `in`, l.5398) is not activated when queued from flow/for `completed` (flow/for, flow/sequence, ... compare the socket with \"in\")",
   "math/inverse#float2x2": "singular / NaN matrix: spec l.1779 requires an all-+0 matrix and isValid false",
   "math/inverse#float3x3": "same (singular matrix)",
   "math/inverse#float4x4": "same (singular matrix)"
@@ -27,11 +28,15 @@ describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi
   for (const f of interactivityFeatures()) {
     it(`${f.id}: every cell passes except the documented interpreter deviations`, () => {
       const failing: string[] = [];
+      const here: string[] = [];
       for (const params of validPermutations(f).valid) {
         const { outcomes } = judgeAsset(f, params);
-        for (const o of outcomes) if (!o.moved || !o.passVar) failing.push(o.cell);
+        for (const o of outcomes) {
+          here.push(o.cell);
+          if (!o.moved || !o.passVar) failing.push(o.cell);
+        }
       }
-      const known = Object.keys(KNOWN_INTERPRETER_DEVIATIONS).filter((id) => interactivityFeatures().length && (f.covers ?? []).includes(`KHR_interactivity/node:${id}`));
+      const known = here.filter((id) => id in KNOWN_INTERPRETER_DEVIATIONS);
       expect(failing.sort()).toEqual(known.sort());
     });
   }

@@ -84,7 +84,10 @@ window.harnessRender = async (req) => {
       const { n, ms } = stepsOf(req.interactivity);
       for (let i = 0; i < n; i++) {
         advance(ms);
+        // the flow graph's tick reads engine.getDeltaTime(), which beginFrame measures from performance.now (the fake clock)
+        engine.beginFrame();
         scene.render();
+        engine.endFrame();
       }
     }
     scene.render();

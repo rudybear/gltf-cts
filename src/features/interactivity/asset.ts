@@ -120,6 +120,8 @@ export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
   const [W, H] = gridSize(cells.length);
   const doc = cell.scene.doc;
   const float3 = () => g.type("float3");
+  // the Khronos Sample Renderer needs a `ref` entry in `types` as soon as a node outputs a reference (flow/setDelay lastDelay); unused types are valid
+  g.type("ref");
   const onStart = g.node("event/onStart");
   const seq = g.node("flow/sequence");
   g.link(onStart, "out", seq);

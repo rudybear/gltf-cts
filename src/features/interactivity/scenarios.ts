@@ -28,11 +28,14 @@ export const featureCells: ScenarioCell[] = [
     carrier: { material: { emissiveFactor: [0.5, 0.25, 0.125] } },
     covers: [...BASE, N("math/sub"), N("math/sub#float3"), P("/materials/{}/emissiveFactor"), P("/materials/{}/pbrMetallicRoughness/baseColorTexture/extensions/KHR_texture_transform/offset")] },
   { id: "KHR_materials_emissive_strength (math/mul float)", label: ["emissive_strength", "math/mul float"], effect: "translation", spec: "/materials/{}/extensions/KHR_materials_emissive_strength/emissiveStrength read as float",
-    carrier: { material: { extensions: { KHR_materials_emissive_strength: { emissiveStrength: 2.5 } } } },
+    carrier: { material: { emissiveFactor: [1, 1, 1], extensions: { KHR_materials_emissive_strength: { emissiveStrength: 2.5 } } } },
     covers: [...BASE, N("math/mul"), N("math/mul#float"), N("math/combine3"), P("/materials/{}/extensions/KHR_materials_emissive_strength/emissiveStrength")] },
   { id: "camera yfov (math/mul float)", label: ["camera yfov", "math/mul float"], effect: "translation", spec: "/cameras/{}/perspective/yfov read as float",
     carrier: { camera: { yfov: 0.5 } },
-    covers: [...BASE, N("math/mul"), N("math/mul#float"), P("/cameras/{}/perspective/yfov")] }
+    covers: [...BASE, N("math/mul"), N("math/mul#float"), P("/cameras/{}/perspective/yfov")] },
+  { id: "pointer/get of a node outside the scene", label: ["node outside scene", "pointer/get"], effect: "translation", spec: "l.3868-3871: pointers also work for nodes that are not in the current scene",
+    carrier: { translation: [0.25, -0.5, 0.01], scale: [-0.25, 0.5, 0.01], outsideScene: true },
+    covers: [...BASE, N("math/add#float3"), P("/nodes/{}/translation"), P("/nodes/{}/scale")] }
 ];
 
 export const interactivityFeatures = defineScenarioModule({

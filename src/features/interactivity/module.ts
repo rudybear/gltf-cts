@@ -7,6 +7,7 @@ import type { Doc } from "../../builder/doc";
 import { registerFeature } from "../registry";
 import type { FeatureModule, Mutant, Params } from "../types";
 import catalogue from "../../coverage/ext-catalogue.json";
+import { INTERACTIVITY_BEHAVIOURS } from "../../coverage/ext-behaviours-interactivity";
 import { MAX_CELLS, buildGrid, gridSize, type CellDef } from "./asset";
 
 export interface GridModuleSpec {
@@ -35,12 +36,53 @@ export function testJson(doc: Doc, glbName: string, name: string): Uint8Array {
   return pretty({ glbFileName: glbName, name, tests: [{ name, description: "", usedSchemas: ops, entryPoints: [{ name: "event/onStart", nodeId: 0 }], subTests }] });
 }
 
-const KNOWN = new Set((catalogue.items as { id: string }[]).map((i) => i.id));
+/** Cross-cutting behaviours (ext-behaviours-interactivity.ts) a cell exercises, by cell id. */
+const BEHAVIOUR_RULES: [RegExp, string[]][] = [
+  [/^math\/.*#float/, ["float-double-precision", "float-componentwise", "nan-inf-propagation"]],
+  [/^math\/.*#float[234]x[234]/, ["matrix-column-major"]],
+  [/^math\/(mul|matMul)#float[234]x/, ["matrix-mul-vs-matmul"]],
+  [/^math\/round#/, ["round-half-away"]],
+  [/^math\/(min|max)#float/, ["negative-zero-ordering"]],
+  [/^math\/(sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|asinh|acosh|atanh|exp|log|log2|log10|sqrt|cbrt|pow|rad|deg|smoothStep)#/, ["approximate-ops-thresholds"]],
+  [/^math\/(normalize|inverse)#/, ["invalid-result-flags"]],
+  [/^math\/(add|sub|mul|neg|abs|div|rem|lsl|asr)#int/, ["int-overflow-wraps", "int-32bit-representable"]],
+  [/^math\/(div|rem)#int/, ["int-division-by-zero"]],
+  [/^math\/(lsl|asr)#int/, ["int-shift-masking"]],
+  [/^math\/(clz|ctz|popcnt)#int/, ["int-bit-counting"]],
+  [/^type\/floatToInt/, ["float-to-int-wrap"]],
+  [/^type\/intToFloat/, ["int-to-float-no-negative-zero"]],
+  [/^math\/random/, ["random-stable-between-flows"]],
+  [/^math\/select#/, ["select-same-type"]],
+  [/^math\/switch#/, ["config-int-array-sockets", "config-defaults-fallback"]],
+  [/^flow\/sequence/, ["flow-sequence-order"]],
+  [/^flow\/sequence#order/, ["socket-order-utf16"]],
+  [/^flow\/(while|for)/, ["flow-loops-self-activate"]],
+  [/^flow\/for/, ["flow-for-index-semantics"]],
+  [/^flow\/doN/, ["flow-donce-reset"]],
+  [/^flow\/multiGate/, ["flow-multigate-modes"]],
+  [/^flow\/waitAll/, ["flow-waitall-limits"]],
+  [/^flow\/throttle/, ["flow-throttle-time"]],
+  [/^flow\/setDelay/, ["flow-delay-schedule"]],
+  [/^flow\/cancelDelay/, ["flow-delay-cancel"]],
+  [/^flow\/switch/, ["flow-switch-cases"]],
+  [/^flow\/branch/, ["flow-branch-evaluates-each-time"]],
+  [/^variable\/get/, ["variable-initial-value", "variable-set-multiple", "type-default-values"]],
+  [/^variable\/interpolate/, ["variable-interpolate-easing"]],
+  [/^event\/onTick/, ["tick-first-values"]],
+  [/^event\/onStart#order/, ["event-activation-order-json"]],
+  [/^event\/send/, ["custom-event-send-receive"]],
+  [/^default output/, ["default-socket-value"]],
+  [/^default input/, ["flow-default-socket-in"]],
+  [/outside the scene/, ["pointer-scene-independent"]]
+];
+export const behavioursOf = (id: string): string[] => BEHAVIOUR_RULES.filter(([re]) => re.test(id)).flatMap(([, b]) => b.map((x) => `KHR_interactivity/behaviour.${x}`));
+
+export const KNOWN = new Set([...(catalogue.items as { id: string }[]).map((i) => i.id), ...INTERACTIVITY_BEHAVIOURS.map((i) => i.id)]);
 /** Cell coverage ids that the catalogue (src/coverage/ext-catalogue.json) does not list: dropped from `covers` (e.g. an `#overload` of an op with a single overload). */
 export const droppedCovers = new Set<string>();
 
 export function defineGridModule(s: GridModuleSpec): FeatureModule {
-  const all = s.cells().map((c) => ({ ...c, covers: c.covers.filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
+  const all = s.cells().map((c) => ({ ...c, covers: [...c.covers, ...behavioursOf(c.id)].filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
   const sets = chunk(all, MAX_CELLS);
   const setCells = (p: Params): CellDef[] => sets[Number(p.set) - 1];
   const covers = [...new Set(all.flatMap((c) => c.covers))];

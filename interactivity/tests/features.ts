@@ -12,7 +12,8 @@ export default createEngine((rt) => {
     P4: rt.withId("TestResult_HasPassed_KHR_node_visibility (math/not)", rt.bool(false)),
     P5: rt.withId("TestResult_HasPassed_KHR_texture_transform offset (math/sub float2)", rt.bool(false)),
     P6: rt.withId("TestResult_HasPassed_KHR_materials_emissive_strength (math/mul float)", rt.bool(false)),
-    P7: rt.withId("TestResult_HasPassed_camera yfov (math/mul float)", rt.bool(false))
+    P7: rt.withId("TestResult_HasPassed_camera yfov (math/mul float)", rt.bool(false)),
+    P8: rt.withId("TestResult_HasPassed_pointer/get of a node outside the scene", rt.bool(false))
   });
   rt.onStart(() => {
     const r = m.add(rt.ptrGet("/nodes/2000/translation", "float3").value, rt.ptrGet("/nodes/2000/scale", "float3").value);
@@ -69,6 +70,13 @@ export default createEngine((rt) => {
     if (m.abs(y - 0.02) < 1e-12) {
       V.P7 = true;
       rt.ptrSet("/nodes/1007/translation", "float3", m.combine3(0, 0, y));
+    }
+  });
+  rt.onStart(() => {
+    const r = m.add(rt.ptrGet("/nodes/2008/translation", "float3").value, rt.ptrGet("/nodes/2008/scale", "float3").value);
+    if (m.eq(r, [0, 0, 0.02])) {
+      V.P8 = true;
+      rt.ptrSet("/nodes/1008/translation", "float3", r);
     }
   });
 });

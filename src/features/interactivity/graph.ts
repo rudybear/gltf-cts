@@ -51,6 +51,8 @@ export class GraphBuilder {
   nodes: GNode[] = [];
   variables: { type: number; name?: string; value?: (number | boolean | string)[] }[] = [];
   events: { id?: string; name?: string; values?: Record<string, { type: number; value?: (number | boolean | string)[] }> }[] = [];
+  /** Omit the default sockets ("value" of a value reference, "in" of a flow target) like the spec allows; only the interactivity.defaults cells do. */
+  omitDefaults = false;
   private nanNode = -1;
   private infNode = -1;
   private ninfNode = -1;
@@ -127,7 +129,7 @@ export class GraphBuilder {
   }
   /** Value-socket JSON of a source. A `ref` literal with no value is the type default (null reference). */
   private src(s: Src): unknown {
-    if (isSock(s)) return { node: s.node, socket: s.socket };
+    if (isSock(s)) return this.omitDefaults && s.socket === "value" ? { node: s.node } : { node: s.node, socket: s.socket };
     const t = this.type(s.sig);
     return s.value.length ? { type: t, value: s.value } : { type: t };
   }
@@ -143,7 +145,7 @@ export class GraphBuilder {
     if (to <= from) throw new Error(`flow ${from}.${socket} -> ${to}: target must be a later node`);
     const n = this.nodes[from];
     // the input socket is written explicitly even when it is the default "in" (spec l.5398 allows omitting it; the reference interpreter drops the default for some queued flows, see tests/interactivity.test.ts)
-    (n.flows ??= {})[socket] = { node: to, socket: toSocket ?? "in" };
+    (n.flows ??= {})[socket] = this.omitDefaults && (toSocket ?? "in") === "in" ? { node: to } : { node: to, socket: toSocket ?? "in" };
   }
   variable(sig: Sig, value?: (number | boolean | string)[] | number | boolean, name?: string): number {
     const v: GraphBuilder["variables"][number] = { type: this.type(sig) };

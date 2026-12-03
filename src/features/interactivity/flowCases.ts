@@ -53,7 +53,7 @@ export function flowCells(): CellDef[] {
     }
   }));
   cells.push(flowCell({
-    id: "flow/sequence#order", label: ["flow/sequence", "ids 1,10,2,9"], spec: spec("l.234-266 (UTF-16 code unit order: 10 < 9)"), covers: ["flow/sequence", "KHR_interactivity/behaviour.socket-order"],
+    id: "flow/sequence#order", label: ["flow/sequence", "ids 1,10,2,9"], spec: spec("l.234-266 (UTF-16 code unit order: 10 < 9)"), covers: ["flow/sequence"],
     build(ctx, g) {
       const log = g.variable("int", 0);
       const seq = g.node("flow/sequence");
@@ -388,4 +388,31 @@ export function flowCells2(): CellDef[] {
   }));
   void loopOver;
   return cells;
+}
+
+/** Cells that write the default sockets as omitted (spec l.5309: output socket defaults to "value"; l.5398: flow target socket defaults to "in"). */
+export function defaultSocketCells(): CellDef[] {
+  const wrap = (id: string, label: string[], specLine: string, build: (ctx: SubCtx, g: G) => Src | Src[]): CellDef => flowCell({
+    id, label, spec: specLine, covers: [],
+    build(ctx, g) { g.omitDefaults = true; try { return build(ctx, g); } finally { g.omitDefaults = false; } }
+  });
+  return [
+    wrap("default output value socket", ["default sockets", "omitted 'value'"], "Specification.adoc l.5309", (ctx, g) => {
+      const x = g.val("math/add", { a: g.f(1), b: g.f(2) });
+      return [matches(g, "float", x, 3)];
+    }),
+    wrap("default input flow socket", ["default sockets", "omitted 'in'"], "Specification.adoc l.5398", (ctx, g) => {
+      const log = g.variable("int", 0);
+      const f = g.node("flow/for", { values: { startIndex: g.i(0), endIndex: g.i(2) } });
+      ctx.step(f, "in", null);
+      const body = logSet(g, log, 1);
+      g.link(f, "loopBody", body);
+      const seq = g.node("flow/sequence");
+      g.link(f, "completed", seq);
+      const after = logSet(g, log, 2);
+      g.link(seq, "00", after);
+      ctx.setTails([{ node: seq, socket: "01" }]);
+      return eqI(g, log, 112);
+    })
+  ];
 }

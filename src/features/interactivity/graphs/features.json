@@ -72,6 +72,13 @@
    "value": [
     false
    ]
+  },
+  {
+   "name": "TestResult_HasPassed_pointer/get of a node outside the scene",
+   "type": 2,
+   "value": [
+    false
+   ]
   }
  ],
  "declarations": [
@@ -1179,6 +1186,130 @@
    "values": {
     "value": {
      "node": 66
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 73,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2008/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2008/scale"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 69
+    },
+    "b": {
+     "node": 70
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "values": {
+    "a": {
+     "node": 71
+    },
+    "b": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 72
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 74,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      8
+     ]
+    }
+   },
+   "values": {
+    "8": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 75,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1008/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 71
     }
    }
   }

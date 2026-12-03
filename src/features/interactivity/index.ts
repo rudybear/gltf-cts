@@ -2,7 +2,7 @@ import { colourSpecs, boolSpecs, convertSpecs, floatSpecs, intSpecs, matrixSpecs
 import { constantCells, randomCells, selectCells, switchCells } from "./miscCases";
 import { graphMutants, scenarioMutants } from "./mutants";
 import { defineGridModule } from "./module";
-import { flowCells, flowCells2 } from "./flowCases";
+import { defaultSocketCells, flowCells, flowCells2 } from "./flowCases";
 
 export const interactivityMathFloat = defineGridModule({
   id: "interactivity.math.float", group: "Interactivity_Math_Float",
@@ -52,4 +52,9 @@ export const interactivityFlow = defineGridModule({
   summary: "KHR_interactivity control flow, state and events: sequence (socket order), branch, switch, while, for, doN, multiGate, waitAll, throttle, setDelay / cancelDelay, variables, variable/interpolate, onTick, onStart order, custom events, debug/log. Order logs and counters are checked inside the graph.",
   mutants: (c) => scenarioMutants(c({ set: "01" }).flatMap((x) => x.covers), c({ set: "01" }).map((x) => x.id)),
   cells: () => [...flowCells(), ...flowCells2()]
+});
+export const interactivityDefaults = defineGridModule({
+  id: "interactivity.defaults", group: "Interactivity_Defaults",
+  summary: "KHR_interactivity JSON syntax defaults: a value reference without `socket` reads `value`, a flow target without `socket` is the `in` input. Kept apart because some engines do not apply the defaults.",
+  cells: () => defaultSocketCells()
 });
