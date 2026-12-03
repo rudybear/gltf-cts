@@ -393,6 +393,36 @@
       "featureId": "mesh.morphColorAlpha",
       "expect": "load-error",
       "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (the COLOR_0-only targets of every cell)."
+    },
+    {
+      "featureId": "mesh.morphTangentSpace",
+      "where": "base=NT;mask=N,NT,NU,NTU",
+      "expect": "load-error",
+      "reason": "A morph target with a NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal exists. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841). Same root cause as mesh.morphNormals case=normalOnly; it hides every other aspect of these cells."
+    },
+    {
+      "featureId": "mesh.morphTangentSpace",
+      "where": "base=N;mask=N,NU",
+      "expect": "load-error",
+      "reason": "Same WebGLMorphtargets.update 'count' throw as the NT cells (NORMAL delta without POSITION delta: node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68)."
+    },
+    {
+      "featureId": "mesh.morphTangentSpace",
+      "where": "base=NT;mask=T,PT,PNT,TU,PTU,PNTU",
+      "expect": "not-green",
+      "reason": "GLTFLoader.addMorphTargets (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.2409-2482) handles POSITION, NORMAL and COLOR_0 targets only: TANGENT morph targets are ignored, so the plate keeps its garbage base tangent (turned 225 degrees) and shades dark. The spec says clients SHOULD support TANGENT morphing (l.1939). Same cause as mesh.morphInitLit attribute=TANGENT."
+    },
+    {
+      "featureId": "mesh.morphTangentSpace",
+      "where": "base=N,none;mask=U,PU,PNU",
+      "expect": "not-green",
+      "reason": "GLTFLoader.addMorphTargets ignores TEXCOORD_n morph targets (valid core glTF 2.0; Specification.adoc l.1939 says clients MAY support them): the base UVs stay, and the generated tangent space of the morphed state (l.2011) is built from the garbage rest UVs, so the plate shades dark. Same cause as mesh.morphTexCoords."
+    },
+    {
+      "featureId": "mesh.morphTangentSpace",
+      "where": "base=T",
+      "expect": "not-green",
+      "reason": "GLTFLoader.loadMesh sets `useDerivativeTangents = geometry.attributes.tangent === undefined` (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.3520): a TANGENT attribute on a primitive WITHOUT NORMAL is used as a vertex tangent although the spec says provided tangents (and their deltas) are ignored when normals are absent (Specification.adoc l.1818, l.2011) and the tangent space must be generated. The garbage tangent turns the normal-mapped normal away from the sun. Same cause as mesh.morphNormals case=tangentsIgnored."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -1213,6 +1243,26 @@
       "test": "Mesh_MorphNormals_01",
       "expect": "order-dependent",
       "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page."
+    },
+    {
+      "featureId": "mesh.morphTangentSpace",
+      "where": "base=N;mask=P,N,U,PU,NU,PNU",
+      "expect": "not-green",
+      "reason": "The Sample Renderer generates the tangents of a primitive that has NORMAL and no TANGENT ONCE, on the CPU, when the primitive is loaded: Primitive.initGl calls generateTangents(gltf, hash, primaryTexCoordAttribute()) from the REST positions, normals and texture coordinates (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js l.74166-74171, generateTangents l.74852-74876); morph targets only displace attributes in the shader afterwards, so the tangent space is never regenerated from the morphed positions, normals and UVs (Specification.adoc l.2011). The cells hold garbage rest values for whatever the target morphs (and the mutants that drop a delta show the same picture), so the stale tangents shade the plate dark. Case base=N mask=PN renders green by accident of the rest geometry and so does not appear here."
+    },
+    {
+      "featureId": "mesh.morphTangentSpace",
+      "where": "base=T,none;mask=U,TU",
+      "mutant": "ignores-morph-targets",
+      "expect": "red",
+      "reason": "Without NORMAL the Sample Renderer takes the screen-derivative branch of getNormalInfo, which replaces the UV derivative by a default whenever its length per pixel is <= 1e-2 (`if (length(uv_dx) <= 1e-2) uv_dx = vec2(1, 0)`, dist/gltf-viewer.module.js l.68778; same finding as lit.normalGate case=flat-tangents-ignored). The plate's UVs span well under 0.01 per pixel, so the tangent frame never depends on the UVs: the mutants that give the UVs the garbage (rest) values render exactly like the real asset, and the real cell passes by accident of that default frame."
+    },
+    {
+      "featureId": "mesh.morphTangentSpace",
+      "where": "base=T,none;mask=PU,TU,PTU,U",
+      "mutant": "ignores-texcoord-deltas",
+      "expect": "red",
+      "reason": "Same derivative-branch default as above (uv_dx <= 1e-2 replaced by (1, 0), dist/gltf-viewer.module.js l.68778): the TEXCOORD_0 delta cannot matter, so dropping it (the mutant) renders like the real asset."
     }
   ]
 }
