@@ -57,7 +57,9 @@ describe("coverage matrix", () => {
   });
   it("partial = some values missing; n/a = bookkeeping; not covered = gaps", () => {
     expect(byId("accessor.componentType=5120").status).toBe("covered"); // morph target deltas (snorm8)
-    expect(byId("mesh.primitive.targets").status).toBe("weak"); // NORMAL / TANGENT morph are lit comparePairs
+    // NORMAL / TANGENT morph were lit comparePairs (weak); the self-verifying lit plates of mesh.morphInitLit / morphPartial / morphNormals (issue #301) cover them
+    for (const id of ["mesh.primitive.targets", "mesh.primitive.targets=NORMAL", "mesh.primitive.targets=TANGENT", "behaviour.morph-color-clamp-after-sum", "behaviour.morph-normals-flat-when-absent", "behaviour.morph-tangents-ignored-without-normals"])
+      expect(byId(id).status, id).toBe("covered");
     expect(byId("accessor.type=MAT3").status).toBe("weak"); // loads-and-shows only
     expect(byId("animation.sampler.interpolation=CUBICSPLINE").status).toBe("covered");
     expect(byId("camera.perspective.yfov").status).toBe("covered"); // camera tests: render through the asset's camera

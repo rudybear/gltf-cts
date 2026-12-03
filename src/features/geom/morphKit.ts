@@ -112,14 +112,14 @@ export const normalTexel = (n: V3): [number, number, number, number] => [...n.ma
 export const decodeTexel = (t: number[]): V3 => vunit(t.slice(0, 3).map((c) => (c / 255) * 2 - 1));
 
 /** The lit plate's material: green base, the ghost X as emissive, no ambient (occlusion 0), optionally a constant normal map. */
-export function litPlateMaterial(cell: CellBuilder, name: string, normalMap?: V3): number {
+export function litPlateMaterial(cell: CellBuilder, name: string, normalMap?: V3, ghostTexCoord: 0 | 1 = 0): number {
   const m: MatSpec = {
     name,
     baseColorFactor: [0, 1, 0.1, 1],
     metallicFactor: 0,
     roughnessFactor: 1,
     emissiveFactor: [1, 1, 1],
-    emissiveTex: { img: GHOST_IMG, sampler: NEAREST_CLAMP },
+    emissiveTex: { img: GHOST_IMG, sampler: NEAREST_CLAMP, texCoord: ghostTexCoord },
     occlusionTex: { img: BLACK_IMG, sampler: NEAREST_CLAMP }
   };
   if (normalMap) m.normalTex = { img: { name: "normal_map", image: new RGBAImage(8, 8, normalTexel(normalMap)) }, sampler: NEAREST_CLAMP };

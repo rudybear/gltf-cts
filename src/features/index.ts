@@ -24,6 +24,8 @@ import "./geom/morphInitLit";
 import "./geom/morphPartial";
 import "./geom/morphColorClamp";
 import "./geom/morphTexCoords";
+import "./geom/morphNormals";
+import "./geom/morphColorAlpha";
 import "./geom/matrixAttr";
 import "./geom/containerGlb";
 import "./interactivity";

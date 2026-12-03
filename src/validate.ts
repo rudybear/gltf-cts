@@ -65,6 +65,11 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
   if (issue.severity === 1) {
     // Lit_Shading tangent-generation cells deliberately omit TANGENT with a normalTexture (the behaviour under test, Specification.adoc l.1809).
     if (issue.code === "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE" && /Lit_Shading/.test(asset)) return "tangent generation is the behaviour under test";
+    // Mesh_MorphNormals case tangentsIgnored (glTF-Sample-Assets issue #301, lexaknyazev): a primitive WITHOUT NORMAL that carries a TANGENT attribute and TANGENT morph
+    // deltas, and a normalTexture without usable tangents. The spec says those tangents SHOULD NOT be present and are ignored (Specification.adoc l.1801, l.1994);
+    // ignoring them and generating the tangent space is the behaviour under test, so the validator's two warnings are inherent to that one cell.
+    if ((issue.code === "MESH_PRIMITIVE_TANGENT_WITHOUT_NORMAL" || issue.code === "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE") && /Mesh_MorphNormals_05/.test(asset))
+      return "tangents without normals are ignored and the tangent space is generated: the behaviour under test";
     // gltf-validator 2.0.0-dev.3.10 does not know KHR_texture_basisu: rejects image/ktx2 and cannot sniff KTX2.
     if ((issue.code === "VALUE_NOT_IN_LIST" || issue.code === "IMAGE_UNRECOGNIZED_FORMAT") && /KHR_texture_basisu/.test(asset))
       return "validator does not know KHR_texture_basisu / KTX2";
