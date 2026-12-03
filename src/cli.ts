@@ -6,7 +6,7 @@ import { listFeatures } from "./features/registry";
 import { detectScreenshots, diffCount, diffTree, isScreenshot, readTree, writeTree } from "./node/disk";
 import { QueryError } from "./permute";
 import { listen } from "./server";
-import { validateTree } from "./validate";
+import { acceptedIssue, validateTree } from "./validate";
 import fs from "node:fs";
 
 const USAGE = `gltf-cts <command>
@@ -102,13 +102,18 @@ async function cmdValidate(a: Args): Promise<number> {
   const results = await validateTree(readTree(dir));
   let errors = 0;
   let warnings = 0;
+  let accepted = 0;
   for (const r of results) {
-    errors += r.errors.length;
-    warnings += r.warnings.length;
     for (const [sev, list] of [["ERROR", r.errors], ["WARNING", r.warnings], ["INFO", r.infos]] as const)
-      for (const m of list) console.log(`${sev} ${r.name} ${m.code} ${m.pointer ?? ""} ${m.message}`);
+      for (const m of list) {
+        const why = sev === "INFO" ? undefined : acceptedIssue(r.name, m);
+        if (why) accepted++;
+        else if (sev === "ERROR") errors++;
+        else if (sev === "WARNING") warnings++;
+        console.log(`${why ? `ACCEPTED-${sev}` : sev} ${r.name} ${m.code} ${m.pointer ?? ""} ${m.message}${why ? ` [${why}]` : ""}`);
+      }
   }
-  console.log(`validated ${results.length} assets: ${errors} errors, ${warnings} warnings`);
+  console.log(`validated ${results.length} assets: ${errors} errors, ${warnings} warnings (${accepted} documented validator limitations accepted, see acceptedIssue in src/validate.ts)`);
   return errors > 0 || results.length === 0 ? 1 : 0;
 }
 
