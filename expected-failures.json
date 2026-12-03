@@ -121,6 +121,11 @@
       "test": "*",
       "expect": "fail",
       "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression, EXT_MESHOPT_COMPRESSION): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the decoy, or the data-less placeholder buffer of the required form) and the red X stays visible. Control: the same v0 baseline assets under the EXT_meshopt_compression name (namespace=EXT) pass, so the asset, the local decoder wiring and the decoder are right. Independent of the namespace the bundled meshopt_decoder (meshoptimizer 0.22) cannot decode the v1 bitstream (header 0xa1: \"Malformed buffer data: -1\") nor the COLOR filter, which KHR_meshopt_compression added."
+    },
+    {
+      "featureId": "ext.gaussianSplatting",
+      "expect": "fail",
+      "reason": "three.js r180 GLTFLoader has no KHR_gaussian_splatting support (no extension handler, no splat renderer): the primitive loads as a core THREE.Points cloud (the spec fallback, l.107), so the red plate behind the splat field stays visible. The Khronos spec allows this; the asset is correct."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -185,6 +190,12 @@
       "featureId": "ext.dracoCompression",
       "mutant": "normal-not-decoded",
       "reason": "Not distinguishable in Babylon.js: it never reads primitive attributes that are not in the Draco extension (see attrs=pos), so for this mutant (NORMAL taken from the accessor) it has no normals and computes the flat +Z normal of the quad, which is exactly the decoded NORMAL: the lit plate looks like the real one. The mutant is caught in three.js and the Sample Renderer."
+    },
+    {
+      "featureId": "ext.gaussianSplatting",
+      "where": "splats=bars;storage=normalized",
+      "mutant": "ignores-rotation",
+      "reason": "Babylon.js 9.38 GaussianSplattingMesh renders the splat kernel wider than the spec ellipse (3 sigma quad with its own scale handling), so the upright bars of this mutant still cover the plate (borderline: the float32 cells of the same design catch it). The real asset is green; only this mutant is not distinguishable from it in Babylon.js."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [

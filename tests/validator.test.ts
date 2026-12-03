@@ -7,7 +7,9 @@ describe("gltf-validator over the generated suite", () => {
     const results = await validateTree(generateSuite().files);
     expect(results.length).toBeGreaterThanOrEqual(33); // every registered module: assets x formats
     for (const r of results) {
-      expect(r.errors, r.name).toEqual([]);
+      // Documented validator limitation: gltf-validator 2.0.0-dev.3.10 does not know KHR_gaussian_splatting and rejects its extension-defined attribute semantics
+      // ("KHR_gaussian_splatting:ROTATION", ...: spec l.123-132) as MESH_PRIMITIVE_INVALID_ATTRIBUTE. Nothing else may be an error in those assets.
+      expect(r.errors.filter((e) => !(e.code === "MESH_PRIMITIVE_INVALID_ATTRIBUTE" && /KHR_gaussian_splatting/.test(r.name) && /\/attributes\/KHR_gaussian_splatting:/.test(e.pointer ?? ""))), r.name).toEqual([]);
       // Documented exception: Lit_Shading tangentGeneration cells deliberately use a normalTexture WITHOUT TANGENT (that is the behaviour under test,
       // Specification.adoc l.1809); the validator says so with MESH_PRIMITIVE_GENERATED_TANGENT_SPACE. No other warning is allowed.
       expect(r.warnings.filter((w) => w.code !== "MESH_PRIMITIVE_GENERATED_TANGENT_SPACE" || !/Lit_Shading/.test(r.name)), r.name).toEqual([]);

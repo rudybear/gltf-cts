@@ -26,6 +26,15 @@ sun.intensity = 0;
 const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
 const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
 
+/** Gaussian splats upload and sort asynchronously (worker): keep rendering for about 1 s before the capture. */
+async function settleSplats(container: { meshes: { getClassName(): string }[] }): Promise<void> {
+  if (!container.meshes.some((m) => m.getClassName() === "GaussianSplattingMesh")) return;
+  for (let i = 0; i < 60; i++) {
+    scene.render();
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  }
+}
+
 window.harnessRender = async (req) => {
   engine.setHardwareScalingLevel(1);
   engine.setSize(req.width, req.height);
@@ -42,6 +51,7 @@ window.harnessRender = async (req) => {
       const gc = gltfCameraOf(container, req.assetCamera);
       if (!gc) throw new Error(`Babylon.js loader created no camera for glTF camera ${req.assetCamera}`);
       scene.activeCamera = gc;
+      await settleSplats(container);
       scene.render();
       scene.render();
       const out = capture(canvas, dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
@@ -60,6 +70,7 @@ window.harnessRender = async (req) => {
         g.goToFrame(req.time * 60);
       }
     }
+    await settleSplats(container);
     scene.render();
     scene.render();
     return capture(canvas, dbg && gl ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "Babylon.js");
