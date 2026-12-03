@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCellAsset, getFeature, planTests, validPermutations, type Params } from "../src";
-import { checkAtlas, materialNamed, meshNamed, readFloats, sampleRepeat, TILE_SAMPLES, atQuad, type GltfJson, type V2 } from "../src/features/khr/common";
+import { checkAtlas, materialNamed, meshNamed, readFloats, sampleRepeat, TILE_SAMPLES, atQuad, type GltfJson, type V2 } from "../src/features/khr/uvCommon";
 import { colours, designOf, TRANSFORMS, viewerMap, type TT, type ViewerId } from "../src/features/khr/textureTransform";
 import { classifyColour } from "../src/raster/markers";
 

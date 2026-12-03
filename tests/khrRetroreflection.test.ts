@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCellAsset, getFeature, manifestFor, planTests, validPermutations, type Params } from "../src";
-import type { GltfJson } from "../src/features/khr/common";
+import type { GltfJson } from "../src/features/khr/uvCommon";
 import { EXT, isBright } from "../src/features/khr/retroreflection";
 
 const f = getFeature("ext.retroreflection")!;

@@ -73,6 +73,25 @@ item but no mutant isolates it). Material and texture mutants say which ids they
 empty declaration. After changing the vendored schemas run `pnpm spec:catalogue` (`tsx scripts/gen-spec-catalogue.ts --check` and the test suite fail on a
 stale catalogue). Mutant counts of geometry modules are per module and permutation (their mutants carry no per-id attribution).
 
+### Extension coverage
+
+The same matrix covers every ratified and release-candidate Khronos extension (`extensions/2.0/Khronos` of KhronosGroup/glTF; status from
+`extensions/README.md`, or the extension's own README for ones the registry table omits), with **KHR_interactivity** in depth. The Khronos
+schemas and specs are under the Khronos Specification Copyright, so they are **not vendored**: `scripts/gen-ext-catalogue.ts [--schemas DIR]`
+(`pnpm ext:catalogue`) reads a clone and writes the derived `src/coverage/ext-catalogue.json` (ids, areas, kinds, required / default, status, short
+schema titles, the interactivity node / overload / configuration / socket inventory; no spec prose). The file records the source commit and a hash
+of the inputs; `pnpm tsx scripts/gen-ext-catalogue.ts --check` and the test suite verify it is well-formed and self-consistent without a clone, and
+additionally fail on drift when a clone is present (`GLTF_REPO` or `--schemas`).
+
+Ids: `KHR_<name>/<schema path>` (`KHR_texture_transform/offset`, `KHR_lights_punctual/light.spot.outerConeAngle`), enum values
+`...=<value>` (`KHR_lights_punctual/light.type=spot`), behaviours `KHR_<name>/behaviour.<slug>` (hand-kept, cited to README lines, in
+`src/coverage/ext-behaviours-khr.ts` and `ext-behaviours-interactivity.ts`). KHR_interactivity adds `node:math/add`, overloads
+`node:math/add#float3`, configurations `node:flow/for.config:initialIndex` and Object Model pointer templates `pointer:/nodes/{}/translation`.
+A module that covers `KHR_x/...` ids must list `KHR_x` in `extensionsUsed` (generated assets carry it; `extensionsRequired` likewise, a subset);
+`coverageProblems()` rejects unknown ids, including extension ids. `gltf-cts coverage --extension KHR_x|core [--format md|json]` prints one extension.
+The Coverage tab has four sections (core, ratified, release candidates, KHR_interactivity with node-category sub-areas and an overload heat map),
+an extension summary table and a renderer x extension support matrix built from the render report (tests of modules that declare the extension).
+
 ## Screenshots
 
 **The suite.** Each group has a table of permutations with downloads, a reference screenshot,
@@ -418,6 +437,35 @@ baseline encoder (`src/raster/jpeg.ts`). Known weak oracles: omitting baseColorF
 emissive term leaves a non-green "other" colour (teal / yellow / white), not red, because a product of terms can only
 remove light; PBR pairs are compared by effective parameters on the CPU and by eye / golden in a real viewer; a missing
 back-face normal flip, ignoring occlusion entirely, and non-mipmapped / unset sampler filters are golden-only.
+
+## PBR material extensions (KHR_materials_*)
+
+Ten ratified / RC extensions, one group each (`src/features/khr/*.ts`; the header of every module cites the spec lines it tests):
+clearcoat (`khr.clearcoat`), sheen, specular, ior, iridescence, anisotropy, transmission, volume, dispersion, diffuse_transmission. They change
+shading, so they cannot be a plain check / X. Every test is a **pair of swatches** (reference left, test right); the harness compares their mean
+colours over a marker region. Two oracle kinds: **comparePair** ("same": a texture x factor x channel decoding against the equivalent plain
+factor, an extension against its core or sibling-extension equivalent, e.g. `ior` 7/3 against `specularColorFactor` 4, a volume's Beer-Lambert tint
+against a thin sphere with that baseColor, diffuse transmission against an opaque plate of the mixed albedo) and **mustDiffer** ("differ": the
+reference lacks the extension or has another parameter and the look must change by more than 24/255; a viewer that ignores the extension shows
+two equal swatches). Both are "weak" in the coverage matrix by design: they prove decoding and presence, never the BRDF. Mutants are JSON rewrites
+applied to both swatches (extension / factor / texture / texCoord ignored, wrong channel, sRGB vs linear, min / max swapped, ...).
+
+Texture slots are tested with a two-texel image and two UV sets: TEXCOORD_0 lands on a decoy texel, TEXCOORD_1 on the value texel, so a slot's
+`texCoord` is checked by the same pair as its channel.
+
+Three new lighting stagings (`FeatureModule.lighting`, `RenderRequest.lighting`, all three engines): `"lit"` (as before), `"env"` and `"furnace"`.
+`"env"` is image-based lighting from a deterministic procedural environment (`src/oracle/env.ts`): radiance depends only on elevation (so engine
+differences in equirect seams cannot matter), with a bright softbox band between +30 and +70 degrees; every swatch is a sphere and the marker
+sits on the band's reflection (the "hot" region), the sheen marker on the grazing upper limb. three.js builds a PMREM from a half-float
+equirect, Babylon.js an HDR cube texture from a generated `.hdr`, the Sample Renderer loads the same `.hdr` (the sheen LUT it needs is not in
+the npm package: a flat 0.2 stands in). `"furnace"` is a uniform white environment (Babylon.js only transmits when an environment exists).
+Transmission, volume, dispersion and diffuse transmission use it; the flat / lit stagings are unchanged.
+
+Findings (all in `expected-failures.json` with root causes): three.js has no KHR_materials_diffuse_transmission; Babylon.js 9.38 sRGB-decodes
+`clearcoatTexture`, `iridescenceTexture` and `iridescenceThicknessTexture`, draws thin-walled transmission opaque, and draws a volume with
+KHR_materials_ior opaque (so dispersion cannot show). Known weak spots: no mutant isolates a sheen colour texture read as linear, an ignored
+`sheenRoughnessFactor`, or the anisotropy strength factor (the response is below the pair tolerance); the site viewers do not implement the
+`env` / `furnace` stagings yet (only the render harness does).
 
 ## Site viewers (comparing engines)
 

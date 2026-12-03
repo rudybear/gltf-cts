@@ -66,7 +66,10 @@ export interface FeatureModule {
   /** The oracle alone cannot judge every aspect; golden screenshots complement it. */
   golden?: boolean;
   minVersion?: "2.0" | "2.1";
+  /** Extensions the generated assets list in `extensionsUsed` (must include the extension of every `KHR_x/...` id the module covers). */
   extensionsUsed?: string[];
+  /** Subset of `extensionsUsed` that is also listed in `extensionsRequired` (the asset cannot be shown correctly without it). */
+  extensionsRequired?: string[];
   /**
    * Camera tests only: the glTF camera (index into `cameras`) a viewer must render through and the viewport size
    * the oracle assumes. Recorded in the manifest as `assetCamera` / `viewport`; the render harness uses both.
@@ -76,10 +79,14 @@ export interface FeatureModule {
    * Staging hint for the render harness: "lit" renders with a fixed directional light plus a dim ambient (see
    * harness/page/*) instead of the default flat ambient. A function decides per permutation; a sheet is lit only when
    * every cell is. Needed by oracles that compare shading (normals, tangents, metalness, back faces).
+   * "env": image-based lighting from the deterministic procedural environment of src/oracle/env.ts (no ambient light, no sun), for
+   * extensions that only show in specular reflections (clearcoat, sheen, specular, iridescence, anisotropy, ior).
+   * "furnace": a UNIFORM white environment (radiance 1 in every direction) as the only light: albedo-exact matte shading, light behind a plate equal
+   * to light in front of it. Needed where an engine only refracts / transmits when an environment exists (Babylon.js) and by diffuse transmission.
    * "asset": the harness adds NO light of its own (no sun, ambient intensity 0, no image-based light), so the only light a viewer
    * has is what the asset declares (KHR_lights_punctual); a viewer that ignores the asset's lights renders black.
    */
-  lighting?: "lit" | "asset" | ((p: Params) => "lit" | "asset" | undefined);
+  lighting?: "lit" | "asset" | "env" | "furnace" | ((p: Params) => "lit" | "asset" | "env" | "furnace" | undefined);
   /**
    * "glb": the render harness loads the glTF-Binary rendition instead of the embedded .gltf, because the oracle is about the
    * container (chunk layout, padding). Mutants of such a module use `rewriteGlb`.

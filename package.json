@@ -17,6 +17,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "spec:catalogue": "tsx scripts/gen-spec-catalogue.ts",
+    "ext:catalogue": "tsx scripts/gen-ext-catalogue.ts",
     "site:build": "tsx scripts/build-site.ts",
     "site:dev": "vite --config site/vite.config.ts",
     "render": "tsx harness/run.ts",

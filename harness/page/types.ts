@@ -16,8 +16,8 @@ export interface RenderRequest {
    * the asset's static pose (no animation applied).
    */
   time?: number;
-  /** "lit": fixed directional light + dim ambient (see LIT in harness/page/lighting.ts) instead of flat ambient. Absent: flat. */
-  lighting?: "lit" | "asset";
+  /** "lit": fixed directional light + dim ambient (see LIT in harness/page/lighting.ts) instead of flat ambient; "env": procedural image-based lighting (src/oracle/env.ts) only; "furnace": uniform white environment only. Absent: flat. */
+  lighting?: "lit" | "asset" | "env" | "furnace";
   // "asset": NO harness light (no sun, ambient intensity 0, no IBL): the only light is what the asset declares via KHR_lights_punctual.
   /** Base64 GLB bytes. When present the page loads these instead of `gltf` (container-level tests); `gltf` is then ignored. */
   glb?: string;

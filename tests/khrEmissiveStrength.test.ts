@@ -4,7 +4,7 @@ import { evaluate, meshKind, visibleAt } from "../src/oracle/sceneEval";
 import { sampleNearest } from "../src/oracle/uvselect";
 import { classifyColour } from "../src/raster/markers";
 import { geomImage, X_SIZE } from "../src/features/geom/common";
-import type { GltfJson } from "../src/features/khr/common";
+import type { GltfJson } from "../src/features/khr/uvCommon";
 
 const f = getFeature("ext.emissiveStrength")!;
 const { valid } = validPermutations(f);

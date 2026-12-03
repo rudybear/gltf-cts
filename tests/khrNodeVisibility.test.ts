@@ -3,7 +3,7 @@ import { buildCellAsset, getFeature, planTests, validPermutations, type MarkerMe
 import { colourAt, evaluate, meshKind, visibleAt } from "../src/oracle/sceneEval";
 import { geomImage, X_SIZE } from "../src/features/geom/common";
 import { CASES, drawn, honour } from "../src/features/khr/nodeVisibility";
-import type { GltfJson } from "../src/features/khr/common";
+import type { GltfJson } from "../src/features/khr/uvCommon";
 
 const f = getFeature("ext.nodeVisibility")!;
 const { valid } = validPermutations(f);

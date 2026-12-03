@@ -6,7 +6,7 @@ import { LIT, norm3, toLight, dot3, type V3 } from "../src/oracle/lit";
 import { classifyColour } from "../src/raster/markers";
 import { geomImage, X_SIZE } from "../src/features/geom/common";
 import { baseTerm, CASES } from "../src/features/khr/unlit";
-import type { GltfJson } from "../src/features/khr/common";
+import type { GltfJson } from "../src/features/khr/uvCommon";
 import { RGBAImage } from "../src/raster/image";
 
 const f = getFeature("ext.unlit")!;

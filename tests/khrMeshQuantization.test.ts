@@ -5,7 +5,7 @@ import { sampleNearest } from "../src/oracle/uvselect";
 import { geomImage, X_SIZE } from "../src/features/geom/common";
 import { classifyColour } from "../src/raster/markers";
 import { litFromAttribute, quantizedAccessors, uvAtlas, UV_ATLAS, type QT } from "../src/features/khr/meshQuantization";
-import type { GltfJson } from "../src/features/khr/common";
+import type { GltfJson } from "../src/features/khr/uvCommon";
 
 const f = getFeature("ext.meshQuantization")!;
 const { valid } = validPermutations(f);

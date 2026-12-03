@@ -37,7 +37,7 @@ import type { FeatureModule, Mutant, Params } from "../types";
 import { alphaImage, BASISU_SAMPLES, BASISU_SIZE, checkImage, fallbackImage } from "./basisuImages";
 import { blobKey, ENCODINGS, type BasisuEncoding } from "./basisuVariants";
 import { BASISU_BLOBS } from "./blobs/basisuBlobs";
-import { addUvQuad, atQuad, materialNamed, meshNamed, NEAREST_CLAMP, readFloats, writeFloats, type GltfJson, type V2 } from "./common";
+import { addUvQuad, atQuad, materialNamed, meshNamed, NEAREST_CLAMP, readFloats, writeFloats, type GltfJson, type V2 } from "./uvCommon";
 
 export const EXT = "KHR_texture_basisu";
 

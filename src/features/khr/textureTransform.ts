@@ -27,7 +27,7 @@ import { classifyColour } from "../../raster/markers";
 import type { Colour, MarkerMeta } from "../../oracle/types";
 import { registerFeature } from "../registry";
 import type { FeatureModule, Mutant, Params } from "../types";
-import { addUvQuad, atQuad, atlasName, checkAtlas, NEAREST_REPEAT, sampleRepeat, TILE_SAMPLES, tileWindow, type GltfJson, type V2, writeFloats, materialNamed, meshNamed } from "./common";
+import { addUvQuad, atQuad, atlasName, checkAtlas, NEAREST_REPEAT, sampleRepeat, TILE_SAMPLES, tileWindow, type GltfJson, type V2, writeFloats, materialNamed, meshNamed } from "./uvCommon";
 
 export interface TT { offset: V2; rotation: number; scale: V2 }
 export const EXT = "KHR_texture_transform";

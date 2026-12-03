@@ -30,7 +30,7 @@ import {
 import { addPointerChannel } from "../anim/common";
 import { Bin, CUBIC_AS_LINEAR, CUBIC_UNSCALED, CUBIC_ZERO_TANGENTS, LINEAR_AS_STEP, NOT_NORMALIZED, SNORM_AS_UNSIGNED, STEP_AS_LINEAR } from "../anim/mutants";
 import { mutant } from "../geom/common";
-import { NEAREST_CLAMP } from "./common";
+import { NEAREST_CLAMP } from "./uvCommon";
 import { POINTER_EXT } from "./animationPointerNode";
 
 export const TT_EXT = "KHR_texture_transform";

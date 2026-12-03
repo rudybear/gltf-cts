@@ -6,7 +6,7 @@ import { alphaImage, BASISU_SAMPLES, BASISU_SIZE, checkImage } from "../src/feat
 import { blobKey, BASISU_VARIANTS } from "../src/features/khr/basisuVariants";
 import { BASISU_BLOBS } from "../src/features/khr/blobs/basisuBlobs";
 import { colours, EXT, holePoints, type ViewerId } from "../src/features/khr/basisu";
-import { materialNamed, meshNamed, readFloats, type GltfJson } from "../src/features/khr/common";
+import { materialNamed, meshNamed, readFloats, type GltfJson } from "../src/features/khr/uvCommon";
 import { classifyColour } from "../src/raster/markers";
 import { decodePng } from "../src/raster/png";
 import { encodeAll } from "../scripts/ktx2Blobs";

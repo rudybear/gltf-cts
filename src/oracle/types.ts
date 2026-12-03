@@ -1,4 +1,10 @@
-export type OracleKind = "occlude" | "reveal" | "uvSelect" | "subtractive" | "comparePair" | "goldenOnly" | "mustRefuse";
+export type OracleKind = "occlude" | "reveal" | "uvSelect" | "subtractive" | "comparePair" | "mustDiffer" | "goldenOnly" | "mustRefuse";
+/**
+ * mustDiffer: a comparePair variant for shading extensions that cannot be reduced to core terms. The marker and its `pairWith` reference (the
+ * same look WITHOUT the extension, or with a different parameter) must differ by more than the pair tolerance: a viewer that ignores the
+ * extension (or the parameter) shows two matching swatches and fails. Weaker than a self-verifying oracle: it proves the look CHANGED, not
+ * that it changed correctly.
+ */
 /**
  * mustRefuse: the asset is valid but REQUIRES something a viewer cannot know (an unknown extension). Its visible content
  * is a red X ("this should not have loaded"), so a correct viewer shows an error or nothing; a render that shows the X fails.

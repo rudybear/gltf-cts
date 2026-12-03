@@ -205,7 +205,7 @@ async function renderOne(
     const log = page.drainLog();
     if (base.mutant) {
       const v = judgeMutant(stats);
-      const strong = stats.some((s) => isAsserted(s) && markerCatches(s) && (s.oracle === "comparePair" || s.fRed >= (s.mode === "points" ? THRESHOLDS.pointsRedMin : THRESHOLDS.mutantRedMin)));
+      const strong = stats.some((s) => isAsserted(s) && markerCatches(s) && (s.oracle === "comparePair" || s.oracle === "mustDiffer" || s.fRed >= (s.mode === "points" ? THRESHOLDS.pointsRedMin : THRESHOLDS.mutantRedMin)));
       const status: Status = v === "caught" ? "caught" : v === "missed" ? "missed" : "info";
       const keep = stats.filter((s) => isAsserted(s)).sort((a, b) => b.fRed - a.fRed);
       return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status, strength: v === "caught" ? (strong ? "strong" : "weak") : undefined, markers: (strong ? keep.slice(0, 1) : keep).map(slim) } };

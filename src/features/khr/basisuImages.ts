@@ -13,7 +13,7 @@
 import { RGBAImage } from "../../raster/image";
 import { checkMark, crossMark, GREEN, RED } from "../../raster/markers";
 import type { SamplePoint } from "../../oracle/types";
-import { TILE_SAMPLES } from "./common";
+import { TILE_SAMPLES } from "./uvCommon";
 
 export const BASISU_SIZE = 128;
 export const BLOCK = { x: 26, y: 26, size: 16 };

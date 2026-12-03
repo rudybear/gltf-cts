@@ -38,7 +38,7 @@ import { RGBAImage } from "../../raster/image";
 import { encodePng } from "../../raster/png";
 import { registerFeature } from "../registry";
 import type { FeatureModule, GltfJson, Mutant, Params } from "../types";
-import { NEAREST_CLAMP } from "./common";
+import { NEAREST_CLAMP } from "./uvCommon";
 
 export const EXT = "KHR_materials_retroreflection";
 const LIGHTS = "KHR_lights_punctual";
