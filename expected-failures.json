@@ -132,10 +132,10 @@
     },
     {
       "featureId": "ext.meshopt",
-      "where": "namespace=KHR",
+      "where": "namespace=KHR;form=optional,required",
       "test": "*",
       "expect": "fail",
-      "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression, EXT_MESHOPT_COMPRESSION): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the decoy, or the data-less placeholder buffer of the required form) and the red X stays visible. Control: the same v0 baseline assets under the EXT_meshopt_compression name (namespace=EXT) pass, so the asset, the local decoder wiring and the decoder are right. Independent of the namespace the bundled meshopt_decoder (meshoptimizer 0.22) cannot decode the v1 bitstream (header 0xa1: \"Malformed buffer data: -1\") nor the COLOR filter, which KHR_meshopt_compression added."
+      "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression, EXT_MESHOPT_COMPRESSION): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the decoy, or the data-less placeholder buffer of the required form) and the red X stays visible. (form=fallback cells, whose parent views hold the real data, pass: that is the spec's fallback path working.) Control: the same v0 baseline assets under the EXT_meshopt_compression name (namespace=EXT) pass, so the asset, the local decoder wiring and the decoder are right. Independent of the namespace the bundled meshopt_decoder (meshoptimizer 0.22) cannot decode the v1 bitstream (header 0xa1: \"Malformed buffer data: -1\") nor the COLOR filter, which KHR_meshopt_compression added."
     },
     {
       "featureId": "ext.gaussianSplatting",
@@ -360,10 +360,10 @@
     },
     {
       "featureId": "ext.meshopt",
-      "where": "namespace=KHR",
+      "where": "namespace=KHR;form=optional,required",
       "test": "*",
       "expect": "fail",
-      "reason": "Babylon.js 9.38 loaders implement EXT_meshopt_compression only (EXT_meshopt_compression.pure.js): KHR_meshopt_compression is unknown. The required form fails with \"Required extension KHR_meshopt_compression is not available\", the optional form falls back to the decoy buffer (red X). Control: the same v0 baseline assets under the EXT_meshopt_compression name (namespace=EXT) pass with the local copy of Babylon's meshopt decoder (meshoptimizer 0.22: no v1 bitstream, so the v1 assets would fail even with the extension name mapped)."
+      "reason": "Babylon.js 9.38 loaders implement EXT_meshopt_compression only (EXT_meshopt_compression.pure.js): KHR_meshopt_compression is unknown. The required form fails with \"Required extension KHR_meshopt_compression is not available\", the optional form falls back to the decoy buffer (red X); form=fallback cells, whose parent views hold the real data, pass. Control: the same v0 baseline assets under the EXT_meshopt_compression name (namespace=EXT) pass with the local copy of Babylon's meshopt decoder (meshoptimizer 0.22: no v1 bitstream, so the v1 assets would fail even with the extension name mapped)."
     },
     {
       "featureId": "ext.dracoCompression",
