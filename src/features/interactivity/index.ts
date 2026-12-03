@@ -15,11 +15,18 @@ export const interactivityMathTrig = defineGridModule({
   mutants: (c) => graphMutants(c),
   cells: () => trigSpecs().map(mathCell)
 });
+/**
+ * Overloads that the reference interpreter's VALIDATOR rejects although the spec defines them (scalar `float` for length / normalize /
+ * dot: floatN includes float, l.416-418; float2 / float3 transform, l.1652-1682). Kept in their own asset so that an engine that rejects
+ * the whole graph on an unknown overload (@gltfi/three-adapter validates at load) does not take the other vector cells with it.
+ */
+const EDGE = new Set(["math/length#float", "math/normalize#float", "math/dot#float", "math/transform#float2", "math/transform#float3"]);
+const cellsOf = (specs: ReturnType<typeof vectorSpecs>, edge: boolean) => specs.filter((s) => EDGE.has(`${s.op}#${s.overload}`) === edge).map(mathCell);
 export const interactivityMathVector = defineGridModule({
   id: "interactivity.math.vector", group: "Interactivity_Math_Vector",
   summary: "KHR_interactivity vector, matrix, quaternion and swizzle (combine / extract) math.",
   mutants: (c) => graphMutants(c),
-  cells: () => [...vectorSpecs(), ...matrixSpecs(), ...quatSpecs(), ...swizzleSpecs(), ...colourSpecs()].map(mathCell)
+  cells: () => [...cellsOf(vectorSpecs(), false), ...matrixSpecs().map(mathCell), ...quatSpecs().map(mathCell), ...swizzleSpecs().map(mathCell), ...colourSpecs().map(mathCell)]
 });
 export const interactivityMathInt = defineGridModule({
   id: "interactivity.math.int", group: "Interactivity_Math_Int",
@@ -33,3 +40,9 @@ export const interactivityMathMisc = defineGridModule({
   mutants: (c) => graphMutants(c),
   cells: () => [...constantCells(), ...selectCells(), ...switchCells(), ...randomCells()]
 });
+export const interactivityMathEdge = defineGridModule({
+  id: "interactivity.math.edge", group: "Interactivity_Math_Edge",
+  summary: "Spec-defined overloads some implementations reject at load: scalar float length / normalize / dot, float2 and float3 math/transform.",
+  cells: () => cellsOf(vectorSpecs(), true)
+});
+import "./scenarios";

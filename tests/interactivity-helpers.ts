@@ -37,8 +37,10 @@ export function judgeAsset(f: FeatureModule, params: Params, mutate?: (json: any
   const dur = f.interactivity!(params).duration;
   const res = runHeadless(json, dur);
   const outcomes = markers.map((m) => {
-    const { cell, checkNode } = m.sim as { cell: string; checkNode: number };
-    const moved = res.writes.has(`/nodes/${checkNode}/translation`);
+    const { cell, pointer } = m.sim as { cell: string; pointer: string };
+    const w = res.writes.get(pointer);
+    // the written value must be the one that reveals the check: translation z in front of the backplate, alpha 1, visible, offset (0,0)
+    const moved = w !== undefined && (pointer.endsWith("/translation") ? (w as number[])[2] > 0.015 : pointer.endsWith("baseColorFactor") ? (w as number[])[3] === 1 : pointer.endsWith("/visible") ? w === true : (w as number[])[0] === 0);
     const passVar = (res.vars.get(`TestResult_HasPassed_${cell}`) as boolean[] | undefined)?.[0] === true;
     const rows: boolean[] = [];
     for (let k = 0; ; k++) {

@@ -157,7 +157,7 @@ export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
       box: cell.boxOf([cx, cy], [CHECK_SIZE, CHECK_SIZE], CHECK_LAYER),
       expected: "green",
       samplePoints: SAMPLES_128,
-      sim: { cell: def.id, checkNode }
+      sim: { cell: def.id, pointer: `/nodes/${checkNode}/translation` }
     });
 
     const passPos: number[] = [cx, cy, PASS_Z];

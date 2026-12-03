@@ -6,6 +6,7 @@ import { pretty } from "../../builder/bytes";
 import type { Doc } from "../../builder/doc";
 import { registerFeature } from "../registry";
 import type { FeatureModule, Mutant, Params } from "../types";
+import catalogue from "../../coverage/ext-catalogue.json";
 import { MAX_CELLS, buildGrid, gridSize, type CellDef } from "./asset";
 
 export interface GridModuleSpec {
@@ -34,8 +35,12 @@ export function testJson(doc: Doc, glbName: string, name: string): Uint8Array {
   return pretty({ glbFileName: glbName, name, tests: [{ name, description: "", usedSchemas: ops, entryPoints: [{ name: "event/onStart", nodeId: 0 }], subTests }] });
 }
 
+const KNOWN = new Set((catalogue.items as { id: string }[]).map((i) => i.id));
+/** Cell coverage ids that the catalogue (src/coverage/ext-catalogue.json) does not list: dropped from `covers` (e.g. an `#overload` of an op with a single overload). */
+export const droppedCovers = new Set<string>();
+
 export function defineGridModule(s: GridModuleSpec): FeatureModule {
-  const all = s.cells();
+  const all = s.cells().map((c) => ({ ...c, covers: c.covers.filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
   const sets = chunk(all, MAX_CELLS);
   const setCells = (p: Params): CellDef[] => sets[Number(p.set) - 1];
   const covers = [...new Set(all.flatMap((c) => c.covers))];

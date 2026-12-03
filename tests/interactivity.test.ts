@@ -42,6 +42,7 @@ const MIRRORS_INTERPRETER = new Set(["clamp-assumes-ordered-bounds", "mix-offset
 
 describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", () => {
   for (const f of interactivityFeatures()) {
+    if (!f.mutants?.length) continue;
     it(`${f.id}: every applicable mutant turns at least one cell red`, () => {
       const problems: string[] = [];
       let applied = 0;

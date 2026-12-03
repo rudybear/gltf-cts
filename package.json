@@ -21,7 +21,8 @@
     "site:build": "tsx scripts/build-site.ts",
     "site:dev": "vite --config site/vite.config.ts",
     "render": "tsx harness/run.ts",
-    "render:merge": "tsx harness/merge.ts"
+    "render:merge": "tsx harness/merge.ts",
+    "interactivity:compile": "tsx scripts/compile-interactivity.ts"
   },
   "dependencies": {
     "@babylonjs/core": "9.38.1",

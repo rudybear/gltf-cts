@@ -234,3 +234,24 @@ export function graphMutants(cells: (p: Params) => CellDef[], ids?: string[]): M
     rewrite: (json: J) => m.rewrite(graphOf(json))
   }));
 }
+
+// ---- mutants of the compiled (scenario) graphs ----------------------------------------------------------
+const opsOf = (g: J) => (g.nodes as J[]).map((n) => g.declarations[n.declaration].op as string);
+interface SMut { id: string; description: string; covers: string[]; needs: string[]; rewrite(g: J): void }
+const SCENARIO_MUTS: SMut[] = [
+  { id: "wrong-operand-order", description: "math/sub evaluates b - a", covers: ["math/sub"], needs: ["math/sub"], rewrite: swapOperands },
+  { id: "pointer-writes-wrong-property", description: "pointer/set of /nodes/{}/translation is applied to /scale instead (wrong Object Model mapping)", covers: ["pointer/set"], needs: ["pointer/set"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "pointer/set") { const p = n.configuration?.pointer?.value?.[0] as string | undefined; if (p?.endsWith("/translation")) n.configuration.pointer.value[0] = p.replace(/\/translation$/, "/scale"); } } },
+  { id: "pointer-get-wrong-property", description: "pointer/get of /nodes/{}/scale reads /translation instead", covers: ["pointer/get"], needs: ["pointer/get"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "pointer/get") { const p = n.configuration?.pointer?.value?.[0] as string | undefined; if (p?.endsWith("/scale")) n.configuration.pointer.value[0] = p.replace(/\/scale$/, "/translation"); } } },
+  { id: "not-is-identity", description: "math/not (bool) returns its input", covers: ["math/not"], needs: ["math/not"], rewrite: (g) => editGraph(g, (n, _i, e) => (e.opOf(n) === "math/not" ? e.op("math/and", { a: remapSrc(n.values.a, e), b: remapSrc(n.values.a, e) }) : undefined)) },
+  { id: "branch-flows-swapped", description: "flow/branch activates the false flow when the condition is true and vice versa", covers: ["flow/branch"], needs: ["flow/branch"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/branch" && n.flows) { const { true: t, false: f } = n.flows; delete n.flows.true; delete n.flows.false; if (f) n.flows.true = f; if (t) n.flows.false = t; } } },
+  { id: "switch-selects-default", description: "flow/switch always activates the default flow", covers: ["flow/switch"], needs: ["flow/switch"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/switch" && n.flows) { const d = n.flows.default; const first = Object.keys(n.flows).find((k) => k !== "default"); if (first && d) { const keep = n.flows[first]; n.flows[first] = d; n.flows.default = keep; } } } },
+  { id: "while-off-by-one", description: "flow/while runs while a <= b instead of a < b", covers: ["flow/while"], needs: ["flow/while"], rewrite: (g) => { const le = ensureDecl(g, "math/le"); for (const n of g.nodes) if (g.declarations[n.declaration].op === "math/lt" && opsOf(g).includes("flow/while")) n.declaration = le; } },
+  { id: "doN-extra-run", description: "flow/doN runs N + 1 times", covers: ["flow/doN"], needs: ["flow/doN"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/doN" && n.values?.n?.value) n.values.n.value[0] += 1; } }
+];
+/** Mutants for a scenario module; `ids` are the cell ids' covers of the module. */
+export function scenarioMutants(covers: string[]): Mutant[] {
+  return SCENARIO_MUTS.filter((m) => m.needs.some((x) => covers.includes(`KHR_interactivity/node:${x}`))).map((m) => ({
+    id: m.id, description: m.description, covers: m.covers.map((x) => `KHR_interactivity/node:${x}`),
+    mutate: (p: Params) => ({ ...p, mutant: m.id }), rewrite: (json: J) => m.rewrite(graphOf(json))
+  }));
+}
