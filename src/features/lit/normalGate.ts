@@ -68,7 +68,7 @@ const LUX_DIFFUSE = Math.round(0.9 * Math.PI * 1000) / 1000;
 const GHOST_RED = 140;
 /** Tangent-space normal of the normal texture: 32 degrees toward (0.6, 0.8), both components non-zero so that swapping or mirroring either one is detectable. */
 const TS_RAW: V3 = [Math.sin(rad(32)) * 0.6, Math.sin(rad(32)) * 0.8, Math.cos(rad(32))];
-const TEXEL: [number, number, number] = [q8((TS_RAW[0] + 1) / 2), q8((TS_RAW[1] + 1) / 2), q8((TS_RAW[2] + 1) / 2)];
+export const TEXEL: [number, number, number] = [q8((TS_RAW[0] + 1) / 2), q8((TS_RAW[1] + 1) / 2), q8((TS_RAW[2] + 1) / 2)];
 const decodeTexel = (t: number[]): V3 => norm3([(2 * t[0]) / 255 - 1, (2 * t[1]) / 255 - 1, (2 * t[2]) / 255 - 1]);
 const TS = decodeTexel(TEXEL);
 const GARBAGE_TANGENT: V4 = [1, 0, 0, 1];
@@ -84,7 +84,7 @@ export function ghostImage(): RGBAImage {
   return img;
 }
 const GHOST = { name: "ghost_x", image: ghostImage() };
-const constImage = (c: number[]): RGBAImage => new RGBAImage(8, 8, [c[0], c[1], c[2], 255]);
+export const constImage = (c: number[]): RGBAImage => new RGBAImage(8, 8, [c[0], c[1], c[2], 255]);
 
 /* ---------------------------------------------------------------- geometry */
 interface Prim {

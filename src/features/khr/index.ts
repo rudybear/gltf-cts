@@ -14,6 +14,7 @@ import "./dracoCompression";
 import "./basisu";
 import "./meshopt";
 import "./compressedMorphSkin";
+import "./basisuLinear";
 import "./nodeSelectability";
 import "./nodeHoverability";
 import "./xmp";

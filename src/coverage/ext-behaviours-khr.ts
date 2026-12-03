@@ -238,6 +238,7 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
 
   // ---- KHR_texture_basisu
   eb("KHR_texture_basisu", "ktx2-mimetype-allowed", "Textures", "Images referenced by the extension's `source` may use mimeType image/ktx2", "README.md l.32, l.71"),
+  eb("KHR_texture_basisu", "linear-slots-not-srgb", "Compression & quantization", "A KTX2 image used by a non-colour slot (normal, metallic-roughness, occlusion) is data: transcoded and sampled LINEAR, never decoded as sRGB", "README.md l.146-153, l.186-189"),
   eb("KHR_texture_basisu", "extension-source-preferred", "Textures", "Supporting clients load the extension `source` image; others fall back to the texture's own `source`", "README.md l.38-40"),
   eb("KHR_texture_basisu", "transcode-to-gpu-format", "Textures", "The reader transcodes the universal format to a block-compressed (or RGBA) GPU format it supports", "README.md l.34", { testable: false, note: "internal transcoding is not directly observable" }),
   eb("KHR_texture_basisu", "no-fallback-requires-required", "Textures", "Without a fallback, the extension is listed in both extensionsUsed and extensionsRequired and `texture.source` is omitted", "README.md l.104-106"),
