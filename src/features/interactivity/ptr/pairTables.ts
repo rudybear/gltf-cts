@@ -37,10 +37,10 @@ const WHITE_BASE: Mat["base"] = { baseColorFactor: [0.8, 0.8, 0.8, 1], metallicF
 
 /* ---------- core PBR ---------- */
 export const pbrPairs = (): PairDef[] => [
-  basic({ id: "/materials/{}/pbrMetallicRoughness/metallicFactor", tmpl: M("pbrMetallicRoughness/metallicFactor"), line: 189, label: ["metallicFactor", "1 vs 0 (env)"], path: ["pbrMetallicRoughness", "metallicFactor"], sig: "float", V: 1, W: 0,
-    build: (v) => ({ base: { ...WHITE_BASE, metallicFactor: v as number, roughnessFactor: 0.25 } }) }),
+  basic({ id: "/materials/{}/pbrMetallicRoughness/metallicFactor", tmpl: M("pbrMetallicRoughness/metallicFactor"), line: 189, label: ["metallicFactor", "1 vs 0 (env)"], region: "whole", path: ["pbrMetallicRoughness", "metallicFactor"], sig: "float", V: 1, W: 0,
+    build: (v) => ({ base: { baseColorFactor: [0.5, 0.5, 0.5, 1], metallicFactor: v as number, roughnessFactor: 0.3 } }) }),
   basic({ id: "/materials/{}/pbrMetallicRoughness/roughnessFactor", tmpl: M("pbrMetallicRoughness/roughnessFactor"), line: 190, label: ["roughnessFactor", "0.125 vs 1 (env)"], path: ["pbrMetallicRoughness", "roughnessFactor"], sig: "float", V: 0.125, W: 1,
-    build: (v) => ({ base: { ...WHITE_BASE, metallicFactor: 1, roughnessFactor: v as number } }) }),
+    build: (v) => ({ base: { baseColorFactor: [0.1, 0.1, 0.1, 1], metallicFactor: 1, roughnessFactor: v as number } }) }),
   basic({ id: "/materials/{}/normalTexture/scale", tmpl: M("normalTexture/scale"), line: 186, label: ["normalTexture/scale", "1 vs 0 (env)"], shape: "plate", region: "whole", tangent: true, textured: true, path: ["normalTexture", "scale"], sig: "float", V: 1, W: 0,
     build: (v) => ({ base: { ...DIELECTRIC, roughnessFactor: 0.1, normalTex: { ...tex("om_normal", norm(-40), norm(-40)), scale: v as number } } }) }),
   basic({ id: "/materials/{}/occlusionTexture/strength", tmpl: M("occlusionTexture/strength"), line: 187, label: ["occlusion strength", "1 vs 0 (env)"], shape: "plate", region: "whole", textured: true, path: ["occlusionTexture", "strength"], sig: "float", V: 1, W: 0,

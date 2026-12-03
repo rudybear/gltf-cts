@@ -115,6 +115,7 @@ export function defineGridModule(s: GridModuleSpec): FeatureModule {
     pixelWidth: 1500,
     interactivity: (p) => {
       // the duration is only known after building; assets are built once here (cheap enough) to read it
+      if (process.env.GRAPH_OFF) return undefined as never; // tuning aid: draw the asset as loaded (decoy state of every pair)
       return { duration: durationOf(setCells(p)), tickHz: 60 };
     },
     tags: (p) => [...new Set(setCells(p).flatMap((c) => c.covers.filter((x) => x.startsWith("KHR_interactivity/node:") && !x.includes("#") && !x.includes(".config")).map((x) => x.slice("KHR_interactivity/node:".length))))].sort(),
