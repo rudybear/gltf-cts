@@ -401,6 +401,10 @@ covers it when the feature is read correctly. Headers of `src/features/geom/*.ts
 | Mesh_Morph (`mesh.morphStatic`) | weights on mesh/node/both, 1/2 targets, POSITION/TEXCOORD_0 | 12 |
 | Skin_Static (`skin.static`) | 1/2 joints, inverseBindMatrices present/absent, skeleton set/unset, JOINTS_0 u8/u16 | 16 |
 | Accessor_SparseUse (`accessor.sparseUse`) | sparse on morph target deltas (#61), indices, normalized unorm8 / unorm16 TEXCOORD_0, inverseBindMatrices, an interleaved (byteStride) base bufferView, count == accessor.count; base present/absent x index type u8/u16/u32 (spec l.1531-1542) | 40 |
+| Skin_MeshNode (`skin.meshNode`) | the skinned mesh node (and its parent) carries a transform that must be ignored (spec l.2261, l.2281-2287, Sample-Assets #263): root TRS / `matrix`, transformed parent, child of a joint, zero scale on the node or its parent (still drawn, l.993) | 6 |
+| Skin_Winding (`skin.winding`) | single-sided skinned plate: winding from the determinant of `skin.skeleton` or of the joints' lowest common ancestor, never from the mesh node (l.2254-2257, Sample-Assets #312: node / joint negative scale); skin attributes on a node without `skin` are rigid (l.2205) | 22 |
+| Skin_MorphOrder (`skin.morphOrder`) | skinned + morphed plate: the delta is applied before skinning (l.2005); joint rotated / scaled, 1 or 2 joints, weights on mesh or node | 12 |
+| Mesh_Instancing (`mesh.instancing`) | one mesh, two nodes: different transforms, per-node weights over the mesh default (explicit zero too), skinned vs rigid, two skins (l.2176, l.2221) | 6 |
 
 ## Animation groups (lockstep oracle)
 
@@ -428,6 +432,7 @@ a tenth of the margin. `tests/animation.test.ts` measures the real deviation on 
 | Animation_Sampler (`animation.sampler`) | key times not starting at 0, hold after the last key, single key, non-uniform key spacing, samplers sharing an input accessor, one sampler on two channels, a second animation in the asset, omitted `interpolation`; x STEP / LINEAR / CUBICSPLINE | 21 |
 | Animation_Rotation (`animation.rotation`) | slerp branches (#317): orthogonal keys d = 0, antipodal keys (d = -1, negated lerp), near-identical keys (lerp fallback), identical keys with d > 1 (clamp); CUBICSPLINE rotation with a negative dot product takes the long path and is renormalised (#316, l.3499) | 5 |
 | Animation_Sparse (`animation.sparse`) | sampler input / output / both stored sparsely, base present/absent, translation / rotation, LINEAR / CUBICSPLINE, float / snorm16 sparse values (l.1531-1542) | 28 |
+| Animation_Instancing (`animation.instancingWeights`) | a weights channel animates one instance of a shared morphing mesh; the other instance keeps node weights / the mesh default / no weights (static check plate judged at every time; any leak shows the X) | 6 |
 
 Key details: rotation LINEAR uses > 170 degree spans with the third key stored as `-q` (the shortest-path flip), so slerp, nlerp and
 Euler lerp all differ; CUBICSPLINE keys at 0, 1, 3 s so a tangent not scaled by the key interval shows; unsigned outputs carry only

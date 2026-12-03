@@ -200,6 +200,118 @@
           "where": "case=flat-tangents-ignored",
           "expect": "red",
           "reason": "three.js does not ignore a TANGENT attribute that comes without NORMAL (Specification.adoc l.1818: the provided tangents are ignored then). GLTFLoader gives a primitive without normals flatShading = true (examples/jsm/loaders/GLTFLoader.js l.3581) but keeps geometry.attributes.tangent; src/renderers/webgl/WebGLPrograms.js l.295 sets vertexTangents from the tangent attribute and the normal map alone, never from the presence of normals, so normal_fragment_begin builds tbn = mat3(vTangent, vBitangent, normal) (ShaderChunk/normal_fragment_begin.glsl.js l.24-26), while normal_vertex.glsl.js writes vTangent / vBitangent only under #ifndef FLAT_SHADED. The garbage tangent frame (or an unwritten one) is used and the plate is dark. Babylon.js passes the same asset; the mutant tangents-used-without-normals reproduces the three.js result (all four topologies)."
+    },
+    {
+      "featureId": "mesh.instancing",
+      "test": "Mesh_Instancing_05",
+      "mutant": "*",
+      "expect": "load-error",
+      "reason": "GLTFLoader marks a mesh definition as a SkinnedMesh when ANY node that uses it has a skin (node_modules/three/examples/jsm/loaders/GLTFLoader.js:2815-2820, _markDefs); the instance on the node WITHOUT skin is then a SkinnedMesh that is never bound to a skeleton (bind() runs only for nodes with a skin, l.4300-4309). The renderer's frustum test calls SkinnedMesh.computeBoundingSphere -> applyBoneTransform and throws 'Cannot read properties of undefined (reading bones)' (src/objects/SkinnedMesh.js:337; reproduced with Frustum.intersectsObject on an unbound SkinnedMesh). Spec l.2176 / l.2205: one mesh may be skinned on one node and rigid on another."
+    },
+    {
+      "featureId": "mesh.instancing",
+      "test": "Mesh_Instancing_Sheet",
+      "mutant": "*",
+      "expect": "load-error",
+      "reason": "GLTFLoader marks a mesh definition as a SkinnedMesh when ANY node that uses it has a skin (node_modules/three/examples/jsm/loaders/GLTFLoader.js:2815-2820, _markDefs); the instance on the node WITHOUT skin is then a SkinnedMesh that is never bound to a skeleton (bind() runs only for nodes with a skin, l.4300-4309). The renderer's frustum test calls SkinnedMesh.computeBoundingSphere -> applyBoneTransform and throws 'Cannot read properties of undefined (reading bones)' (src/objects/SkinnedMesh.js:337; reproduced with Frustum.intersectsObject on an unbound SkinnedMesh). Spec l.2176 / l.2205: one mesh may be skinned on one node and rigid on another."
+    },
+    {
+      "featureId": "skin.meshNode",
+      "test": "Skin_MeshNode_05",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "A zero-scale skinned mesh node (or ancestor) is not drawn. In the default 'attached' bind mode SkinnedMesh.updateMatrixWorld sets bindMatrixInverse = inverse(matrixWorld) every frame (node_modules/three/src/objects/SkinnedMesh.js:292-294; GLTFLoader.js:4306-4309 binds with an identity bind matrix), the vertex shader multiplies every skinned vertex by it (src/renderers/shaders/ShaderChunk/skinning_vertex.glsl.js:12), and Matrix4.invert returns the all-zero matrix for a singular matrix (src/math/Matrix4.js:734). The skin matrices are fine; the spec says a skinned mesh must not be culled for zero node scale unless every joint is scaled to zero (l.993) and that the node transform is ignored (l.2261)."
+    },
+    {
+      "featureId": "skin.meshNode",
+      "test": "Skin_MeshNode_06",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "A zero-scale skinned mesh node (or ancestor) is not drawn. In the default 'attached' bind mode SkinnedMesh.updateMatrixWorld sets bindMatrixInverse = inverse(matrixWorld) every frame (node_modules/three/src/objects/SkinnedMesh.js:292-294; GLTFLoader.js:4306-4309 binds with an identity bind matrix), the vertex shader multiplies every skinned vertex by it (src/renderers/shaders/ShaderChunk/skinning_vertex.glsl.js:12), and Matrix4.invert returns the all-zero matrix for a singular matrix (src/math/Matrix4.js:734). The skin matrices are fine; the spec says a skinned mesh must not be culled for zero node scale unless every joint is scaled to zero (l.993) and that the node transform is ignored (l.2261)."
+    },
+    {
+      "featureId": "skin.meshNode",
+      "test": "Skin_MeshNode_Sheet",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "A zero-scale skinned mesh node (or ancestor) is not drawn. In the default 'attached' bind mode SkinnedMesh.updateMatrixWorld sets bindMatrixInverse = inverse(matrixWorld) every frame (node_modules/three/src/objects/SkinnedMesh.js:292-294; GLTFLoader.js:4306-4309 binds with an identity bind matrix), the vertex shader multiplies every skinned vertex by it (src/renderers/shaders/ShaderChunk/skinning_vertex.glsl.js:12), and Matrix4.invert returns the all-zero matrix for a singular matrix (src/math/Matrix4.js:734). The skin matrices are fine; the spec says a skinned mesh must not be culled for zero node scale unless every joint is scaled to zero (l.993) and that the node transform is ignored (l.2261)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_03",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_06",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_07",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_08",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_10",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_11",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_12",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_14",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_15",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_19",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_Sheet",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "three.js picks the front-face winding of every mesh from object.matrixWorld.determinant() (node_modules/three/src/renderers/WebGLRenderer.js:1099, build/three.module.js:15939), the determinant of the node that instantiates the mesh. For a SkinnedMesh that is the mesh node, whose transform the spec says plays no part (Specification.adoc l.2261): the determinant of the skeleton node's global transform, or of the joints' lowest common ancestor, decides (l.2254-2257; Sample-Assets #312). Every cell where the two signs differ culls the plate and shows the X. The winding mutants of those cells model three.js itself, so they render like the real asset (missed)."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -502,6 +614,83 @@
       "test": "Interactivity_Semantics_Edge_01",
       "expect": "red",
       "reason": "Babylon.js loader rejects the whole graph: 'KHR_interactivity: /extensions/KHR_interactivity/graphs/0: Could not find data input with name my/index in block FlowGraphJsonPointerParserBlock'. The loader wires the decoded socket id (`~1` -> `/`, spec l.3893-4021) while FlowGraphJsonPointerParserBlock registers the input under the raw path segment, so a pointer template with an escaped parameter id cannot be loaded."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_03",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_07",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_08",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_09",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_10",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_13",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_17",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_18",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_19",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_20",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_Sheet",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "Babylon.js parents a skinned mesh node to the PARENT of the skeleton root node and drops the mesh node's own transform (@babylonjs/loaders/glTF/2.0/glTFLoader.pure.js:781-801; the skeleton root is skin.skeleton or, if unset, the common root found by _findSkeletonRootNode, l.1213-1219), and winds the triangles by the determinant of that mesh's world matrix (@babylonjs/core/Meshes/mesh.pure.js:268-269). The winding therefore follows the determinant of the skeleton node's parent, not of the skeleton node itself (or the joints' lowest common ancestor): a mirror on the skeleton root (or, with one joint and no skeleton, on the joint) is missed, and a mirror on the parent is wrongly honoured (spec l.2254-2257; Sample-Assets #312). Cells where the two signs differ show the X; the winding mutants of those cells coincide with Babylon's reading (missed)."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -686,6 +875,111 @@
           "where": "case=flat-tangents-ignored",
           "expect": "red",
           "reason": "Without NORMAL the Sample Renderer ignores the TANGENT attribute correctly (getNormalInfo takes the derivative branch), but that branch replaces the UV derivative by a default whenever its length per pixel is <= 1e-2 (`if (length(uv_dx) <= 1e-2) uv_dx = vec2(1, 0)`, same for uv_dy; dist/gltf-viewer.module.js l.68778, the material_info.glsl chunk, getNormalInfo). A plate that covers more than ~100 pixels per unit of UV (here 133) therefore gets T = +X, B = +Y instead of the UV-derived frame and the plate is dark. Isolated: the same asset with the normal texture's UV scaled x4 (0.03 per pixel, derivative above the threshold) and the ghost on a second set renders green. Babylon.js passes the original asset."
+    },
+    {
+      "featureId": "animation.instancingWeights",
+      "test": "Animation_Instancing_03",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "A weights channel on a node without node.weights is applied to the MESH's default weights when the mesh has some: gltfAnimation picks property `/meshes/<mesh>/weights` unless node.weights is defined (gltf-viewer.module.js:77686-77687, 78078-78080; initializeDefaultMorphWeights, l.78052-78056, creates node.weights only when mesh.weights is undefined). Another instance that relies on the mesh default weights is then animated too (spec l.2176, l.2221: the channel targets the node)."
+    },
+    {
+      "featureId": "animation.instancingWeights",
+      "test": "Animation_Instancing_04",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "A weights channel on a node without node.weights is applied to the MESH's default weights when the mesh has some: gltfAnimation picks property `/meshes/<mesh>/weights` unless node.weights is defined (gltf-viewer.module.js:77686-77687, 78078-78080; initializeDefaultMorphWeights, l.78052-78056, creates node.weights only when mesh.weights is undefined). Another instance that relies on the mesh default weights is then animated too (spec l.2176, l.2221: the channel targets the node)."
+    },
+    {
+      "featureId": "mesh.instancing",
+      "test": "Mesh_Instancing_05",
+      "mutant": "*",
+      "expect": "load-error",
+      "reason": "prepareScene groups drawables of the same mesh and winding into one GPU-instanced draw unless `a.node.skin` is truthy (gltf-viewer.module.js:75770-75773): skin index 0 is falsy, so a node with `skin: 0` that shares its mesh with a rigid node is instanced together with it, drawn through the rigid shader and the node transform, and its skin is never applied (the skinned plate stays at the mesh origin). Two skins (indices 0 and 1) work. Same data with two separate mesh objects renders correctly."
+    },
+    {
+      "featureId": "mesh.instancing",
+      "test": "Mesh_Instancing_Sheet",
+      "mutant": "*",
+      "expect": "load-error",
+      "reason": "prepareScene groups drawables of the same mesh and winding into one GPU-instanced draw unless `a.node.skin` is truthy (gltf-viewer.module.js:75770-75773): skin index 0 is falsy, so a node with `skin: 0` that shares its mesh with a rigid node is instanced together with it, drawn through the rigid shader and the node transform, and its skin is never applied (the skinned plate stays at the mesh origin). Two skins (indices 0 and 1) work. Same data with two separate mesh objects renders correctly."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_03",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_06",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_07",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_08",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_10",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_11",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_12",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_14",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_15",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_19",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
+    },
+    {
+      "featureId": "skin.winding",
+      "test": "Skin_Winding_Sheet",
+      "mutant": "*",
+      "expect": "red",
+      "reason": "The Khronos glTF Sample Renderer sets frontFace from mat4.determinant(node.getRenderedWorldTransform()) of the instantiating node (node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js:76478-76488), also for skinned primitives, where the spec takes the determinant of the skeleton node's global transform or of the joints' lowest common ancestor and ignores the mesh node (l.2254-2261; Sample-Assets #312). The winding mutants of the failing cells coincide with this reading (missed)."
     }
   ]
 }

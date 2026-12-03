@@ -167,6 +167,18 @@ export function evaluate(json: any, opts: EvalOptions = {}): EvalResult {
     return w;
   };
 
+  const lcaOf = (js: number[]): number => {
+    const chain = (n: number) => {
+      const c: number[] = [];
+      for (let i: number | undefined = n; i !== undefined; i = parent.get(i)) c.unshift(i);
+      return c;
+    };
+    const chains = js.map(chain);
+    let best = chains[0][0];
+    for (let d = 0; chains.every((c) => c[d] !== undefined && c[d] === chains[0][d]); d++) best = chains[0][d];
+    return best;
+  };
+
   const sceneIdx = opts.scene ?? json.scene ?? 0;
   const sceneList = opts.allScenes ? (json.scenes ?? []).map((_: any, i: number) => i) : [sceneIdx];
   const visited: number[] = [];
@@ -218,7 +230,9 @@ export function evaluate(json: any, opts: EvalOptions = {}): EvalResult {
           }
           return opts.applyMeshNodeToSkinned ? transformPoint(nodeWorld, acc) : acc;
         });
-        primDet = opts.applyMeshNodeToSkinned ? winding : 1;
+        // winding of a skinned primitive (spec l.2254-2257): determinant of the `skeleton` node's global transform, else of the
+        // lowest common ancestor(-or-self) of the joints; the instantiating node's own transform plays no part
+        primDet = opts.applyMeshNodeToSkinned ? winding : det3(world(skin.skeleton !== undefined ? skin.skeleton : lcaOf(skin.joints)));
       } else {
         wpos = pos.map((v) => transformPoint(nodeWorld, v));
       }

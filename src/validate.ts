@@ -72,6 +72,18 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
       return "validator does not know KHR_texture_basisu / KTX2";
     // Interactivity_Ptr_Animation tests animation/start on KHR_animation_pointer channels, which the validator only partially validates.
     if (issue.code === "INCOMPLETE_EXTENSION_SUPPORT" && /Interactivity_Ptr_Animation/.test(asset)) return "validator validates KHR_animation_pointer only partially";
+    // Skin_MeshNode: a skinned primitive ignores the transform of its mesh node and of that node's ancestors (Specification.adoc
+    // l.2261, l.2281-2287; Sample-Assets #263). Giving the node a transform / a parent is the behaviour under test; the validator
+    // only warns that the transform "will not affect a skinned mesh", which is exactly what the cell asserts.
+    // Skin_Winding gives the skinned mesh node a negative scale: its determinant must NOT decide the winding (l.2254-2257, #312).
+    if ((issue.code === "NODE_SKINNED_MESH_NON_ROOT" || issue.code === "NODE_SKINNED_MESH_LOCAL_TRANSFORMS") && /Skin_MeshNode/.test(asset))
+      return "the mesh node's transform / parent is deliberately ignored by skinning (spec l.2261): the behaviour under test";
+    if (issue.code === "NODE_SKINNED_MESH_LOCAL_TRANSFORMS" && /Skin_Winding/.test(asset))
+      return "the skinned mesh node's mirror must not decide the winding (spec l.2254-2261, Sample-Assets #312): the behaviour under test";
+    // Skin_Winding / Mesh_Instancing: a mesh whose primitives carry JOINTS_n / WEIGHTS_n is instantiated by a node WITHOUT `skin`: the
+    // skin attributes are then ignored and the mesh is drawn rigidly under the node rule (spec l.2205, l.2176).
+    if (issue.code === "NODE_SKINNED_MESH_WITHOUT_SKIN" && /Skin_Winding|Mesh_Instancing/.test(asset))
+      return "a mesh with skin attributes instantiated without `skin` is rigid (spec l.2205): the behaviour under test";
     return undefined;
   }
   return undefined;
