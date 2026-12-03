@@ -44,13 +44,14 @@ export const interactivityMathMisc = defineGridModule({
 export const interactivityMathEdge = defineGridModule({
   id: "interactivity.math.edge", group: "Interactivity_Math_Edge",
   summary: "Spec-defined overloads some implementations reject at load: scalar float length / normalize / dot, float2 and float3 math/transform.",
+  mutants: (c) => graphMutants(c),
   cells: () => cellsOf(vectorSpecs(), true)
 });
 import "./scenarios";
 export const interactivityFlow = defineGridModule({
   id: "interactivity.flow", group: "Interactivity_Flow",
   summary: "KHR_interactivity control flow, state and events: sequence (socket order), branch, switch, while, for, doN, multiGate, waitAll, throttle, setDelay / cancelDelay, variables, variable/interpolate, onTick, onStart order, custom events, debug/log. Order logs and counters are checked inside the graph.",
-  mutants: (c) => scenarioMutants(c({ set: "01" }).flatMap((x) => x.covers), c({ set: "01" }).map((x) => x.id)),
+  mutants: (c) => scenarioMutants(c({ set: "01" }).flatMap((x) => x.covers), c({ set: "01" }).map((x) => x.id), c),
   cells: () => [...flowCells(), ...flowCells2()]
 });
 export const interactivityDefaults = defineGridModule({

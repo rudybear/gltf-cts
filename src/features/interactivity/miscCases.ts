@@ -37,7 +37,7 @@ export function selectCells(): CellDef[] {
       const a = sig === "bool" ? true : sample(sig, 1);
       const b = sig === "bool" ? false : sample(sig, 2);
       const rows: Src[] = [true, false].map((cond) => {
-        const n = g.node("math/select", { values: { condition: g.b(cond), a: g.konst(sig, a), b: g.konst(sig, b) } });
+        const n = g.tag(g.node("math/select", { values: { condition: g.b(cond), a: g.konst(sig, a), b: g.konst(sig, b) } }), `math/select#${sig}`);
         return matches(g, sig, g.out(n), cond ? a : b);
       });
       ctx.finish(g.and(rows), rows);
@@ -59,7 +59,7 @@ export function switchCells(): CellDef[] {
           // case sockets named by the decimal string of the (valid, integral) case values
           const ids = [...new Set(arr.map((c) => String(c)))];
           ids.forEach((s, k) => (values[s] = g.konst(sig, sample(sig, k + 1))));
-          const n = g.node("math/switch", { values, config: cases === undefined ? undefined : { cases: cases as number[] } });
+          const n = g.tag(g.node("math/switch", { values, config: cases === undefined ? undefined : { cases: cases as number[] } }), id);
           return matches(g, sig, g.out(n), sample(sig, slot));
         });
         ctx.finish(g.and(rows), rows);
@@ -83,7 +83,7 @@ export function randomCells(): CellDef[] {
     spec: "Specification.adoc l.1062-1089", weak: "random values are unpredictable: the cell checks range [0,1) and that two reads without a flow activation agree",
     emit(ctx) {
       const g = ctx.g;
-      const r = g.out(g.node("math/random"));
+      const r = g.out(g.tag(g.node("math/random"), "math/random#float"));
       const rows = [g.val("math/ge", { a: r, b: g.f(0) }), g.val("math/lt", { a: r, b: g.f(1) }), g.eq(r, r)];
       ctx.finish(g.and(rows), rows);
     }
@@ -92,7 +92,7 @@ export function randomCells(): CellDef[] {
     weak: "only null references can be written as constants; non-null equality is exercised by pointer / event tests",
     emit(ctx) {
       const g = ctx.g;
-      const rows = [g.val("ref/eq", { a: g.nullRef(), b: g.nullRef() })];
+      const rows = [g.out(g.tag(g.node("ref/eq", { values: { a: g.nullRef(), b: g.nullRef() } }), "ref/eq#ref"))];
       ctx.finish(g.and(rows), rows);
     }
   }];

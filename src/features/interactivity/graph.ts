@@ -37,6 +37,8 @@ export interface GNode {
   configuration?: Record<string, { value: (number | boolean | string)[] }>;
   values?: Record<string, unknown>;
   flows?: Record<string, { node: number; socket?: string }>;
+  /** `extras.cts` names the cell whose operation this node is (the node under test); graph mutants (mutantsTable.ts) rewrite only tagged nodes. */
+  extras?: { cts: string };
 }
 
 export interface NodeOpts {
@@ -139,6 +141,11 @@ export class GraphBuilder {
   /** Add a node and return its (default) output socket. */
   val(op: string, values: Record<string, Src>, config?: NodeOpts["config"]): Sock {
     return this.out(this.node(op, { values, config }));
+  }
+  /** Mark node `n` as the operation under test of cell `cellId` (`extras.cts`). */
+  tag(n: number, cellId: string): number {
+    this.nodes[n].extras = { cts: cellId };
+    return n;
   }
   /** Connect an output flow socket to the `in` (or named) input flow of a LATER node. */
   link(from: number, socket: string, to: number, toSocket?: string): void {

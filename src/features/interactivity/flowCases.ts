@@ -29,7 +29,11 @@ function flowCell(def: Omit<CellDef, "emit" | "covers"> & { covers: string[]; du
     covers: def.covers.map((x) => (x.startsWith("KHR_") ? x : N(x))),
     emit(ctx) {
       if (def.duration) ctx.duration = def.duration;
+      const first = ctx.g.nodes.length;
       const r = def.build(ctx, ctx.g);
+      // tag the nodes under test: operations this cell claims in `covers` (helpers such as flow/for drivers or variable/set loggers are not)
+      const ops = new Set(def.covers.map((x) => (x.startsWith("KHR_") ? x.slice(N("").length) : x)).filter((x) => !x.includes(".config:")));
+      ctx.g.nodes.forEach((n, i) => { if (i >= first && ops.has(ctx.g.decls[n.declaration].op)) ctx.g.tag(i, def.id); });
       const rows = Array.isArray(r) ? r : [r];
       ctx.finish(ctx.g.and(rows), rows);
     }
