@@ -48,3 +48,10 @@ describe("Material_AlphaEdge (material.alphaEdge)", () => {
     expect(valid.length).toBe(5);
   });
 });
+
+describe("Lit_NormalScale (lit.normalScale)", () => {
+  it("correct reading green; every mutant bites and shows red", () => {
+    const { valid } = proveModule("lit.normalScale");
+    expect(valid.length).toBe(5);
+  });
+});

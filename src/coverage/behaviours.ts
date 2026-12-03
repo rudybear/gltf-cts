@@ -118,6 +118,8 @@ export const BEHAVIOURS: SpecItem[] = [
   b("alpha-cutoff-zero", "Materials", "alphaCutoff 0 is a value, not \"unset\": every alpha is kept (the default 0.5 does not apply)", "Alpha coverage (l.2940)"),
   b("alpha-cutoff-ignored-outside-mask", "Materials", "alphaCutoff is ignored when alphaMode is OPAQUE or BLEND (l.2940)", "Alpha coverage"),
   b("base-alpha-linear", "Materials", "The alpha channel of the base colour texture is linear: only RGB is sRGB-decoded (l.2715)", "Metallic-roughness material"),
+  b("normal-scale-xy", "Materials", "normalTexture.scale multiplies the X and Y of the sampled normal ((2t-1) x (scale, scale, 1)) before it is normalized: scale 0 gives the surface normal, a negative scale reverses the tilt (l.2873-2880)", "Normal textures"),
+  b("no-normal-texture-surface-normal", "Materials", "Without a normalTexture the material uses the surface normal vectors as they are (l.2864)", "Normal textures"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
