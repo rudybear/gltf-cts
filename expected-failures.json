@@ -53,6 +53,12 @@
       "featureId": "ext.required",
       "expect": "renders",
       "reason": "GLTFLoader does not refuse assets whose extensionsRequired lists an unknown extension: it only logs 'THREE.GLTFLoader: Unknown extension' and renders the asset, so the red X (the asset's only content) is shown. Spec: extensions required to load or render an asset must be listed in extensionsRequired (Specification.adoc l.3682)."
+    },
+    {
+      "featureId": "ext.textureTransform",
+      "where": "transform=all",
+      "expect": "red",
+      "reason": "GLTFLoader (KHR_texture_transform) hands offset / rotation / scale to Texture.offset / .rotation / .repeat, and three.js builds its uv matrix as translation * scale * rotation (Matrix3.setUvTransform), not translation * rotation * scale as the extension specifies. With rotation and a NON-uniform scale the two orders differ, so the quad samples red X tiles. Pure rotation, pure scale and offset cases pass."
     }
   ],
   "Babylon.js 9.38.1": [
