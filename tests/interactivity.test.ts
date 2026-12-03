@@ -12,9 +12,14 @@ const errorsOf = (json: any) => ((validateExtension(json.extensions.KHR_interact
  */
 export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {
   "/nodes/{}/matrix": "pointer/set of a read-only pointer (/nodes/{}/matrix, ObjectModel.adoc l.243) succeeds and overwrites the node: spec l.4129-4131 (step 4) requires `err`",
-  "/nodes/{}/children/[]": "pointer/get with an out-of-range index (children/[3] of 3 children) is isValid true with an empty ref: spec l.4054-4056 (step 4) requires isValid false",
-  "/nodes/{}": "pointer/get of /nodes/[i] with i >= nodes.length is isValid true with an empty ref: spec l.4054-4056 (step 4)"
+  "/materials/{}/doubleSided": "pointer/set of the read-only /materials/{}/doubleSided (ObjectModel.adoc l.231) succeeds: spec l.4129-4131 requires `err`",
+  "/meshes/{}/primitives/{}": "pointer/get of /meshes/[m]/primitives/[p] (ref, ObjectModel.adoc l.235) is isValid false: spec l.4063-4066 / ObjectModel l.235 define it",
+  "/nodes/{}/extensions/KHR_lights_punctual/light": "pointer/get of /nodes/{}/extensions/KHR_lights_punctual/light (ref, ObjectModel.adoc l.314) is isValid false",
+  "isValid wrong type": "pointer/get of /nodes.length (int) with type float is isValid true: spec l.4063-4066 requires false when the Object Model type does not match T",
+  "pointer/set err for invalid pointers": "pointer/set of an unknown property (/myProperty) activates `out`: spec l.4129-4131 (step 4: unresolvable pointer) requires `err`"
 };
+for (const arr of ["nodes", "meshes", "materials", "scenes", "cameras", "skins", "animations"])
+  KNOWN_INTERPRETER_DEVIATIONS[`isValid /${arr}/[i]`] = `pointer/get of /${arr}/[length] (out-of-range index) is isValid true with an empty reference: spec l.4063-4066 (step 4) requires isValid false`;
 
 describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi/runtime)", () => {
   for (const f of interactivityFeatures()) {
@@ -47,6 +52,8 @@ describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", 
         const base = new Set(judgeAsset(f, params).outcomes.filter((o) => !o.moved || !o.passVar).map((o) => o.cell));
         for (const m of f.mutants ?? []) {
           if (m.appliesTo && !m.appliesTo(params)) continue;
+          // per-cell pointer mutants (`kind@<cell id>`) of a cell the interpreter already fails cannot flip it
+          if (m.id.includes("@") && m.id.slice(m.id.indexOf("@") + 1) in KNOWN_INTERPRETER_DEVIATIONS) continue;
           applied++;
           const res = judgeAsset(f, params, (json) => m.rewrite!(json, params));
           const bad = res.outcomes.filter((o) => !o.moved || !o.passVar).map((o) => o.cell);

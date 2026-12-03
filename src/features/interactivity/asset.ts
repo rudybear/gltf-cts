@@ -122,6 +122,8 @@ export interface StageApi {
   /** "check" cells: the check plate node / its material (the rest state may be changed here), -1 for "pair" cells. */
   checkNode: number;
   checkMaterial: number;
+  /** "check" cells: give the check plate its own copy of the (shared) check material; returns the new material index. */
+  ownMaterial(): number;
   /** Cell index (0-based) and marker ids. */
   index: number;
   /** Add a node json (`nodes[]`) and parent it under the cell root (visible in the scene) or leave it outside every scene. */
@@ -196,6 +198,13 @@ export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
     const sim: StageApi["sim"] = { cell: def.id };
     const stageApi: StageApi = {
       cell, doc, scene: cell.scene, center: [cx, cy], checkNode, checkMaterial, index: i, sim,
+      ownMaterial: () => {
+        const meshIdx = doc.json.nodes[checkNode].mesh as number;
+        const mat = doc.push("materials", structuredClone(doc.json.materials[checkMaterial])) as number;
+        doc.json.meshes[meshIdx].primitives[0].material = mat;
+        stageApi.checkMaterial = mat;
+        return mat;
+      },
       addNode: (json, inScene = true) => {
         const idx = doc.push("nodes", json) as number;
         if (inScene) cell.addChild(idx);

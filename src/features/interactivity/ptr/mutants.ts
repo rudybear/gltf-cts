@@ -1,0 +1,95 @@
+/**
+ * Per-cell graph mutants of the pointer modules: each rewrites the behaviour graph of ONE cell the way a buggy Object Model implementation
+ * would evaluate it, so the cell (and only that cell) turns red, and the coverage matrix can credit exactly the pointer templates the cell covers.
+ *
+ *   set-ignored@<cell>    pointer/set does nothing (answers `err`: the pointer is rewritten to an unresolvable one)   [writable properties]
+ *   set-swapped@<cell>    pointer/set answers `out` for a read-only / invalid pointer and `err` otherwise            [read-only properties]
+ *   get-invalid@<cell>    pointer/get reports isValid = false with the type default (rewritten to an unresolvable pointer)
+ *   set-wrong-property@<cell>  pointer/set writes the sibling property of the same type (translation <-> scale, offset <-> scale, ...)
+ */
+import catalogue from "../../../coverage/ext-catalogue.json";
+import type { Mutant, Params } from "../../types";
+import type { CellDef } from "../asset";
+import { graphOf } from "../mutants";
+
+type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const access = new Map<string, string>((catalogue.items as { id: string; meta?: { access?: string } }[]).filter((i) => i.id.startsWith("KHR_interactivity/pointer:")).map((i) => [i.id, i.meta?.access ?? ""]));
+const pad2 = (i: number) => String(i).padStart(2, "0");
+
+/** Nodes a cell's chain uses: its flow nodes (from its start-sequence output) and their value dependencies. */
+export function cellNodes(g: J, k: number): Set<number> {
+  const seq = (g.nodes as J[]).findIndex((n) => g.declarations[n.declaration].op === "flow/sequence");
+  const entry = g.nodes[seq].flows?.[pad2(k)]?.node;
+  const seen = new Set<number>();
+  const stack: number[] = entry === undefined ? [] : [entry];
+  while (stack.length) {
+    const i = stack.pop()!;
+    if (seen.has(i)) continue;
+    seen.add(i);
+    const n = g.nodes[i];
+    for (const f of Object.values<J>(n.flows ?? {})) stack.push(f.node);
+    for (const v of Object.values<J>(n.values ?? {})) if (v.node !== undefined) stack.push(v.node);
+  }
+  return seen;
+}
+
+const SIBLING: Record<string, string> = {
+  translation: "scale", scale: "translation", offset: "scale", metallicFactor: "roughnessFactor", roughnessFactor: "metallicFactor",
+  clearcoatFactor: "clearcoatRoughnessFactor", clearcoatRoughnessFactor: "clearcoatFactor", specularFactor: "anisotropyStrength", specularColorFactor: "sheenColorFactor", sheenColorFactor: "specularColorFactor",
+  sheenRoughnessFactor: "clearcoatFactor", iridescenceFactor: "specularFactor", iridescenceIor: "ior", iridescenceThicknessMaximum: "iridescenceThicknessMinimum", iridescenceThicknessMinimum: "iridescenceThicknessMaximum",
+  anisotropyStrength: "anisotropyRotation", anisotropyRotation: "anisotropyStrength", ior: "dispersion", dispersion: "ior", transmissionFactor: "thicknessFactor", thicknessFactor: "transmissionFactor",
+  attenuationDistance: "thicknessFactor", attenuationColor: "specularColorFactor", emissiveStrength: "alphaCutoff", rotation: "alphaCutoff", alphaCutoff: "metallicFactor", strength: "scale", visible: "selectable", selectable: "visible", hoverable: "visible"
+};
+const UNRESOLVABLE = "/myProperty";
+
+const opOf = (g: J, n: J) => g.declarations[n.declaration].op as string;
+const pointerOf = (n: J): string | undefined => n.configuration?.pointer?.value?.[0];
+
+function rewriteCell(kind: string, json: J, k: number): void {
+  const g = graphOf(json);
+  const ids = cellNodes(g, k);
+  for (const i of ids) {
+    const n = g.nodes[i];
+    const op = opOf(g, n);
+    if (kind === "get-invalid" && op === "pointer/get") n.configuration.pointer.value[0] = UNRESOLVABLE;
+    else if (kind === "set-ignored" && op === "pointer/set") n.configuration.pointer.value[0] = UNRESOLVABLE;
+    else if (kind === "set-swapped" && op === "pointer/set" && n.flows) { const { out, err } = n.flows; delete n.flows.out; delete n.flows.err; if (err) n.flows.out = err; if (out) n.flows.err = out; }
+    else if (kind === "set-wrong-property" && op === "pointer/set") {
+      const p = pointerOf(n);
+      const last = p?.split("/").pop();
+      if (p && last && SIBLING[last]) n.configuration.pointer.value[0] = p.slice(0, p.length - last.length) + SIBLING[last];
+    }
+  }
+}
+
+/** The mutants for the cells of a pointer module (one set of a chunked module per `set` value). */
+export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): Mutant[] {
+  const out: Mutant[] = [];
+  for (const s of sets) {
+    setCells({ set: s }).forEach((c, k) => {
+      const ptrs = c.covers.filter((x) => x.startsWith("KHR_interactivity/pointer:"));
+      if (!ptrs.length) return;
+      const writable = ptrs.some((x) => access.get(x) === "rw");
+      const base = [...ptrs, "KHR_interactivity/node:pointer/get", "KHR_interactivity/node:pointer/get.config:pointer", "KHR_interactivity/node:pointer/get.config:type"];
+      const setIds = ["KHR_interactivity/node:pointer/set", "KHR_interactivity/node:pointer/set.config:pointer", "KHR_interactivity/node:pointer/set.config:type"];
+      const isValidCell = c.id.startsWith("isValid") || c.id === "template parameters" || c.id.startsWith("pointer/set err");
+      const kinds: { kind: string; desc: string; covers: string[] }[] = [];
+      kinds.push({ kind: "get-invalid", desc: "pointer/get of this cell's pointers reports isValid = false (value = type default)", covers: base });
+      if (!isValidCell && writable) {
+        kinds.push({ kind: "set-ignored", desc: "pointer/set of this cell's writable pointers does nothing (answers err)", covers: [...ptrs, ...setIds] });
+        if (ptrs.some((x) => access.get(x) === "rw" && SIBLING[x.split("/").pop()!]))
+          kinds.push({ kind: "set-wrong-property", desc: "pointer/set writes the sibling property of the same type (translation <-> scale, offset <-> scale, ...)", covers: [...ptrs, ...setIds] });
+      }
+      if (!isValidCell && !writable) kinds.push({ kind: "set-swapped", desc: "pointer/set of a read-only pointer answers out instead of err", covers: [...ptrs, ...setIds] });
+      for (const m of kinds) {
+        out.push({
+          id: `${m.kind}@${c.id}`, description: `${c.id}: ${m.desc}`, covers: m.covers,
+          mutate: (p: Params) => ({ ...p, mutant: `${m.kind}@${c.id}` }),
+          appliesTo: (p: Params) => String(p.set) === s,
+          rewrite: (json: J) => rewriteCell(m.kind, json, k)
+        });
+      }
+    });
+  }
+  return out;
+}

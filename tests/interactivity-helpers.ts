@@ -39,7 +39,7 @@ export function judgeAsset(f: FeatureModule, params: Params, mutate?: (json: any
   mutate?.(json);
   const dur = f.interactivity!(params).duration;
   const res = runHeadless(json, dur);
-  const outcomes = markers.map((m) => {
+  const outcomes = markers.filter((m) => m.sim).map((m) => {
     const { cell, pointer, value } = m.sim as { cell: string; pointer: string; value?: unknown };
     const w = res.writes.get(pointer);
     // the written value must be the one that reveals the check: translation z in front of the backplate, alpha 1, visible, offset (0,0)
