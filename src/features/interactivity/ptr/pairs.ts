@@ -123,7 +123,7 @@ export const FLAT: RGBA = [128, 128, 255, 255];
 export const TT_FIELDS: { field: "offset" | "rotation" | "scale"; V: V; W: V }[] = [
   { field: "offset", V: [0.5, 0], W: [0, 0] },
   { field: "rotation", V: 1.5, W: 0 },
-  { field: "scale", V: [2, 1], W: [1, 1] }
+  { field: "scale", V: [4, 1], W: [1, 1] }
 ];
 export const ttSig = (f: string): Sig => (f === "rotation" ? "float" : "float2");
 

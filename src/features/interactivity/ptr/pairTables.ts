@@ -85,7 +85,7 @@ export const clearcoatPairs = (): PairDef[] => {
     basic({ id: extTmpl(n, "clearcoatNormalTexture/scale"), tmpl: extTmpl(n, "clearcoatNormalTexture/scale"), line: 0, label: ["coat normal scale", "1 vs 0"], path: extPath(n, "clearcoatNormalTexture", "scale"), sig: "float", V: 1, W: 0, uses: [E(n)],
       build: (v) => cc({ clearcoatFactor: 1, clearcoatRoughnessFactor: 0, clearcoatNormalTexture: slot("cc_nrm", norm(-40), norm(-40), 0, { scale: v as number }) }) }),
     ...tt("clearcoatTexture", 0, "clearcoatTexture", [px(0, 255, 255), px(255, 255, 255)], { clearcoatFactor: 1, clearcoatRoughnessFactor: 0 }),
-    ...tt("clearcoatRoughnessTexture", 0, "coat roughnessTex", [px(255, 255, 0), px(255, 0, 0)], { clearcoatFactor: 1 }),
+    ...tt("clearcoatRoughnessTexture", 0, "coat roughnessTex", [px(255, 255, 0), px(255, 0, 0)], { clearcoatFactor: 1, clearcoatRoughnessFactor: 1 }),
     ...tt("clearcoatNormalTexture", 0, "coat normalTex", [FLAT, norm(-40)], { clearcoatFactor: 1, clearcoatRoughnessFactor: 0 }, true)
   ];
 };
@@ -172,7 +172,7 @@ export const volumePairs = (): PairDef[] => {
 
 /* ---------- KHR_lights_punctual: a plate lit by its own light, the pair compares the lit plates ---------- */
 export const lightPairs = (): PairDef[] => {
-  const LIT: Mat["base"] = { baseColorFactor: [0.5, 0.5, 0.5, 1], metallicFactor: 0, roughnessFactor: 1 };
+  const LIT: Mat["base"] = { baseColorFactor: [0.3, 0.3, 0.3, 1], metallicFactor: 0, roughnessFactor: 1 };
   const L = (id: string, prop: string, label: string[], V: V, W: V, sig: PairDef["sig"], type: "point" | "spot", props: (v: V) => Record<string, unknown>): PairDef => ({
     id: `/extensions/KHR_lights_punctual/lights/{}/${id}`, tmpl: [`/extensions/KHR_lights_punctual/lights/{}/${id}`], label,
     spec: `Specification.adoc l.4022, l.4096; ${schemaOf(`/extensions/KHR_lights_punctual/lights/{}/${id}`)} (mutable). Each plate is lit by its own light; the pair looks the same only when the written light property is applied.`,
@@ -180,10 +180,10 @@ export const lightPairs = (): PairDef[] => {
   });
   const spot = (extra: Record<string, unknown>) => ({ ...extra });
   return [
-    L("color", "color", ["light color", "white vs black"], [1, 1, 1], [0, 0, 0], "float3", "point", (v) => ({ color: v, intensity: 4 })),
-    L("intensity", "intensity", ["light intensity", "0 vs 4"], 0, 4, "float", "point", (v) => ({ intensity: v })),
-    L("range", "range", ["light range", "0.125 vs 64"], 0.125, 64, "float", "point", (v) => ({ intensity: 4, range: v })),
-    L("spot/innerConeAngle", "spot/innerConeAngle", ["spot innerCone", "0.5 vs 0"], 0.5, 0, "float", "spot", (v) => ({ intensity: 8, spot: spot({ innerConeAngle: v, outerConeAngle: 0.75 }) })),
-    L("spot/outerConeAngle", "spot/outerConeAngle", ["spot outerCone", "0.0625 vs 0.75"], 0.0625, 0.75, "float", "spot", (v) => ({ intensity: 8, spot: spot({ innerConeAngle: 0, outerConeAngle: v }) }))
+    L("color", "color", ["light color", "white vs black"], [1, 1, 1], [0, 0, 0], "float3", "point", (v) => ({ color: v, intensity: 0.5 })),
+    L("intensity", "intensity", ["light intensity", "0 vs 0.5"], 0, 0.5, "float", "point", (v) => ({ intensity: v })),
+    L("range", "range", ["light range", "0.125 vs 64"], 0.125, 64, "float", "point", (v) => ({ intensity: 0.5, range: v })),
+    L("spot/innerConeAngle", "spot/innerConeAngle", ["spot innerCone", "0.5 vs 0"], 0.5, 0, "float", "spot", (v) => ({ intensity: 1, spot: spot({ innerConeAngle: v, outerConeAngle: 0.75 }) })),
+    L("spot/outerConeAngle", "spot/outerConeAngle", ["spot outerCone", "0.0625 vs 0.75"], 0.0625, 0.75, "float", "spot", (v) => ({ intensity: 1, spot: spot({ innerConeAngle: 0, outerConeAngle: v }) }))
   ];
 };

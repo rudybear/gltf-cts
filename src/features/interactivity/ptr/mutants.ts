@@ -54,6 +54,12 @@ function rewriteCell(kind: string, json: J, k: number): void {
     else if (kind === "easing-linear" && op === "pointer/interpolate") { n.values.p1.value = [1 / 3, 1 / 3]; n.values.p2.value = [2 / 3, 2 / 3]; }
     else if (kind === "duration-halved" && op === "pointer/interpolate") n.values.duration.value[0] = n.values.duration.value[0] / 2;
     else if (kind === "never-done" && op === "pointer/interpolate" && n.flows) delete n.flows.done;
+    else if (kind === "anim-start-refused" && op === "animation/start") n.values.animation = { type: g.types.findIndex((t: J) => t.signature === "ref") };
+    else if (kind === "anim-speed-halved" && op === "animation/start" && n.values.speed.value) n.values.speed.value[0] = n.values.speed.value[0] / 2;
+    else if (kind === "anim-never-done" && op === "animation/start" && n.flows) delete n.flows.done;
+    else if (kind === "anim-stop-ignored" && op === "animation/stop") n.values.animation = { type: g.types.findIndex((t: J) => t.signature === "ref") };
+    else if (kind === "anim-stopAt-late" && op === "animation/stopAt" && n.values.stopTime.value) n.values.stopTime.value[0] = 100;
+    else if (kind === "anim-err-swapped" && op.startsWith("animation/") && n.flows) { const { out, err } = n.flows; delete n.flows.out; delete n.flows.err; if (err) n.flows.out = err; if (out) n.flows.err = out; }
     else if (kind === "set-swapped" && (op === "pointer/set" || op === "pointer/interpolate") && n.flows) { const { out, err } = n.flows; delete n.flows.out; delete n.flows.err; if (err) n.flows.out = err; if (out) n.flows.err = out; }
     else if (kind === "set-wrong-property" && (op === "pointer/set" || op === "pointer/interpolate")) {
       const p = pointerOf(n);
@@ -74,14 +80,29 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
       const base = [...ptrs, "KHR_interactivity/node:pointer/get", "KHR_interactivity/node:pointer/get.config:pointer", "KHR_interactivity/node:pointer/get.config:type"];
       const setIds = c.id.startsWith("pointer/interpolate") ? ["KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"] : ["KHR_interactivity/node:pointer/set", "KHR_interactivity/node:pointer/set.config:pointer", "KHR_interactivity/node:pointer/set.config:type"];
       const isInterp = c.id.startsWith("pointer/interpolate ");
+      const isAnim = c.id.startsWith("animation") || c.id.startsWith("KHR_animation_pointer");
+      const has = (id: string) => c.covers.includes(`KHR_interactivity/node:${id}`);
       const isErrInterp = c.id === "pointer/interpolate err";
-      const isValidCell = c.id.startsWith("isValid") || c.id === "template parameters" || c.id.startsWith("pointer/set err") || isErrInterp;
+      const isValidCell = isAnim || c.id.startsWith("isValid") || c.id === "template parameters" || c.id.startsWith("pointer/set err") || isErrInterp;
       const kinds: { kind: string; desc: string; covers: string[] }[] = [];
       if (!isErrInterp) kinds.push({ kind: "get-invalid", desc: "pointer/get of this cell's pointers reports isValid = false (value = type default)", covers: base });
       if (!isValidCell && writable) {
         kinds.push({ kind: "set-ignored", desc: "pointer/set of this cell's writable pointers does nothing (answers err)", covers: [...ptrs, ...setIds] });
         if (ptrs.some((x) => access.get(x) === "rw" && SIBLING[x.split("/").pop()!]))
           kinds.push({ kind: "set-wrong-property", desc: "pointer/set writes the sibling property of the same type (translation <-> scale, offset <-> scale, ...)", covers: [...ptrs, ...setIds] });
+      }
+      if (isAnim) {
+        const AN = (ops: string[]) => ops.flatMap((o) => [`KHR_interactivity/node:${o}`]);
+        if (c.id === "animation err flows") kinds.push({ kind: "anim-err-swapped", desc: "animation/start, stop and stopAt answer out for invalid input instead of err", covers: AN(["animation/start", "animation/stop", "animation/stopAt"]) });
+        else {
+          if (has("animation/start")) {
+            kinds.push({ kind: "anim-start-refused", desc: "animation/start refuses the animation (err): it never plays", covers: [...ptrs, ...AN(["animation/start"])] });
+            kinds.push({ kind: "anim-speed-halved", desc: "animation/start plays at half the requested speed", covers: [...ptrs, ...AN(["animation/start"])] });
+            kinds.push({ kind: "anim-never-done", desc: "animation/start never activates its done flow", covers: [...ptrs, ...AN(["animation/start"])] });
+          }
+          if (has("animation/stop")) kinds.push({ kind: "anim-stop-ignored", desc: "animation/stop does nothing (err)", covers: [...ptrs, ...AN(["animation/stop"])] });
+          if (has("animation/stopAt")) kinds.push({ kind: "anim-stopAt-late", desc: "animation/stopAt stops far too late", covers: [...ptrs, ...AN(["animation/stopAt"])] });
+        }
       }
       if (isErrInterp) kinds.push({ kind: "set-swapped", desc: "pointer/interpolate answers out for invalid inputs instead of err", covers: [...ptrs, "KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"] });
       if (isInterp && !isErrInterp) {

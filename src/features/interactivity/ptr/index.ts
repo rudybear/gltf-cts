@@ -11,6 +11,8 @@ import { structCells } from "./struct";
 import { validCells } from "./valid";
 import { materialCells } from "./materials";
 import { ownCells } from "./own";
+import { cameraCells } from "./cameras";
+import { animationCells } from "./animation";
 import { interpCells } from "./interp";
 import { pairCell, type PairDef } from "./pairs";
 import { clearcoatPairs, coreTtPairs, iridescencePairs, lightPairs, miscPairs, pbrPairs, sheenPairs, specularPairs, volumePairs } from "./pairTables";
@@ -64,4 +66,17 @@ export const interactivityPtrInterpolate = defineGridModule({
   id: "interactivity.ptr.interpolate", group: "Interactivity_Ptr_Interpolate",
   summary: "pointer/interpolate: node translation / scale / rotation (slerp), alphaCutoff, baseColorFactor and emissiveFactor interpolated with cubic Bezier easings (smooth, linear, out) checked against the closed-form easing tick by tick, `done` timing, exact final value, and the err flow for invalid durations, control points, read-only and unresolvable pointers.",
   cells: interpCells
+});
+
+export const interactivityPtrCameras = defineGridModule({
+  id: "interactivity.ptr.cameras", group: "Interactivity_Ptr_Cameras",
+  summary: "Camera Object Model pointers: perspective yfov / aspectRatio / znear / zfar and orthographic xmag / ymag / znear / zfar are read, written and read back (write-only effect: the camera is not rendered through).",
+  cells: cameraCells
+});
+
+export const interactivityPtrAnimation = defineGridModule({
+  id: "interactivity.ptr.animation", group: "Interactivity_Ptr_Animation",
+  summary: "animation/start (speed, start / end time, reverse, loop with end = Infinity, restart), animation/stop, animation/stopAt, their err flows, the animation state pointers (isPlaying, minTime, maxTime, playhead, virtualPlayhead; [i] and {r} templates) and KHR_animation_pointer channels animating material properties while the graph reads them.",
+  cells: animationCells,
+  extraExtensions: ["KHR_animation_pointer"]
 });

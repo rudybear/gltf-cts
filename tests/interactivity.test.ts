@@ -20,6 +20,8 @@ export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {
   "isValid wrong type": "pointer/get of /nodes.length (int) with type float is isValid true: spec l.4063-4066 requires false when the Object Model type does not match T",
   "pointer/set err for invalid pointers": "pointer/set of an unknown property (/myProperty) activates `out`: spec l.4129-4131 (step 4: unresolvable pointer) requires `err`"
 };
+for (const id of ["baseColorFactor", "emissiveFactor", "alphaCutoff"])
+  KNOWN_INTERPRETER_DEVIATIONS[`KHR_animation_pointer ${id}`] = "the interpreter's animation sampler skips channels whose target.path is `pointer` (KHR_animation_pointer): the animated material property never changes (Specification.adoc l.4342-4366 applies the glTF animation state, which includes pointer channels)";
 for (const arr of ["nodes", "meshes", "materials", "scenes", "cameras", "skins", "animations"])
   KNOWN_INTERPRETER_DEVIATIONS[`isValid /${arr}/[i]`] = `pointer/get of /${arr}/[length] (out-of-range index) is isValid true with an empty reference: spec l.4063-4066 (step 4) requires isValid false`;
 

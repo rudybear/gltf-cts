@@ -42,7 +42,7 @@ export class SubCtx {
   constructor(
     readonly g: GraphBuilder,
     readonly id: string,
-    private readonly finishCell: (c: SubCtx, pass: Src, rows: Src[], reveal?: (() => number) | null) => void
+    private readonly finishCell: (c: SubCtx, pass: Src, rows: Src[], reveal?: (() => number) | null, onFail?: () => number) => void
   ) {}
 
   /** Append a flow node to the cell's chain (links every open tail to its `in`). Returns the node. */
@@ -64,10 +64,10 @@ export class SubCtx {
     this.tails = tails;
   }
   /** Declare the cell's result. `rows` are the individual checks (their AND must equal `pass`; recorded for diagnostics). */
-  finish(pass: Src, rows: Src[] = [pass], reveal?: (() => number) | null): void {
+  finish(pass: Src, rows: Src[] = [pass], reveal?: (() => number) | null, onFail?: () => number): void {
     if (this.done) throw new Error(`cell ${this.id} finished twice`);
     this.done = true;
-    this.finishCell(this, pass, rows, reveal);
+    this.finishCell(this, pass, rows, reveal, onFail);
   }
   /** Run `fn` after the whole asset has been built. */
   late(fn: (doc: import("../../builder/doc").Doc) => void): void {
@@ -233,7 +233,7 @@ export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
     const passPos: number[] = [cx, cy, PASS_Z];
     const passVar = g.variable("bool", false, `TestResult_HasPassed_${def.id}`);
     const rowVars: number[] = [];
-    const ctx = new SubCtx(g, def.id, (c, pass, rows, reveal) => {
+    const ctx = new SubCtx(g, def.id, (c, pass, rows, reveal, onFail) => {
       const rowSock: Record<string, Src> = {};
       rows.forEach((r, k) => {
         const v = g.variable("bool", false, `TestResult_Row_${def.id}#${k}`);
@@ -252,6 +252,7 @@ export function buildGrid(cell: CellBuilder, cells: CellDef[]): AssetInfo {
       else if (reveal) set = reveal();
       else set = g.node("pointer/set", { config: { pointer: `/nodes/${checkNode}/translation`, type: float3() }, values: { value: g.lit("float3", passPos) } });
       const mark = g.node("variable/set", { config: { variables: [passVar] }, values: { [String(passVar)]: g.b(true) } });
+      if (onFail) g.link(branch, "false", onFail());
       if (set >= 0) {
         g.link(branch, "true", set);
         g.link(set, "out", mark);

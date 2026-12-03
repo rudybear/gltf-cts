@@ -51,10 +51,10 @@ export interface HeadlessInput { events: InputEvent[]; bounds: Box; pixelWidth: 
  * (harness/steps.ts `planInput`: after the same frame step as in the renderers) goes through the runtime's selection / hover API after `pickQuads`:
  * `move` hovers the first hoverable hit (-1 on a miss, like the three.js adapter's Picker), `down` selects the first selectable hit, `click` = move + down + up.
  */
-export function runHeadless(json: Record<string, any>, duration: number, hz = 60, input?: HeadlessInput): HeadlessResult { // eslint-disable-line @typescript-eslint/no-explicit-any
+export function runHeadless(json: Record<string, any>, duration: number, hz = 60, input?: HeadlessInput, bin?: Uint8Array): HeadlessResult { // eslint-disable-line @typescript-eslint/no-explicit-any
   // validate:false so that a node the interpreter rejects (see KNOWN_DEVIATIONS) only fails its own cell, not the whole asset
   const ext = json.extensions.KHR_interactivity;
-  const rt = new InteractivityRuntime(ext.graphs[ext.graph ?? 0], json, null, { validate: false });
+  const rt = new InteractivityRuntime(ext.graphs[ext.graph ?? 0], json, bin ?? null, { validate: false });
   const writes: HeadlessResult["writes"] = new Map();
   rt.bindAdapter({ applyPointer: (p, v) => writes.set(p, v) });
   rt.start();
@@ -96,9 +96,11 @@ export function judgeAsset(f: FeatureModule, params: Params, mutate?: (json: any
   const plan = planTests({ features: [f.id], where: Object.fromEntries(Object.entries(params).map(([k, v]) => [k, [String(v)]])) })[0];
   const { doc, markers, bounds } = buildCellAsset(plan);
   const json = structuredClone(doc.json);
+  // the runtime reads animation accessors itself: give it the binary buffer
+  const bin = doc.bin();
   mutate?.(json);
   const spec = f.interactivity!(params, { bounds });
-  const res = runHeadless(json, spec.duration, spec.tickHz ?? 60, spec.input?.length ? { events: spec.input, bounds, pixelWidth: f.pixelWidth ?? 400 } : undefined);
+  const res = runHeadless(json, spec.duration, spec.tickHz ?? 60, spec.input?.length ? { events: spec.input, bounds, pixelWidth: f.pixelWidth ?? 400 } : undefined, bin);
   const outcomes = markers.filter((m) => m.sim).map((m) => {
     const { cell, pointer, value } = m.sim as { cell: string; pointer: string; value?: unknown };
     const w = res.writes.get(pointer);
