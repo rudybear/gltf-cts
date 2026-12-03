@@ -39,6 +39,10 @@ export interface Preview {
   clear(): void;
   /** Names of the glTF cameras of the loaded model, by glTF camera index. */
   cameras(): string[];
+  /** Re-render the current model with the current camera and framing (no re-framing: moving nodes do not zoom the view). */
+  render(): void;
+  /** The camera the site view is rendered through now (free front camera or the selected glTF camera). */
+  activeCamera(): Camera;
   /** Render through glTF camera `index` (null = the free front camera); effective aspect per spec (camera's aspectRatio, else the canvas'). */
   setCamera(index: number | null): void;
 }
@@ -229,6 +233,12 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
       cameraDefs = [];
       renderer.render(scene, camera);
     },
+    render() {
+      if (!current) return;
+      if (selected !== null && gltfCameras[selected]) renderThrough(selected, canvas.width, canvas.height);
+      else { renderer.render(scene, camera); canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1); }
+    },
+    activeCamera: () => (selected !== null && gltfCameras[selected] ? gltfCameras[selected] : camera),
     cameras: () => cameraDefs.map((c, i) => c.name ?? `camera ${i}`),
     setCamera(index) {
       selected = index;
