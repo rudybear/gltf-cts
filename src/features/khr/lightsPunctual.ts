@@ -187,7 +187,7 @@ function aim(l: WorldLight): { hit: V3; mirror: V3 } {
 const cd = (v: number, d: number) => Math.round(Math.PI * v * d * d * 1000) / 1000;
 const LUX = Math.round(0.9 * Math.PI * 1000) / 1000;
 
-export const CASES = ["dir-default", "dir-tilt", "dir-colour", "dir-scale", "point-falloff", "point-range", "point-default", "point-scale-down", "point-scale-up", "spot-default", "spot-cone", "spot-aim", "node-parent", "multiple", "hidden-node"] as const;
+export const CASES = ["dir-default", "dir-tilt", "dir-colour", "dir-scale", "point-falloff", "point-range", "point-default", "point-scale-down", "point-scale-up", "spot-default", "spot-cone", "spot-aim", "node-parent", "multiple", "hidden-node", "dir-position", "point-rotated"] as const;
 type CaseId = (typeof CASES)[number];
 
 const designMemo = new Map<string, Design>();
@@ -280,6 +280,25 @@ function makeDesign(id: CaseId): Design {
       return {
         lights: [L({ type: "point", intensity: I1, range: 0.45 }, [-0.28, 0.2, 0.31]), L({ type: "point", intensity: I2, range: 0.25 }, [0.28, -0.2, 0.2])],
         probes: [{ id: "a", at: [-0.28, 0.2] }, { id: "b", at: [0.28, -0.2] }, { id: "c", at: [0.28, 0] }]
+      };
+    }
+    case "dir-position": {
+      // a directional light on a node 4 m above the plane and off to one side: only its rotation counts (README l.110). Read as a point light at that position it would
+      // give I / d^2 / PI = 0.06 at the probes (dark: the ghost X shows red)
+      return {
+        lights: [L({ type: "directional", intensity: LUX }, [0.3, 0.2, 4])],
+        probes: [{ id: "flat", at: [-0.2, 0.15] }, { id: "tilt20", at: [0.2, 0.15], tilt: deg(20) }, { id: "tiltm20", at: [0, -0.2], tilt: deg(-20) }]
+      };
+    }
+    case "point-rotated": {
+      // a point light 0.3 above the plane whose node is pitched 30 degrees about X: probes on all four sides, 0.35 from the foot, are lit equally (README l.114).
+      // Read as a spot (default cone, axis (0, 0.5, -0.87)) only the probe at +Y stays inside the cone
+      const d = Math.hypot(0.35, 0.3 - Z0);
+      const cos = (0.3 - Z0) / d;
+      const I = Math.round(((Math.PI * d * d * 1.3) / cos) * 1000) / 1000;
+      return {
+        lights: [L({ type: "point", intensity: I }, [0, 0, 0.3], axisAngle("x", deg(30)))],
+        probes: [{ id: "left", at: [-0.35, 0] }, { id: "right", at: [0.35, 0] }, { id: "up", at: [0, 0.35] }, { id: "down", at: [0, -0.35] }]
       };
     }
     case "hidden-node": {
@@ -469,7 +488,7 @@ const SPECS: Spec[] = [
   {
     id: "ignores-extension", cases: [...CASES],
     description: "viewer does not implement KHR_lights_punctual (or ignores the lights): nothing lights the scene",
-    covers: ["KHR_lights_punctual/behaviour.light-must-render"],
+    covers: ["KHR_lights_punctual/behaviour.light-must-render", "KHR_lights_punctual/light", "KHR_lights_punctual/light.type=directional", "KHR_lights_punctual/light.type=point", "KHR_lights_punctual/light.type=spot"],
     rewrite: (j) => { delete j.extensions[EXT]; if (!Object.keys(j.extensions).length) delete j.extensions; for (const n of lightNodes(j)) delete n.extensions[EXT]; dropExt(j, EXT); }
   },
   {
@@ -487,7 +506,7 @@ const SPECS: Spec[] = [
   {
     id: "spot-as-point", cases: spotCases,
     description: "the spot cone is ignored: the light is lit in all directions like a point light",
-    covers: ["KHR_lights_punctual/light.type=spot", "KHR_lights_punctual/light.spot.outerConeAngle"],
+    covers: ["KHR_lights_punctual/light.type=spot", "KHR_lights_punctual/light.spot", "KHR_lights_punctual/light.spot.outerConeAngle"],
     rewrite: (j) => { for (const l of lightsOf(j)) { l.type = "point"; delete l.spot; } }
   },
   {
@@ -517,7 +536,7 @@ const SPECS: Spec[] = [
   {
     id: "spot-default-outer-wide", cases: ["spot-default"],
     description: "the default outerConeAngle is taken as PI/2 instead of PI/4",
-    covers: ["KHR_lights_punctual/light.spot.outerConeAngle", "KHR_lights_punctual/behaviour.spot-cone-angle-defaults"],
+    covers: ["KHR_lights_punctual/light.spot", "KHR_lights_punctual/light.spot.outerConeAngle", "KHR_lights_punctual/behaviour.spot-cone-angle-defaults"],
     rewrite: (j) => { for (const l of lightsOf(j)) if (l.spot) l.spot.outerConeAngle = Math.PI / 2; }
   },
   {
@@ -535,7 +554,7 @@ const SPECS: Spec[] = [
   {
     id: "colour-ignored", cases: ["dir-colour"],
     description: "the light colour is ignored (white)",
-    covers: ["KHR_lights_punctual/light.color"],
+    covers: ["KHR_lights_punctual/light.color", "KHR_lights_punctual/behaviour.color-linear-multiplier"],
     rewrite: (j) => { for (const l of lightsOf(j)) delete l.color; }
   },
   {
@@ -605,6 +624,18 @@ const SPECS: Spec[] = [
     rewrite: (j) => { const last = lightsOf(j).length - 1; for (const n of lightNodes(j)) n.extensions[EXT].light = last; }
   },
   {
+    id: "directional-uses-position", cases: ["dir-position"],
+    description: "a directional light is treated as a point light at its node's position (4 m away: inverse-square attenuation darkens every probe)",
+    covers: ["KHR_lights_punctual/light.type=directional", "KHR_lights_punctual/behaviour.directional-ignores-position"],
+    rewrite: (j) => { for (const l of lightsOf(j)) if (l.type === "directional") l.type = "point"; }
+  },
+  {
+    id: "point-as-spot", cases: ["point-rotated"],
+    description: "a point light is treated as a spot light with the default cone along the node's -Z: probes outside the cone stay dark",
+    covers: ["KHR_lights_punctual/light.type=point", "KHR_lights_punctual/behaviour.point-omnidirectional"],
+    rewrite: (j) => { for (const l of lightsOf(j)) if (l.type === "point") { l.type = "spot"; l.spot = {}; } }
+  },
+  {
     id: "ignores-node-visibility", cases: ["hidden-node"],
     description: "KHR_node_visibility visible=false is not applied to the light on that node",
     covers: [],
@@ -634,7 +665,7 @@ const mutants: Mutant[] = SPECS.map((s) => ({
   rewrite: (j, p) => s.rewrite(j, p)
 }));
 
-const allCovers = ["light.type=directional", "light.type=point", "light.type=spot", "light.color", "light.intensity", "light.range", "light.spot.innerConeAngle", "light.spot.outerConeAngle", 
+const allCovers = ["light", "light.spot", "behaviour.color-linear-multiplier", "behaviour.directional-ignores-position", "behaviour.point-omnidirectional", "light.type=directional", "light.type=point", "light.type=spot", "light.color", "light.intensity", "light.range", "light.spot.innerConeAngle", "light.spot.outerConeAngle", 
   "behaviour.light-must-render", "behaviour.default-direction-neg-z", "behaviour.light-inherits-node-transform", "behaviour.properties-ignore-node-scale", "behaviour.intensity-units", "behaviour.inverse-square-attenuation", "behaviour.range-cutoff",
   "behaviour.range-cutoff", "behaviour.spot-cone-falloff", "behaviour.spot-cone-angle-defaults"].filter((x, i, a) => a.indexOf(x) === i).map((x) => `KHR_lights_punctual/${x}`);
 const K = (x: string) => `KHR_lights_punctual/${x}`;
@@ -650,8 +681,12 @@ export const lightsPunctualModule: FeatureModule = registerFeature({
   sheet: false,
   covers: allCovers,
   coverWhere: {
-    [K("light.type=directional")]: { case: ["dir-default", "dir-tilt", "dir-colour", "dir-scale"] },
-    [K("light.type=point")]: { case: ["point-falloff", "point-range", "point-default", "point-scale-down", "point-scale-up", "multiple", "hidden-node"] },
+    [K("light.type=directional")]: { case: ["dir-default", "dir-tilt", "dir-colour", "dir-scale", "dir-position"] },
+    [K("light.type=point")]: { case: ["point-falloff", "point-range", "point-default", "point-scale-down", "point-scale-up", "multiple", "hidden-node", "point-rotated"] },
+    [K("light.spot")]: { case: ["spot-default", "spot-cone", "spot-aim", "node-parent"] },
+    [K("behaviour.color-linear-multiplier")]: { case: ["dir-colour"] },
+    [K("behaviour.directional-ignores-position")]: { case: ["dir-position"] },
+    [K("behaviour.point-omnidirectional")]: { case: ["point-rotated"] },
     [K("light.type=spot")]: { case: ["spot-default", "spot-cone", "spot-aim", "node-parent"] },
     [K("light.color")]: { case: ["dir-colour"] },
     [K("light.intensity")]: { case: ["dir-tilt", "dir-scale", "dir-default", "point-falloff", "point-default", "spot-cone"] },
