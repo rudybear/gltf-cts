@@ -156,6 +156,11 @@
       "test": "Interactivity_Defaults_01",
       "expect": "red",
       "reason": "Reference interpreter (@gltfi/runtime 0.3.0, used by @gltfi/three-adapter) deviates from the spec: an output flow whose socket is omitted (default in, spec l.5398) is not activated when queued from flow/for completed"
+    },
+    {
+      "featureId": "ext.variantSelect",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_materials_variants support: the variant cannot be selected through the loader, so every primitive keeps its own (default) material and the red X shows. Community plugins (three-gltf-extensions) add it, but this suite reports what three.js itself does."
     }
   ],
   "Babylon.js 9.38.1": [

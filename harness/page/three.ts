@@ -33,7 +33,9 @@ const preview = createPreview(canvas, {
   configureLoader: (loader) => registerInteractivity(loader),
   beforeUnload: () => { host = undefined; },
   async afterLoad(gltf, root, redraw) {
-    if (variantRequest !== undefined) await selectVariant(gltf, root, variantRequest);
+    // GLTFLoader r180 has no KHR_materials_variants support. The harness must not emulate it: variant-selection cells
+    // are an expected failure for three.js (expected-failures.json), so the report reflects what three.js really does.
+    void variantRequest; void selectVariant;
     if (!pending || !(gltf.parser.json as { extensions?: Record<string, unknown> }).extensions?.KHR_interactivity) return;
     host = new ThreeInteractivityHost({ gltf: gltf.parser.json, parser: gltf.parser, scene: root });
     host.start();
