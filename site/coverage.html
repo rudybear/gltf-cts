@@ -12,12 +12,12 @@
 <header>
   <h1>Coverage</h1>
   <nav><a href="./index.html">Prebuilt suite</a><a href="./generate.html">Generate on demand</a><a href="./coverage.html" aria-current="page">Coverage</a><a href="https://github.com/rudybear/gltf-cts">GitHub</a></nav>
-  <p>Which parts of the glTF 2.0 core spec the suite tests, and how well. Rows are every property and enum value in the official JSON schemas plus a hand-kept list of normative behaviours.
+  <p>Which parts of the glTF 2.0 core spec, of every ratified or release-candidate KHR extension, and of KHR_interactivity (in depth) the suite tests, and how well. Rows are every property and enum value in the official JSON schemas, every interactivity node, type overload, configuration and Object Model pointer template, plus hand-kept lists of normative behaviours.
     <b>Covered</b> means a feature module exercises it with a self-verifying oracle (a wrong viewer shows a red X) and at least one mutant proves that.
     Gaps are the point: <b>weak</b>, <b>partial</b>, <b>planned</b> and <b>not covered</b> rows tell you what still needs a test.</p>
-  <p class="muted">Machine-readable: <a href="./api/coverage.json">coverage.json</a>; same matrix from the CLI: <code>gltf-cts coverage [--format md|json]</code>.</p>
+  <p class="muted">Machine-readable: <a href="./api/coverage.json">coverage.json</a>; same matrix from the CLI: <code>gltf-cts coverage [--extension core|KHR_x] [--format md|json]</code>.</p>
 </header>
 <main id="cov"><p>Loading coverage...</p></main>
-<footer>Spec catalogue generated from the KhronosGroup/glTF 2.0 JSON schemas. Renderer columns appear when the CI render report is deployed next to this page.</footer>
+<footer>Core catalogue generated from the KhronosGroup/glTF 2.0 JSON schemas; extension catalogue derived (ids and names only) from the extension schemas and specifications. Renderer columns appear when the CI render report is deployed next to this page.</footer>
 </body>
 </html>

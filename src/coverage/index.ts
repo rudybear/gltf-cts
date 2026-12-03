@@ -365,7 +365,7 @@ export function filterReport(r: CoverageReport, extension: string): CoverageRepo
   return {
     ...r, items, extensions: r.extensions.filter((e) => e.id === extension),
     summary: { items: items.length, byStatus, testable, coveredPct: pct(byStatus.covered), touchedPct: pct(byStatus.covered + byStatus.weak + byStatus.partial), byArea },
-    bySection: { ...r.bySection, [sec]: r.bySection[sec] },
+    bySection: Object.fromEntries(SECTIONS.map((x) => [x, x === sec ? { items: items.length, byStatus, testable, coveredPct: pct(byStatus.covered), touchedPct: pct(byStatus.covered + byStatus.weak + byStatus.partial) } : { items: 0, byStatus: emptyCounts(), testable: 0, coveredPct: 0, touchedPct: 0 }])) as Record<Section, StatusSummary>,
     areasBySection: { ...r.areasBySection, [sec]: r.areasBySection[sec].filter((a) => items.some((i) => i.area === a)) }
   };
 }

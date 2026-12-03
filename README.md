@@ -73,6 +73,25 @@ item but no mutant isolates it). Material and texture mutants say which ids they
 empty declaration. After changing the vendored schemas run `pnpm spec:catalogue` (`tsx scripts/gen-spec-catalogue.ts --check` and the test suite fail on a
 stale catalogue). Mutant counts of geometry modules are per module and permutation (their mutants carry no per-id attribution).
 
+### Extension coverage
+
+The same matrix covers every ratified and release-candidate Khronos extension (`extensions/2.0/Khronos` of KhronosGroup/glTF; status from
+`extensions/README.md`, or the extension's own README for ones the registry table omits), with **KHR_interactivity** in depth. The Khronos
+schemas and specs are under the Khronos Specification Copyright, so they are **not vendored**: `scripts/gen-ext-catalogue.ts [--schemas DIR]`
+(`pnpm ext:catalogue`) reads a clone and writes the derived `src/coverage/ext-catalogue.json` (ids, areas, kinds, required / default, status, short
+schema titles, the interactivity node / overload / configuration / socket inventory; no spec prose). The file records the source commit and a hash
+of the inputs; `pnpm tsx scripts/gen-ext-catalogue.ts --check` and the test suite verify it is well-formed and self-consistent without a clone, and
+additionally fail on drift when a clone is present (`GLTF_REPO` or `--schemas`).
+
+Ids: `KHR_<name>/<schema path>` (`KHR_texture_transform/offset`, `KHR_lights_punctual/light.spot.outerConeAngle`), enum values
+`...=<value>` (`KHR_lights_punctual/light.type=spot`), behaviours `KHR_<name>/behaviour.<slug>` (hand-kept, cited to README lines, in
+`src/coverage/ext-behaviours-khr.ts` and `ext-behaviours-interactivity.ts`). KHR_interactivity adds `node:math/add`, overloads
+`node:math/add#float3`, configurations `node:flow/for.config:initialIndex` and Object Model pointer templates `pointer:/nodes/{}/translation`.
+A module that covers `KHR_x/...` ids must list `KHR_x` in `extensionsUsed` (generated assets carry it; `extensionsRequired` likewise, a subset);
+`coverageProblems()` rejects unknown ids, including extension ids. `gltf-cts coverage --extension KHR_x|core [--format md|json]` prints one extension.
+The Coverage tab has four sections (core, ratified, release candidates, KHR_interactivity with node-category sub-areas and an overload heat map),
+an extension summary table and a renderer x extension support matrix built from the render report (tests of modules that declare the extension).
+
 ## Screenshots
 
 **The suite.** Each group has a table of permutations with downloads, a reference screenshot,
