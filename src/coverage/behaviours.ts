@@ -118,6 +118,8 @@ export const BEHAVIOURS: SpecItem[] = [
   b("negative-determinant-chain-product", "Scenes & Nodes", "The winding follows the sign of the GLOBAL determinant: two mirrors in one node chain cancel, three flip (l.2205-2208)", "Meshes: primitives"),
   b("zero-scale-node-draws-nothing", "Scenes & Nodes", "A node with zero scale on all axes draws nothing (viewers MAY skip it and its subtree, l.993), without disturbing sibling nodes", "Transformations", { note: "MAY: skipping is allowed, drawing the degenerate geometry has no visible area either" }),
   b("transform-double-precision", "Scenes & Nodes", "SHOULD: local and global transforms are computed in double precision (l.982): a 1e7 / -1e7 + 0.3 translation pair composes to 0.3", "Transformations", { note: "SHOULD, not MUST" }),
+  b("normal-inverse-transpose", "Scenes & Nodes", "Normals are transformed by the inverse transpose of the global matrix: under non-uniform scale and shear the model matrix would tilt them (l.878-982)", "Transformations"),
+  b("normal-negative-determinant", "Scenes & Nodes", "A negative-determinant node reverses the winding and mirrors its normals once: they are neither left un-mirrored nor negated a second time (l.2205-2208)", "Transformations"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
