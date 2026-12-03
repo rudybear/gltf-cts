@@ -399,6 +399,12 @@
       "where": "target=weightElements,matrixTranslation,negScalePointer",
       "expect": "red",
       "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: loadAnimation skips every channel without target.node, so the weights element / matrix-node translation / scale pointers never animate. The check plate stays at its displaced rest pose and the X shows (the plain-channel control negScalePlain passes)."
+    },
+    {
+      "featureId": "ext.compressedMorphSkin",
+      "where": "codec=meshopt",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the collapsed decoy positions) and the red X stays visible. The control cells under the EXT_meshopt_compression name (codec=meshoptExt, v0 bitstream) pass: morph deltas and skin attributes decode like POSITION."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -893,6 +899,18 @@
       "where": "case=v4_t3,v4_t3t4,v4_t4t3",
       "expect": "not-green",
       "reason": "The glTF loader reads a COLOR_0 morph target with the BASE colour's component count (loadAttribute COLOR_0, @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js l.1131-1156: `babylonVertexBuffer.forEach(data.length, ...)` with size = the base buffer's 3 or 4) but the delta accessor's own element count: a VEC3 delta on a VEC4 original (the spec: the delta has alpha delta 0, l.1976-1983) is indexed with the 4-component stride of the base buffer, so the RGB deltas land on the wrong channels and the alpha is garbage: the plate is not at alpha 0.5."
+    },
+    {
+      "featureId": "ext.compressedMorphSkin",
+      "where": "codec=meshopt",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 loaders implement EXT_meshopt_compression only (EXT_meshopt_compression.pure.js): KHR_meshopt_compression is unknown, the optional form reads the parent views (decoy). The control cells under the EXT name (codec=meshoptExt) pass."
+    },
+    {
+      "featureId": "ext.compressedMorphSkin",
+      "where": "codec=draco;use=skin",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 KHR_draco_mesh_compression._loadVertexDataAsync (KHR_draco_mesh_compression.pure.js l.43-72) loads only the attributes LISTED in the extension (loadAttribute looks every name up in extension.attributes): JOINTS_0 / WEIGHTS_0 that are plain accessors beside the stream are never read, although README l.133 says attributes not in the extension are processed as usual. The mesh gets no skin attributes: the squeezed base plate is drawn without the joint translations and the X shows. (The plain morph target deltas of use=morph are loaded by the generic morph path and pass.)"
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [

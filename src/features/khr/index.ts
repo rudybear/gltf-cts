@@ -13,6 +13,7 @@ import "./animationPointer";
 import "./dracoCompression";
 import "./basisu";
 import "./meshopt";
+import "./compressedMorphSkin";
 import "./nodeSelectability";
 import "./nodeHoverability";
 import "./xmp";
