@@ -33,6 +33,7 @@ import "./lit/shading";
 import "./materialDefault";
 import "./textureColorSpace";
 import "./samplerMag";
+import "./texturePngKinds";
 export { materialAlpha } from "./materialAlpha";
 export { materialBase } from "./materialBase";
 export { materialDoubleSided } from "./materialDoubleSided";

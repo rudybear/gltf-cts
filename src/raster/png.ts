@@ -141,3 +141,100 @@ export function decodePng(png: Uint8Array): RGBAImage {
     }
   return img;
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * Colour-type / bit-depth selectable encoder (G42 / G44 fixtures). Deterministic: stored deflate blocks, filter none.
+ * ------------------------------------------------------------------------------------------------------------------ */
+export type PngColorType = 0 | 2 | 3 | 4 | 6;
+export interface PngKindOptions {
+  /** 0 greyscale, 2 RGB, 3 palette, 4 greyscale + alpha, 6 RGBA. */
+  colorType: PngColorType;
+  bitDepth: 1 | 2 | 4 | 8 | 16;
+  /**
+   * Colour types 0 and 2: the colour (8-bit logical values, R = G = B for type 0) that the `tRNS` chunk makes fully transparent. Pixels of
+   * the logical image with that colour must have alpha 0 (and no other pixel may share the colour); everything else is opaque.
+   * Colour type 3: palette entries with alpha < 255 get a `tRNS` entry automatically (no option needed).
+   */
+  colorKey?: [number, number, number];
+  /** Ancillary chunks written between IHDR and PLTE / IDAT (gAMA, cHRM, sRGB, iCCP, sBIT, pHYs, eXIf ...), in this order. */
+  chunks?: [string, Uint8Array][];
+}
+
+/** The largest sample value of a bit depth. */
+const maxOf = (bitDepth: number): number => (1 << bitDepth) - 1;
+/** An 8-bit logical value as a sample of `bitDepth` bits (exact for the values the fixtures use: multiples of 255 / maxOf). */
+const toSample = (v: number, bitDepth: number): number => Math.round((v * maxOf(bitDepth)) / 255);
+
+/** Encode `img` as the requested PNG colour type and bit depth. Throws when the image cannot be represented exactly. */
+export function encodePngKind(img: RGBAImage, o: PngKindOptions): Uint8Array {
+  const { width: w, height: h, data } = img;
+  const { colorType: ct, bitDepth: bd } = o;
+  const valid: Record<number, number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+  if (!valid[ct].includes(bd)) throw new Error(`PNG colour type ${ct} does not allow bit depth ${bd}`);
+  const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ct]!;
+  const palette: [number, number, number, number][] = [];
+  const paletteIndex = (x: number, y: number): number => {
+    const i = (y * w + x) * 4;
+    const key = [data[i], data[i + 1], data[i + 2], data[i + 3]] as [number, number, number, number];
+    let k = palette.findIndex((c) => c[0] === key[0] && c[1] === key[1] && c[2] === key[2] && c[3] === key[3]);
+    if (k < 0) {
+      if (palette.length >= 1 << bd) throw new Error(`more than ${1 << bd} colours for a ${bd}-bit palette`);
+      palette.push(key);
+      k = palette.length - 1;
+    }
+    return k;
+  };
+  const exact = (v: number, bitDepth: number): number => {
+    const s = toSample(v, bitDepth);
+    if (Math.round((s * 255) / maxOf(bitDepth)) !== v) throw new Error(`${v} is not exactly representable with ${bitDepth} bits`);
+    return s;
+  };
+  const rowBytes = Math.ceil((w * channels * bd) / 8);
+  const raw = new Uint8Array((rowBytes + 1) * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * (rowBytes + 1) + 1;
+    let bit = 0; // bit position inside the row for sub-byte depths
+    const put = (sample: number) => {
+      if (bd === 16) { raw[row + bit / 8] = sample >> 8; raw[row + bit / 8 + 1] = sample & 255; }
+      else if (bd === 8) raw[row + bit / 8] = sample;
+      else raw[row + (bit >> 3)] |= sample << (8 - bd - (bit & 7));
+      bit += bd;
+    };
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const [r, g, b, a] = [data[i], data[i + 1], data[i + 2], data[i + 3]];
+      if (ct === 0 || ct === 4) {
+        if (r !== g || g !== b) throw new Error("greyscale PNG needs R = G = B");
+        put(exact(r, bd));
+        if (ct === 4) put(exact(a, bd));
+      } else if (ct === 2 || ct === 6) {
+        put(exact(r, bd)); put(exact(g, bd)); put(exact(b, bd));
+        if (ct === 6) put(exact(a, bd));
+      } else put(paletteIndex(x, y));
+    }
+  }
+  const ihdr = new Uint8Array(13);
+  const dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, w);
+  dv.setUint32(4, h);
+  ihdr[8] = bd;
+  ihdr[9] = ct;
+  const parts = [SIG, chunk("IHDR", ihdr)];
+  for (const [type, d] of o.chunks ?? []) parts.push(chunk(type, d));
+  if (ct === 3) {
+    const plte = new Uint8Array(palette.length * 3);
+    palette.forEach((c, k) => plte.set(c.slice(0, 3), k * 3));
+    parts.push(chunk("PLTE", plte));
+    let last = -1;
+    palette.forEach((c, k) => { if (c[3] !== 255) last = k; });
+    if (last >= 0) parts.push(chunk("tRNS", Uint8Array.from(palette.slice(0, last + 1).map((c) => c[3]))));
+  } else if (o.colorKey) {
+    const k = o.colorKey;
+    const be = (v: number): number[] => { const s = exact(v, bd); return [s >> 8, s & 255]; };
+    if (ct === 0) parts.push(chunk("tRNS", Uint8Array.from(be(k[0]))));
+    else if (ct === 2) parts.push(chunk("tRNS", Uint8Array.from(k.flatMap(be))));
+    else throw new Error("colorKey only applies to colour types 0 and 2");
+  }
+  parts.push(chunk("IDAT", zlibStored(raw)), chunk("IEND", new Uint8Array(0)));
+  return concat(parts);
+}

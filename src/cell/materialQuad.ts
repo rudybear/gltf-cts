@@ -16,6 +16,8 @@ export interface MatImage {
   image: RGBAImage;
   format?: "png" | "jpeg";
   source?: DocImage["source"];
+  /** Pre-encoded file bytes (written as they are, `format` only names the media type): fixtures of the image decoders (PNG colour types, embedded colour data, Exif). */
+  bytes?: Uint8Array;
 }
 export interface TexSlot {
   img: MatImage;
@@ -82,7 +84,7 @@ const cachesOf = (s: SceneBuilder): Caches => {
 function imageIndex(scene: SceneBuilder, m: MatImage): number {
   const c = cachesOf(scene);
   const jpeg = m.format === "jpeg";
-  const bytes = jpeg ? encodeJpeg(m.image) : encodePng(m.image);
+  const bytes = m.bytes ?? (jpeg ? encodeJpeg(m.image) : encodePng(m.image));
   const key = `${sha256hex(bytes)}:${m.source ?? ""}`;
   const hit = c.images.get(key);
   if (hit !== undefined) return hit;
