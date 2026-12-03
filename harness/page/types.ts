@@ -17,19 +17,33 @@ export interface RenderRequest {
    */
   time?: number;
   /** "lit": fixed directional light + dim ambient (see LIT in harness/page/lighting.ts) instead of flat ambient. Absent: flat. */
-  lighting?: "lit";
+  lighting?: "lit" | "asset";
+  // "asset": NO harness light (no sun, ambient intensity 0, no IBL): the only light is what the asset declares via KHR_lights_punctual.
   /** Base64 GLB bytes. When present the page loads these instead of `gltf` (container-level tests); `gltf` is then ignored. */
   glb?: string;
+  /**
+   * Pointer proof of concept (additive; absent for every ordinary test): after loading, the harness driver performs these steps with Playwright's
+   * mouse over the canvas (coordinates are canvas pixels, origin top-left). The page listens to pointermove / click on the canvas and records, per
+   * event, what a picking viewer would find (RenderResult.picks). Only the three.js page implements it; the glTF extensions define the node flags,
+   * not a visual response, so the expected picks are harness-provided reference behaviour (see harness/pointer.ts).
+   */
+  input?: InputStep[];
 }
+export interface InputStep { type: "move" | "click"; x: number; y: number }
+/** One recorded pointer event: hits nearest first, and the first hit that is selectable / hoverable per the KHR_node_* flags (null = nothing). */
+export interface PickRecord { type: "move" | "click"; x: number; y: number; hits: string[]; selected: string | null; hovered: string | null }
 export interface RenderResult {
   /** PNG data URL of the canvas. */
   png: string;
   /** Raw RGBA8 pixels, base64, top row first. */
   rgba: string;
   info: string;
+  /** Pointer records of `input` (filled by the harness driver, not by harnessRender). */
+  picks?: PickRecord[];
 }
 declare global {
   interface Window {
+    harnessPicks?: PickRecord[];
     harnessRender?: (req: RenderRequest) => Promise<RenderResult>;
   }
 }
