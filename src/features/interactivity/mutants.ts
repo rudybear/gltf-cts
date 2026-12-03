@@ -75,7 +75,20 @@ export function editGraph(g: J, visit: (n: J, i: number, e: Editor) => number | 
 }
 
 /** A scalar float operand: an inline float literal, or a node output (whose type is not recorded; the modules only mix it with float cells). */
-const floatScalar = (g: J, v: J): boolean => { const t = sigOfSrc(g, v); return t === undefined || t === "float"; };
+const floatScalar = (g: J, v: J): boolean => {
+  const t = sigOfSrc(g, v);
+  if (t !== undefined) return t === "float";
+  // a node output: only the combine nodes build vectors / matrices out of constants; everything else a cell feeds in is a scalar
+  const prod = v?.node !== undefined ? g.nodes[v.node] : undefined;
+  return !prod || !String(g.declarations[prod.declaration].op).startsWith("math/combine");
+};
+/** Operand that is certainly a scalar float: a float literal, or the output of a float constant node / component extraction. */
+const floatyOperand = (g: J, v: J): boolean => {
+  const t = sigOfSrc(g, v);
+  if (t !== undefined) return t === "float";
+  const prod = v?.node !== undefined ? g.nodes[v.node] : undefined;
+  return !!prod && ["math/NaN", "math/Inf", "math/neg"].includes(g.declarations[prod.declaration].op) || (!!prod && /^math\/extract/.test(g.declarations[prod.declaration].op));
+};
 const sigOfSrc = (g: J, v: J): string | undefined => (v?.type !== undefined ? g.types[v.type].signature : undefined);
 
 // ---- the mutants -----------------------------------------------------------------------------
@@ -199,7 +212,7 @@ const MUTS: MutDef[] = [
   {
     id: "float-compare-nan-true", description: "float comparisons with NaN return true (not (a < b) and not (a > b))", needs: ["math/eq#float"],
     rewrite: (g) => editGraph(g, (n, _i, e) => {
-      if (e.opOf(n) !== "math/eq" || !floatScalar(g, n.values?.a)) return undefined;
+      if (e.opOf(n) !== "math/eq" || !floatyOperand(g, n.values?.a) || !floatyOperand(g, n.values?.b)) return undefined;
       const a = remapSrc(n.values.a, e), b = remapSrc(n.values.b, e);
       const lt = e.op("math/lt", { a, b });
       const gt = e.op("math/gt", { a, b });
@@ -254,7 +267,7 @@ const SCENARIO_MUTS: SMut[] = [
   { id: "throttle-never-throttles", description: "flow/throttle lets every activation through (duration treated as 0)", covers: ["flow/throttle"], needs: ["flow/throttle"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/throttle" && n.values?.duration?.value && n.values.duration.value[0] > 0) n.values.duration.value[0] = 0; } },
   { id: "delay-ten-times-too-long", description: "flow/setDelay waits ten times the duration", covers: ["flow/setDelay"], needs: ["flow/setDelay"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "flow/setDelay" && n.values?.duration?.value && n.values.duration.value[0] === 0.2) n.values.duration.value[0] = 2; } },
   { id: "cancelDelay-ignored", description: "flow/cancelDelay does nothing (null delay reference)", covers: ["flow/cancelDelay"], needs: ["flow/cancelDelay"], rewrite: (g) => editGraph(g, (n, _i, e) => (e.opOf(n) === "flow/cancelDelay" ? e.add({ ...n, values: { delay: { type: e.type("ref") } } }) : undefined)) },
-  { id: "onStart-order-reversed", description: "event/onStart nodes run in reverse JSON order", covers: ["event/onStart"], needs: ["cell:event/onStart#order"], rewrite: (g) => { const starts = (g.nodes as J[]).filter((n) => g.declarations[n.declaration].op === "event/onStart" && n.flows?.out && g.declarations[g.nodes[n.flows.out.node].declaration].op === "variable/set"); if (starts.length >= 2) { const a = starts[starts.length - 2], b = starts[starts.length - 1]; [a.flows.out, b.flows.out] = [b.flows.out, a.flows.out]; } } },
+  { id: "onStart-order-reversed", description: "event/onStart nodes run in reverse JSON order (emulated on the two order-logging handlers: they append their digits 2 then 1)", covers: ["event/onStart"], needs: ["cell:event/onStart#order"], rewrite: (g) => { const sets = (g.nodes as J[]).filter((n) => g.declarations[n.declaration].op === "event/onStart" && n.flows?.out).map((n) => g.nodes[n.flows.out.node]).filter((t: J) => g.declarations[t.declaration].op === "variable/set"); if (sets.length >= 2) { const adds = sets.slice(-2).map((t: J) => g.nodes[Object.values<J>(t.values)[0].node]); [adds[0].values.b, adds[1].values.b] = [adds[1].values.b, adds[0].values.b]; } } },
   { id: "variable-initial-values-ignored", description: "Variable initial values are ignored (type defaults are used)", covers: ["variable/get"], needs: ["cell:variable/get+set"], rewrite: (g) => { for (const v of g.variables ?? []) delete v.value; } },
   { id: "event-payload-lost", description: "event/send delivers type-default payload values", covers: ["event/send"], needs: ["event/send"], rewrite: (g) => { for (const n of g.nodes) if (g.declarations[n.declaration].op === "event/send" && n.values) for (const k of Object.keys(n.values)) n.values[k] = { type: n.values[k].type }; } },
 ];

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { interactivityFeatures, judgeAsset } from "./interactivity-helpers";
+import { validateExtension } from "@gltfi/verify";
 import { validPermutations } from "../src";
+const errorsOf = (json: any) => ((validateExtension(json.extensions.KHR_interactivity) as any).diagnostics ?? []).filter((d: any) => d.severity === "error").length; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
  * Cells on which the reference interpreter (@gltfi/runtime 0.3.0) deviates from Specification.adoc. The expected values come from the
@@ -58,12 +60,24 @@ describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", 
           applied++;
           const res = judgeAsset(f, params, (json) => m.rewrite!(json, params));
           const bad = res.outcomes.filter((o) => !o.moved || !o.passVar).map((o) => o.cell);
+          if (errorsOf(res.json) !== errorsOf(judgeAsset(f, params).json)) problems.push(`set ${params.set} ${m.id}: the rewritten graph is invalid`);
           const newlyRed = bad.filter((c) => !base.has(c));
           if (!newlyRed.length && !MIRRORS_INTERPRETER.has(m.id)) problems.push(`set ${params.set} ${m.id}: no cell flipped`);
         }
       }
       expect(problems).toEqual([]);
       expect(applied).toBeGreaterThan(0);
+    });
+  }
+});
+
+describe("generated graphs are valid (@gltfi/verify validateExtension)", () => {
+  for (const f of interactivityFeatures()) {
+    it(`${f.id}: 0 validation errors (except overloads the validator wrongly rejects)`, () => {
+      for (const params of validPermutations(f).valid) {
+        const n = errorsOf(judgeAsset(f, params).json);
+        expect(n, `${f.id} set ${params.set}`).toBe(f.id === "interactivity.math.edge" ? 19 : 0);
+      }
     });
   }
 });
