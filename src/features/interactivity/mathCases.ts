@@ -44,7 +44,7 @@ export function mathCell(s: MathSpec): CellDef {
       const rows: Src[] = s.rows.map((row) => {
         const values: Record<string, Src> = {};
         for (const [k, sig] of Object.entries(s.inSigs)) values[k] = g.konst(sig, row.in[k]);
-        const n = g.node(s.op, { values, config: s.config });
+        const n = g.tag(g.node(s.op, { values, config: s.config }), id);
         const checks = Object.entries(s.outSigs).map(([k, sig]) => {
           const sock = g.out(n, k);
           const alts = row.alts?.[k];

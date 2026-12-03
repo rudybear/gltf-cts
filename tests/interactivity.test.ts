@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { interactivityFeatures, judgeAsset } from "./interactivity-helpers";
 import { validateExtension } from "@gltfi/verify";
 import { validPermutations } from "../src";
+import { GRID_CELLS } from "../src/features/interactivity/module";
+import { TABLE_MUTANT_IDS } from "../src/features/interactivity/mutantsTable";
 const errorsOf = (json: any) => ((validateExtension(json.extensions.KHR_interactivity) as any).diagnostics ?? []).filter((d: any) => d.severity === "error").length; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
@@ -59,6 +61,19 @@ describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", 
           const bad = res.outcomes.filter((o) => !o.moved || !o.passVar).map((o) => o.cell);
           if (errorsOf(res.json) !== errorsOf(judgeAsset(f, params).json)) problems.push(`set ${params.set} ${m.id}: the rewritten graph is invalid`);
           const newlyRed = bad.filter((c) => !base.has(c));
+          if (TABLE_MUTANT_IDS.has(m.id)) {
+            // targeted mutants: for EVERY coverage id the mutant claims, a cell that exercises the id must flip (cells already red in the
+            // baseline, i.e. documented interpreter deviations, cannot show a flip and are skipped)
+            const cells = GRID_CELLS.get(f.id)?.(params) ?? [];
+            const here = cells.filter((c) => c.covers.some((x) => m.covers?.includes(x)));
+            if (here.length && here.every((c) => base.has(c.id))) continue;
+            if (!newlyRed.length) problems.push(`set ${params.set} ${m.id}: no cell flipped`);
+            for (const id of m.covers ?? []) {
+              const withId = cells.filter((c) => c.covers.includes(id));
+              if (withId.length && !withId.every((c) => base.has(c.id)) && !withId.some((c) => newlyRed.includes(c.id))) problems.push(`set ${params.set} ${m.id}: claims ${id} but none of its cells (${withId.map((c) => c.id).join(", ")}) flipped`);
+            }
+            continue;
+          }
           if (!newlyRed.length && !MIRRORS_INTERPRETER.has(m.id)) problems.push(`set ${params.set} ${m.id}: no cell flipped`);
         }
       }

@@ -29,7 +29,11 @@ function flowCell(def: Omit<CellDef, "emit" | "covers"> & { covers: string[]; du
     covers: def.covers.map((x) => (x.startsWith("KHR_") ? x : N(x))),
     emit(ctx) {
       if (def.duration) ctx.duration = def.duration;
+      const first = ctx.g.nodes.length;
       const r = def.build(ctx, ctx.g);
+      // tag the nodes under test: operations this cell claims in `covers` (helpers such as flow/for drivers or variable/set loggers are not)
+      const ops = new Set(def.covers.map((x) => (x.startsWith("KHR_") ? x.slice(N("").length) : x)).filter((x) => !x.includes(".config:")));
+      ctx.g.nodes.forEach((n, i) => { if (i >= first && ops.has(ctx.g.decls[n.declaration].op)) ctx.g.tag(i, def.id); });
       const rows = Array.isArray(r) ? r : [r];
       ctx.finish(ctx.g.and(rows), rows);
     }
@@ -281,7 +285,7 @@ export function flowCells2(): CellDef[] {
     }
   }));
   cells.push(flowCell({
-    id: "variable/get+set", label: ["variable/*", "initial values, set"], spec: spec("l.357-382, 3682-3758"), covers: ["variable/get", "variable/set", "KHR_interactivity/node:variable/set.config:variables"],
+    id: "variable/get+set", label: ["variable/*", "initial values, set"], spec: spec("l.357-382, 3682-3758"), covers: ["variable/get", "variable/get.config:variable", "variable/set", "KHR_interactivity/node:variable/set.config:variables"],
     build(ctx, g) {
       const vb = g.variable("bool", true), vi = g.variable("int", -5), vf = g.variable("float", 2.5), v3 = g.variable("float3", [1, 2, 3]);
       const dn = g.variable("float"), di = g.variable("int"), db = g.variable("bool"), d3 = g.variable("float3");
@@ -316,6 +320,30 @@ export function flowCells2(): CellDef[] {
       g.link(s0, "00", it); g.link(s0, "01", bad); g.link(s0, "02", half); g.link(s0, "03", late);
       ctx.setTails([{ node: late, socket: "done" }]);
       return [matches(g, "float", g.get(v), 1), matches(g, "bool", g.get(fin), true), matches(g, "int", g.get(err), 1), g.and([g.val("math/gt", { a: g.get(mid), b: g.f(0) }), g.val("math/lt", { a: g.get(mid), b: g.f(1) })])];
+    }
+  }));
+  cells.push(flowCell({
+    id: "variable/interpolate#slerp", label: ["variable/interpolate", "useSlerp float4"], spec: spec("l.3760-3859 (useSlerp: spherical interpolation of a quaternion variable: unit length at every step)"),
+    covers: ["variable/interpolate", "variable/interpolate.config:variable", "variable/interpolate.config:useSlerp"], duration: 0.6,
+    build(ctx, g) {
+      const v = g.variable("float4", [0, 0, 0, 1]), mid = g.variable("float4", [0, 0, 0, 0]);
+      const s0 = g.node("flow/sequence");
+      ctx.step(s0, "in", null);
+      const it = g.node("variable/interpolate", { config: { variable: v, useSlerp: true }, values: { value: g.vec("float4", [1, 0, 0, 0]), duration: g.f(0.2), p1: g.vec("float2", [0, 0]), p2: g.vec("float2", [1, 1]) } });
+      const half = g.node("flow/setDelay", { values: { duration: g.f(0.1) } });
+      const rec = setVar(g, mid, g.get(v));
+      g.link(half, "done", rec);
+      const late = g.node("flow/setDelay", { values: { duration: g.f(0.4) } });
+      g.link(s0, "00", it); g.link(s0, "01", half); g.link(s0, "02", late);
+      ctx.setTails([{ node: late, socket: "done" }]);
+      const m = g.get(mid);
+      const len2 = g.val("math/dot", { a: m, b: m });
+      const x = g.out(g.node("math/extract4", { values: { a: m } }), "0");
+      return [
+        matches(g, "float4", g.get(v), [1, 0, 0, 0]),
+        g.and([g.val("math/gt", { a: len2, b: g.f(0.999999) }), g.val("math/lt", { a: len2, b: g.f(1.000001) })]),
+        g.and([g.val("math/gt", { a: x, b: g.f(0) }), g.val("math/lt", { a: x, b: g.f(1) })])
+      ];
     }
   }));
   cells.push(flowCell({

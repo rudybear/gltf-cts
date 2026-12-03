@@ -22,6 +22,8 @@ export interface GridModuleSpec {
   lighting?: FeatureModule["lighting"];
   /** Camera tests: render through an asset camera (see FeatureModule.camera). */
   camera?: FeatureModule["camera"];
+  /** Per coverage id: why no graph rewrite can isolate it (shown in the coverage matrix). */
+  coverNotes?: Record<string, string>;
 }
 
 export const chunk = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -85,10 +87,14 @@ export const KNOWN = new Set([...(catalogue.items as { id: string }[]).map((i) =
 /** Cell coverage ids that the catalogue (src/coverage/ext-catalogue.json) does not list: dropped from `covers` (e.g. an `#overload` of an op with a single overload). */
 export const droppedCovers = new Set<string>();
 
+/** The cells (with behaviour ids merged into `covers`) of each grid module's sets, by module id (tests/interactivity.test.ts judges mutants per cell). */
+export const GRID_CELLS = new Map<string, (p: Params) => CellDef[]>();
+
 export function defineGridModule(s: GridModuleSpec): FeatureModule {
   const all = s.cells().map((c) => ({ ...c, covers: [...c.covers, ...behavioursOf(c.id)].filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
   const sets = chunk(all, MAX_CELLS);
   const setCells = (p: Params): CellDef[] => sets[Number(p.set) - 1];
+  GRID_CELLS.set(s.id, setCells);
   const covers = [...new Set(all.flatMap((c) => c.covers))];
   const coverWhere: NonNullable<FeatureModule["coverWhere"]> = {};
   for (const id of covers) coverWhere[id] = { set: sets.map((cs, i) => (cs.some((c) => c.covers.includes(id)) ? pad2(i) : "")).filter(Boolean) };
@@ -101,6 +107,7 @@ export function defineGridModule(s: GridModuleSpec): FeatureModule {
     sheet: false,
     covers,
     coverWhere,
+    ...(s.coverNotes ? { coverNotes: s.coverNotes } : {}),
     extensionsUsed: ["KHR_interactivity", ...(s.extraExtensions ?? [])],
     ...(s.lighting ? { lighting: s.lighting } : {}),
     ...(s.camera ? { camera: s.camera } : {}),
