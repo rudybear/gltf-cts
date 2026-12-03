@@ -179,19 +179,20 @@ registerSession({
     if (!current) throw new Error("harnessEnd before harnessBegin");
     const { container, req } = current;
     try {
-      await settleSplats(container);
       if (req.assetCamera !== undefined) {
         // Camera test: render through the camera the glTF loader created for cameras[assetCamera]. Babylon takes the aspect
         // ratio from the render size (the camera's glTF aspectRatio is not used) and maxZ 0 = infinite far plane.
         const gc = gltfCameraOf(container, req.assetCamera);
         if (!gc) throw new Error(`Babylon.js loader created no camera for glTF camera ${req.assetCamera}`);
         scene.activeCamera = gc;
+        await settleSplats(container);
         scene.render();
         scene.render();
         const out = capture(canvas, info());
         scene.activeCamera = camera;
         return out;
       }
+      await settleSplats(container);
       scene.render();
       scene.render();
       return capture(canvas, info());
