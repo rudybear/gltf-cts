@@ -38,6 +38,7 @@ import "./geom/skinMorphOrder";
 import "./geom/meshInstancing";
 import "./geom/nodeHierarchy";
 import "./geom/meshPrimitives";
+import "./geom/stripWinding";
 import "./camera";
 import "./anim/trs";
 import "./anim/weights";

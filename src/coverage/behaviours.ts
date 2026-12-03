@@ -125,6 +125,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("primitive-without-position-skipped", "Meshes & Primitives", "SHOULD: a primitive without POSITION is skipped (indexed or not); the mesh's other primitives still draw (l.1816)", "Meshes: primitives", { note: "SHOULD, not MUST: only the sibling primitive is required to draw" }),
   b("vec3-colour-alpha-one", "Meshes & Primitives", "A COLOR_n accessor of type VEC3 has an alpha of 1.0, also as unorm8 / unorm16 under BLEND and MASK (l.1837)", "Meshes: primitives"),
   b("only-colour-0-multiplies", "Materials", "Only COLOR_0 multiplies the base colour: COLOR_1 and higher sets are ignored (l.2705)", "Metallic-roughness material"),
+  b("strip-fan-consistent-winding", "Meshes & Primitives", "TRIANGLE_STRIP and TRIANGLE_FAN triangles keep one consistent counter-clockwise winding: odd strip triangles swap their first two vertices and are not flipped (l.1795-1810)", "Meshes: primitives"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
