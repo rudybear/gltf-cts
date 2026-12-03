@@ -112,6 +112,12 @@ export const BEHAVIOURS: SpecItem[] = [
   b("mesh-instancing-transforms", "Meshes & Primitives", "One mesh instantiated by several nodes keeps each node's own transform (l.2176)", "Instantiation"),
   b("mesh-instancing-weights", "Morph targets", "One mesh instantiated by several nodes: each node's weights override the mesh default independently; a node without weights uses the mesh default; an explicit zero overrides (l.2176, l.2221)", "Instantiation"),
   b("animation-per-instance-weights", "Animations", "A weights channel animates only the node it targets: other instances of the same mesh keep their own weights (l.2176, l.2221)", "Animations"),
+  // --- animation semantics (P2 audit rows G68-G71; spec line numbers are those of the vendored Specification.adoc) ---
+  b("animation-cubic-in-out-differ", "Animations", "CUBICSPLINE: a key's incoming and outgoing tangents need not match; each side of the key uses its own (l.3466-3470)", "Animations: cubic spline interpolation (l.3466)"),
+  b("animation-cubic-unused-tangents", "Animations", "CUBICSPLINE: the first key's in-tangent and the last key's out-tangent are not used even when non-zero (they SHOULD be zero) (l.3239)", "Animations: cubic spline interpolation (l.3239)"),
+  b("animation-unanimated-retained", "Animations", "Node properties that no channel of the active animation references keep their values (l.3354)", "Animations: applying animation data (l.3354)"),
+  b("animation-channel-without-node", "Animations", "A channel without target.node is ignored and its sampler is not 'used' (l.3305, l.3338)", "Animations: channel target (l.3305)"),
+  b("animation-weights-on-matrix-node", "Animations", "Weights stay animatable on a node that defines `matrix` when its mesh has morph targets (l.3296-3303; Sample-Assets #283 (a))", "Animations: channel target (l.3296)"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

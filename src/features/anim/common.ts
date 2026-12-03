@@ -73,6 +73,8 @@ export interface Track {
   tanIn?: number[][];
   tanOut?: number[][];
   out?: OutType;
+  /** CUBICSPLINE only: write this value (instead of zeros) into every component of the unused first in-tangent and last out-tangent (the spec says they SHOULD be zero but are not used). */
+  unusedEndTangents?: number;
   /** Leave `interpolation` out (spec default LINEAR). */
   omitInterp?: boolean;
   /** Reuse this input accessor instead of creating one (samplers sharing an input). */
@@ -156,8 +158,8 @@ export function addSampler(doc: Doc, anim: ReturnType<typeof getAnimation>, t: T
   const cubic = t.interp === "CUBICSPLINE";
   const flat: number[] = [];
   t.times.forEach((_, k) => {
-    const z = t.values[k].map(() => 0);
-    if (cubic) flat.push(...(k === 0 ? z : t.tanIn![k]), ...t.values[k], ...(k === t.times.length - 1 ? z : t.tanOut![k]));
+    const junk = t.values[k].map(() => t.unusedEndTangents ?? 0);
+    if (cubic) flat.push(...(k === 0 ? junk : t.tanIn![k]), ...t.values[k], ...(k === t.times.length - 1 ? junk : t.tanOut![k]));
     else flat.push(...t.values[k]);
   });
   const enc = encodeOut(t.out ?? "float32", flat);
