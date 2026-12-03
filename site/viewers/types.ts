@@ -10,6 +10,32 @@ export interface ViewerAnimation {
   setTime(t: number): void | Promise<void>;
 }
 
+/**
+ * KHR_interactivity run control of one viewer (the panel's Play / Stop / Restart buttons drive it). State machine:
+ *   load (graph not started)   -> "stopped", time 0  (the asset in its start state: every cell shows the red X)
+ *   load + autoplay            -> "running", time 0   (the default; the graph starts and ticks in real time)
+ *   stopped  --play()-->  running   (first Play starts the graph, later ones resume it where it stopped)
+ *   running  --stop()-->  stopped   (graph, delays and animations are frozen; the scene keeps its current state)
+ *   any      --restart()-> running, time 0  (the model is reloaded, so the scene is back in its start state, red X again,
+ *                                            then a fresh graph runs: onStart fires again)
+ * `time` counts graph seconds, only while running.
+ */
+export type InteractivityState = "running" | "stopped";
+export interface ViewerInteractivity {
+  readonly state: InteractivityState;
+  readonly time: number;
+  play(): void;
+  stop(): void;
+  restart(): Promise<void>;
+  /** What real pointer input does in this engine (tooltip text): selection and hover support, or why not. */
+  readonly input: string;
+}
+
+export interface LoadOptions {
+  /** KHR_interactivity assets: start the graph right after loading (default true). */
+  autoplay?: boolean;
+}
+
 export interface Viewer {
   readonly id: ViewerId;
   /** Human-readable engine name, e.g. "three.js". */
@@ -21,7 +47,13 @@ export interface Viewer {
   /** Create the engine inside `container` (a positioned, square, empty element). */
   mount(container: HTMLElement): Promise<void>;
   /** Load a GLB or a self-contained .gltf (embedded buffers/images) and render one frame. Rejects if the engine cannot load it. */
-  load(bytes: Uint8Array, kind: "glb" | "gltf"): Promise<void>;
+  load(bytes: Uint8Array, kind: "glb" | "gltf", options?: LoadOptions): Promise<void>;
+  /** Set while the loaded asset has extensions.KHR_interactivity and this engine can run it. */
+  readonly interactivity?: ViewerInteractivity;
+  /** The panel sets this: called whenever `interactivity` or its `state` changes. */
+  onInteractivityChange?: () => void;
+  /** Set when this engine cannot run KHR_interactivity at all: the reason (tooltip of the disabled controls). */
+  readonly interactivityUnsupported?: string;
   /** The loaded model's animations (undefined when it has none or the engine cannot scrub them). */
   animation?(): ViewerAnimation | undefined;
   /** Remove the current model and show only the background. */

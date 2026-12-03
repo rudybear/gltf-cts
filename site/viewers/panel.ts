@@ -1,5 +1,5 @@
 /** Viewer selector + side-by-side grid shared by the index and generate pages. */
-import { cameraNames } from "./gltfCameras";
+import { cameraNames, hasInteractivity } from "./gltfCameras";
 import { createViewer, VIEWERS, type Viewer, type ViewerId } from "./types";
 
 const STORAGE_KEY = "gltf-cts.viewers";
@@ -29,6 +29,7 @@ interface Cell {
   title: HTMLElement;
   error: HTMLElement;
   viewer?: Viewer;
+  inter: { row: HTMLElement; play: HTMLButtonElement; stop: HTMLButtonElement; restart: HTMLButtonElement; status: HTMLElement };
   ready?: Promise<Viewer>;
   /** Loads into one engine never overlap. */
   chain: Promise<void>;
@@ -196,8 +197,29 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
     const error = document.createElement("div");
     error.className = "error";
     error.hidden = true;
-    root.append(title, stage, error);
-    c = { id, root, stage, title, error, chain: Promise.resolve() };
+    const row = document.createElement("div");
+    row.className = "vinter";
+    row.hidden = true;
+    const btn = (label: string, cls: string, run: () => void): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = cls;
+      b.textContent = label;
+      b.onclick = run;
+      return b;
+    };
+    const status = document.createElement("span");
+    status.className = "vinterstatus";
+    status.setAttribute("aria-live", "off");
+    const inter = {
+      row, status,
+      play: btn("Play", "vi-play", () => c!.viewer?.interactivity?.play()),
+      stop: btn("Stop", "vi-stop", () => c!.viewer?.interactivity?.stop()),
+      restart: btn("Restart", "vi-restart", () => restartCell(c!))
+    };
+    row.append(inter.play, inter.stop, inter.restart, status);
+    root.append(title, stage, row, error);
+    c = { id, root, stage, title, error, inter, chain: Promise.resolve() };
     cells.set(id, c);
     return c;
   }
@@ -250,6 +272,62 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
     camSelect.value = cameraSel === null ? "" : String(cameraSel);
   }
 
+  // KHR_interactivity run controls (state machine: ViewerInteractivity in types.ts). Shown only for assets with extensions.KHR_interactivity.
+  let interactive = false;
+  /** `?autoplay=0`: load interactive assets stopped in their start state (red X), so Play shows the graph run. */
+  const autoplay = new URLSearchParams(location.search).get("autoplay") !== "0";
+  function restartCell(c: Cell): void {
+    c.chain = c.chain.then(async () => {
+      try { await c.viewer?.interactivity?.restart(); await applyCamera(c); setState(c, "ok"); }
+      catch (e) { try { c.viewer?.clear(); } catch { /* ignore */ } setState(c, "error", e instanceof Error ? e.message || String(e) : String(e)); }
+      refreshInteractivity();
+    });
+  }
+  function refreshInteractivity(): void {
+    for (const c of cells.values()) {
+      const { row, play, stop, restart, status } = c.inter;
+      row.hidden = !interactive;
+      if (!interactive) { delete c.root.dataset.interactivity; continue; }
+      const v = c.viewer;
+      const run = v?.interactivity;
+      const off = (reason: string, text: string): void => {
+        for (const b of [play, stop, restart]) { b.disabled = true; b.title = reason; }
+        status.textContent = text;
+        status.title = reason;
+      };
+      if (v?.interactivityUnsupported) { off(v.interactivityUnsupported, "not supported"); c.root.dataset.interactivity = "unsupported"; }
+      else if (!run) { off(c.root.dataset.state === "error" ? "the asset failed to load in this viewer" : "waiting for the asset to load", c.root.dataset.state === "error" ? "not loaded" : "loading"); c.root.dataset.interactivity = "none"; }
+      else {
+        play.disabled = run.state === "running";
+        stop.disabled = run.state === "stopped";
+        restart.disabled = false;
+        play.title = "Start the graph, or resume it where Stop left it";
+        stop.title = "Freeze the graph, its delays and animations (the scene keeps its current state)";
+        restart.title = "Reload the asset (start state, red X again) and run the graph from the beginning";
+        status.textContent = `${run.state} t=${run.time.toFixed(1)}s`;
+        status.title = run.input;
+        c.root.dataset.interactivity = run.state;
+      }
+    }
+    const act = (f: (i: NonNullable<Viewer["interactivity"]>) => void): void => { for (const c of cells.values()) { const i = c.viewer?.interactivity; if (i) f(i); } };
+    allRow.hidden = !interactive;
+    allPlay.onclick = () => act((i) => i.play());
+    allStop.onclick = () => act((i) => i.stop());
+    allRestart.onclick = () => { for (const c of cells.values()) if (c.viewer?.interactivity) restartCell(c); };
+  }
+  const allRow = document.createElement("div");
+  allRow.className = "vinterall";
+  allRow.hidden = true;
+  const mkAll = (label: string, cls: string): HTMLButtonElement => { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.textContent = label; return b; };
+  const allPlay = mkAll("Play all", "vi-play-all");
+  const allStop = mkAll("Stop all", "vi-stop-all");
+  const allRestart = mkAll("Restart all", "vi-restart-all");
+  const allLabel = document.createElement("b");
+  allLabel.textContent = "KHR_interactivity: ";
+  allRow.append(allLabel, allPlay, allStop, allRestart);
+  host.insertBefore(allRow, grid);
+  setInterval(() => { if (interactive) refreshInteractivity(); }, 100);
+
   function setState(c: Cell, state: "idle" | "loading" | "ok" | "error", msg?: string): void {
     c.root.dataset.state = state;
     c.error.hidden = state !== "error";
@@ -260,6 +338,7 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
     c.ready ??= (async () => {
       const v = await createViewer(c.id);
       await v.mount(c.stage);
+      v.onInteractivityChange = () => refreshInteractivity();
       c.viewer = v;
       setCaption(c, v);
       return v;
@@ -277,7 +356,7 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
     try {
       const v = await ensure(c);
       applyStageShape();
-      await v.load(m.bytes, m.kind);
+      await v.load(m.bytes, m.kind, { autoplay });
       if (my === seq) await applyCameraAll();
       if (my === seq) setState(c, "ok");
     } catch (e) {
@@ -315,6 +394,8 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
     selection: () => ALL.filter((id) => selected.has(id)),
     async show(m) {
       model = m;
+      interactive = hasInteractivity(m.bytes, m.kind);
+      refreshInteractivity();
       syncCameraList(m);
       const my = ++seq;
       await Promise.all([...cells.values()].map((c) => loadInto(c, m, my)));
@@ -322,6 +403,8 @@ export function createViewerPanel(host: HTMLElement, fallback: ViewerId[]): View
     },
     clear() {
       model = undefined;
+      interactive = false;
+      refreshInteractivity();
       seq++;
       cancelAnimationFrame(clock.raf);
       clock.raf = 0;

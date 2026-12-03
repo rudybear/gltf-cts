@@ -37,6 +37,11 @@ img.shot { width:96px; height:auto; display:block; border:1px solid var(--line);
 .vanim .vtime { flex:1 1 180px; min-width:120px; }
 .vanim .vtimetext { font-variant-numeric:tabular-nums; color:var(--muted); font-size:13px; min-width:9ch; }
 .vgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:12px; margin:8px 0; }
+.vinter, .vinterall { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin:6px 0; }
+.vinter { max-width:420px; }
+.vinter button:disabled { opacity:.45; cursor:not-allowed; }
+.vinterstatus { min-width:16ch; white-space:nowrap; font-variant-numeric:tabular-nums; color:var(--muted); font-size:13px; }
+.vcell[data-interactivity="running"] .vinterstatus { color:var(--ok, #2a8f3c); }
 .vcell { margin:0; min-width:0; }
 .vcell figcaption { margin-bottom:4px; }
 .vcell .ver { color:var(--muted); font-size:13px; }
