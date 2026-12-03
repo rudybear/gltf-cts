@@ -67,6 +67,8 @@ export class Doc {
   images: DocImage[] = [];
   /** Additional buffers (index 1..): always emitted as data-URI buffers, in every format. */
   private extraBuffers: Uint8Array[] = [];
+  /** Extra JSON of an additional buffer (index = position in extraBuffers): `placeholder` = no uri (a buffer that carries no data), `extensions` etc. */
+  private extraBufferExtra = new Map<number, { placeholder?: boolean; json?: Record<string, unknown> }>();
   /** Container variations of the glTF-Binary rendition. */
   glb: GlbOptions = {};
 
@@ -102,12 +104,16 @@ export class Doc {
     return this.addAccessor({ bufferView: bv, componentType: CT.u16, count: values.length, type: "SCALAR" });
   }
   /** Register an additional buffer (index >= 1, data URI in every format; GLB only allows buffer 0 as BIN chunk). */
-  addBuffer(bytes: Uint8Array): number {
+  addBuffer(bytes: Uint8Array, opts?: { placeholder?: boolean; json?: Record<string, unknown> }): number {
     this.extraBuffers.push(padTo(bytes, 4));
+    if (opts) this.extraBufferExtra.set(this.extraBuffers.length - 1, opts);
     return this.extraBuffers.length;
   }
   private appendExtraBuffers(json: Record<string, any>): void {
-    for (const b of this.extraBuffers) (json.buffers ??= []).push({ byteLength: b.length, uri: dataUri(b) });
+    this.extraBuffers.forEach((b, i) => {
+      const x = this.extraBufferExtra.get(i);
+      (json.buffers ??= []).push(x?.placeholder ? { byteLength: b.length, ...x.json } : { byteLength: b.length, uri: dataUri(b), ...x?.json });
+    });
   }
   push(key: string, obj: unknown): number {
     const arr = (this.json[key] ??= []) as unknown[];
