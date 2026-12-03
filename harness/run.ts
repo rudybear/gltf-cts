@@ -162,7 +162,9 @@ export async function main(argv: string[]): Promise<number> {
             }
           }
         }
-        process.stdout.write(`\r${rid}: ${t.name}                    `);
+        // a TTY gets one rewriting status line; CI logs get one line per test with the elapsed time, so a slow or hung test is visible
+        if (process.stdout.isTTY) process.stdout.write(`\r${rid}: ${t.name}                    `);
+        else console.log(`${rid}: ${t.name} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
       }
       process.stdout.write("\n");
       console.log(`${rid}: ${((Date.now() - t0) / 1000).toFixed(0)} s`);

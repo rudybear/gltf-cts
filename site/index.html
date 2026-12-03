@@ -21,8 +21,15 @@
 <section id="render-summary" hidden></section>
 <div id="preview-wrap" hidden>
   <main>
-    <div><b id="preview-name"></b> <span id="preview-status" style="color:var(--muted)"></span></div>
-    <div id="preview-viewers"></div>
+    <div class="preview-head"><span><b id="preview-name"></b> <span id="preview-status" style="color:var(--muted)"></span></span>
+      <button id="preview-json-toggle" type="button" aria-controls="preview-json">Show glTF JSON</button></div>
+    <div class="preview-body">
+      <div id="preview-viewers"></div>
+      <aside id="preview-json" hidden>
+        <div class="json-head"><span>glTF JSON <span class="muted">(data URIs shortened)</span></span><button id="preview-json-copy" type="button">Copy</button></div>
+        <pre id="preview-json-text"></pre>
+      </aside>
+    </div>
   </main>
 </div>
 <main id="groups"><p>Loading suite...</p></main>

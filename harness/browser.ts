@@ -67,11 +67,16 @@ export interface RendererPage {
 
 export async function openRenderer(browser: Browser, baseUrl: string, renderer: "three" | "sample" | "babylon"): Promise<RendererPage> {
   const log: string[] = [];
+  // A hang can wedge the whole browser (the shared GPU process under SwiftShader), not only the page: on CI every
+  // fresh page then hung too, and each later asset burned 90 s + 2 × 240 s before failing. After a hang the page is
+  // therefore reopened in a freshly launched private browser.
+  let br = browser;
+  let owned = false;
   const open = async (): Promise<Page> => {
-    const page = await browser.newPage();
+    const page = await br.newPage();
     page.on("console", (m) => m.type() === "error" && log.push(m.text()));
     page.on("pageerror", (e) => log.push(String(e)));
-    await page.goto(`${baseUrl}/${renderer}.html`);
+    await page.goto(`${baseUrl}/${renderer}.html`, { timeout: 120_000 });
     await page.waitForFunction("window.harnessReady === true", undefined, { timeout: 180_000 });
     return page;
   };
@@ -115,6 +120,16 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
     const picks = (await page.evaluate(() => window.harnessPicks ?? [])) as PickRecord[];
     return { ...out, picks };
   };
+  const recover = async (why: string) => {
+    console.log(`\n[${renderer}] renderer hung or crashed (${why.slice(0, 160)}); relaunching the browser`);
+    await withTimeout(page.close(), 5000).catch(() => undefined);
+    const old = br;
+    br = await launch();
+    if (owned) await withTimeout(old.close(), 10_000).catch(() => undefined);
+    owned = true;
+    page = await open();
+    fresh = true;
+  };
   let renders = 0;
   return {
     async render(req, opts) {
@@ -135,20 +150,17 @@ export async function openRenderer(browser: Browser, baseUrl: string, renderer: 
         } catch (e) {
           if (!/crashed|closed|Target/i.test(String((e as Error).message)) || retries >= maxRetries) {
             // a hung page must still be replaced before the next asset, retried or not
-            if (/Target|crashed|closed/i.test(String((e as Error).message))) {
-              await withTimeout(page.close(), 5000).catch(() => undefined);
-              page = await open();
-              fresh = true;
-            }
+            if (/Target|crashed|closed/i.test(String((e as Error).message))) await recover(String((e as Error).message));
             throw Object.assign(e as Error, { retries });
           }
-          await withTimeout(page.close(), 5000).catch(() => undefined);
-          page = await open();
-          fresh = true;
+          await recover(String((e as Error).message));
         }
       }
     },
     drainLog: () => log.splice(0),
-    close: () => page.close()
+    close: async () => {
+      await withTimeout(page.close(), 5000).catch(() => undefined);
+      if (owned) await withTimeout(br.close(), 10_000).catch(() => undefined);
+    }
   };
 }

@@ -19,8 +19,55 @@ const fileOf = (t: ManifestEntry, f: Fmt): string | undefined => (t.files[f] ? a
 /** Best single-file variant for previews and external viewers: GLB, else embedded .gltf. */
 const primaryFile = (t: ManifestEntry): string | undefined => fileOf(t, "glTF-Binary") ?? fileOf(t, "glTF-Embedded");
 
+/** The suite page shows one section at a time: rendering every test (with goldens) on one page was too heavy. */
+type Section = "core" | "extensions" | "interactivity" | "all";
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: "core", label: "Core glTF 2.0" }, { id: "extensions", label: "Extensions" }, { id: "interactivity", label: "KHR_interactivity" }, { id: "all", label: "All" }
+];
+const sectionOf = (t: ManifestEntry): Exclude<Section, "all"> =>
+  t.interactivity || t.featureId.startsWith("interactivity") ? "interactivity"
+    : (t.extensionsUsed?.length || /^(ext|khr)\./.test(t.featureId)) ? "extensions" : "core";
+const currentSection = (): Section => {
+  const v = new URLSearchParams(location.search).get("section");
+  return SECTIONS.some((x) => x.id === v) ? (v as Section) : "core";
+};
+
+/** The glTF JSON of an asset: chunk 0 of a GLB, or the .gltf text. Long data URIs are shortened so the JSON stays readable. */
+function gltfJson(bytes: Uint8Array, kind: "glb" | "gltf"): string {
+  let text: string;
+  if (kind === "glb") {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (dv.getUint32(0, true) !== 0x46546c67) throw new Error("not a GLB");
+    const version = dv.getUint32(4, true);
+    // GLB v2: 8-byte chunk header (length u32, type u32); GLB v3 (glTF 2.1): 16-byte header (length u64, type, encoding)
+    const [len, start] = version >= 3 ? [Number(dv.getBigUint64(16, true)), 32] : [dv.getUint32(12, true), 20];
+    text = new TextDecoder().decode(bytes.subarray(start, start + len));
+  } else text = new TextDecoder().decode(bytes);
+  const json = JSON.parse(text, (_k, v) => (typeof v === "string" && v.startsWith("data:") && v.length > 120 ? `${v.slice(0, v.indexOf(",") + 1)}… (${v.length} characters)` : v));
+  return JSON.stringify(json, null, 2);
+}
+
+const JSON_KEY = "gltf-cts.showJson";
+let showJson = (() => { try { return localStorage.getItem(JSON_KEY) === "1"; } catch { return false; } })();
+let currentJson = "";
+function renderJsonPane(): void {
+  const pane = document.getElementById("preview-json")!;
+  const toggle = document.getElementById("preview-json-toggle") as HTMLButtonElement;
+  toggle.textContent = showJson ? "Hide glTF JSON" : "Show glTF JSON";
+  toggle.setAttribute("aria-pressed", String(showJson));
+  pane.hidden = !showJson;
+  document.getElementById("preview-wrap")!.classList.toggle("with-json", showJson);
+  if (showJson) document.getElementById("preview-json-text")!.textContent = currentJson || "(no asset loaded)";
+}
+function setShowJson(on: boolean): void {
+  showJson = on;
+  try { localStorage.setItem(JSON_KEY, on ? "1" : "0"); } catch { /* storage unavailable: the toggle still works for this visit */ }
+  renderJsonPane();
+}
+
 let panel: ViewerPanel | undefined;
-async function openPreview(t: ManifestEntry): Promise<void> {
+async function openPreview(t: ManifestEntry, json?: boolean): Promise<void> {
+  if (json !== undefined) setShowJson(json);
   const wrap = document.getElementById("preview-wrap")!;
   wrap.hidden = false;
   panel ??= createViewerPanel(document.getElementById("preview-viewers")!, ["three", "babylon"]);
@@ -32,7 +79,11 @@ async function openPreview(t: ManifestEntry): Promise<void> {
     if (!url) throw new Error("no single-file variant");
     const r = await fetch(url);
     if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-    await panel.show({ bytes: new Uint8Array(await r.arrayBuffer()), kind: url.endsWith(".glb") ? "glb" : "gltf", assetCamera: t.assetCamera, viewport: t.viewport });
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    const kind = url.endsWith(".glb") ? "glb" : "gltf";
+    try { currentJson = gltfJson(bytes, kind); } catch (e) { currentJson = `could not read the glTF JSON: ${(e as Error).message}`; }
+    renderJsonPane();
+    await panel.show({ bytes, kind, assetCamera: t.assetCamera, viewport: t.viewport });
     status.textContent = (t.layout === "sheet" ? `sheet of ${t.cells?.length} cells` : Object.entries(t.params).map(([k, v]) => `${k}=${v}`).join(", "))
       + (t.assetCamera !== undefined ? ` | camera test: seen through glTF camera ${t.assetCamera} at ${t.viewport?.width}x${t.viewport?.height}` : "");
   } catch (e) {
@@ -79,6 +130,7 @@ function row(t: ManifestEntry): HTMLTableRowElement {
   }
   if (t.metadata) links.push(...(links.length ? [dot()] : []), link("metadata", assetPath(t.metadata)));
   const primary = primaryFile(t);
+  if (primary) links.push(dot(), el("button", { textContent: "JSON", title: "Show this asset's glTF JSON next to the preview", className: "linkish", onclick: () => openPreview(t, true) }));
   const viewCell = el("td", {});
   if (primary) {
     const view = el("a", { textContent: t.assetCamera !== undefined ? `View in Khronos Sample Viewer (pick camera ${t.assetCamera})` : "View in Khronos Sample Viewer", href: `${VIEWER}?model=${encodeURIComponent(abs(primary))}` });
@@ -109,18 +161,31 @@ async function main(): Promise<void> {
     fetch("api/features.json").then((r) => r.json() as Promise<{ features: { group: string; id: string; summary: string; oracle: string; counts: { full: number } }[] }>)
   ]);
   root.replaceChildren();
-  const groups = [...new Set(manifest.tests.map((t) => t.group))];
+  const section = currentSection();
+  const counts = new Map<Section, number>([["all", manifest.tests.length]]);
+  for (const t of manifest.tests) counts.set(sectionOf(t), (counts.get(sectionOf(t)) ?? 0) + 1);
+  const tabs = el("nav", { className: "sections" }, ...SECTIONS.map((x) => {
+    const a = link(`${x.label} (${counts.get(x.id) ?? 0})`, `?section=${x.id}`);
+    if (x.id === section) a.setAttribute("aria-current", "page");
+    return a;
+  }));
+  root.append(tabs);
+  const tests = section === "all" ? manifest.tests : manifest.tests.filter((t) => sectionOf(t) === section);
+  const groups = [...new Set(tests.map((t) => t.group))];
   // Jump list, and an initial preview so the page shows a model right away: the first group's sheet.
   root.append(el("p", { className: "toc" }, ...groups.flatMap((g, i) => [...(i ? [dot()] : []), link(g, `#${g}`)])));
-  const first = manifest.tests.find((t) => t.layout === "sheet") ?? manifest.tests[0];
+  const first = tests.find((t) => t.layout === "sheet") ?? tests[0];
   if (first) void openPreview(first);
   for (const g of groups) {
     const f = feats.features.find((x) => x.group === g);
-    const tests = manifest.tests.filter((t) => t.group === g);
+    const groupTests = tests.filter((t) => t.group === g);
     const heads = render ? ["Test", "Golden", "Parameters", "Preview", "Download", "Viewer", "Broken viewer (failure modes)"] : ["Test", "Parameters", "Preview", "Download", "Viewer"];
     const table = el("table", {}, el("thead", {}, ...heads.map((h) => el("th", {}, h))));
-    table.append(el("tbody", {}, ...tests.map(row)));
+    table.append(el("tbody", {}, ...groupTests.map(row)));
     root.append(el("h2", { textContent: g, id: g }), el("p", {}, f ? `${f.summary} (oracle: ${f.oracle}, ${f.counts.full} valid permutations)` : ""), table);
   }
 }
+document.getElementById("preview-json-toggle")!.addEventListener("click", () => setShowJson(!showJson));
+document.getElementById("preview-json-copy")!.addEventListener("click", () => { void navigator.clipboard?.writeText(currentJson).catch(() => undefined); });
+renderJsonPane();
 main().catch((e) => { document.getElementById("groups")!.textContent = `Failed to load suite: ${e}`; });
