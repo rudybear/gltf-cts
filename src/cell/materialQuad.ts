@@ -23,8 +23,17 @@ export interface TexSlot {
   sampler?: SamplerSpec | null;
   texCoord?: 0 | 1;
 }
+/** A texture reference inside `MatSpec.extensions` (`{ index, texCoord?, scale? }` is built when the material is emitted). */
+export interface ExtTexture {
+  __tex: TexSlot & { scale?: number };
+}
+export const extTex = (t: TexSlot & { scale?: number }): ExtTexture => ({ __tex: t });
+const isExtTex = (v: unknown): v is ExtTexture => typeof v === "object" && v !== null && "__tex" in v;
+
 export interface MatSpec {
   name: string;
+  /** Material extensions (`KHR_materials_*`): extension name -> properties; `extTex(...)` values become textureInfo objects. */
+  extensions?: Record<string, Record<string, unknown>>;
   baseColorFactor?: [number, number, number, number];
   baseTex?: TexSlot;
   metallicFactor?: number; // default 0
@@ -93,6 +102,12 @@ function texInfo(scene: SceneBuilder, t: TexSlot, extra: Record<string, unknown>
   return { ...info, ...extra };
 }
 
+function resolveExt(scene: SceneBuilder, v: unknown): unknown {
+  if (isExtTex(v)) return texInfo(scene, v.__tex, v.__tex.scale !== undefined ? { scale: v.__tex.scale } : {});
+  if (Array.isArray(v) || typeof v !== "object" || v === null) return v;
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveExt(scene, x)]));
+}
+
 export function materialIndex(scene: SceneBuilder, m: MatSpec): number {
   const pbr: Record<string, unknown> = {};
   if (m.baseColorFactor) pbr.baseColorFactor = m.baseColorFactor;
@@ -108,6 +123,7 @@ export function materialIndex(scene: SceneBuilder, m: MatSpec): number {
   if (m.alphaMode) mat.alphaMode = m.alphaMode;
   if (m.alphaCutoff !== undefined) mat.alphaCutoff = m.alphaCutoff;
   if (m.doubleSided) mat.doubleSided = true;
+  if (m.extensions) mat.extensions = resolveExt(scene, m.extensions);
   const c = cachesOf(scene);
   const key = JSON.stringify(mat);
   const hit = c.materials.get(key);

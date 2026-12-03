@@ -141,13 +141,16 @@ function renderAsset(
 const supported = (f: FeatureModule, plans: Params[], formats: Format[]): Format[] =>
   formats.filter((fmt) => !plans.some((p) => f.unsupportedFormats?.(p).includes(fmt)));
 
-const lightingOf = (f: FeatureModule, p: Params): "lit" | undefined => (typeof f.lighting === "function" ? f.lighting(p) : f.lighting);
-const lightingExtra = (f: FeatureModule, ps: Params[]): Partial<ManifestEntry> => ({
-  ...(ps.length && ps.every((p) => lightingOf(f, p) === "lit") ? { lighting: "lit" as const } : {}),
-  ...(f.container ? { container: f.container } : {}),
-  ...(f.extensionsUsed?.length ? { extensionsUsed: [...f.extensionsUsed] } : {}),
-  ...(f.extensionsRequired?.length ? { extensionsRequired: [...f.extensionsRequired] } : {})
-});
+const lightingOf = (f: FeatureModule, p: Params): "lit" | "env" | undefined => (typeof f.lighting === "function" ? f.lighting(p) : f.lighting);
+const lightingExtra = (f: FeatureModule, ps: Params[]): Partial<ManifestEntry> => {
+  const first = ps.length ? lightingOf(f, ps[0]) : undefined;
+  return {
+    ...(first && ps.every((p) => lightingOf(f, p) === first) ? { lighting: first } : {}),
+    ...(f.container ? { container: f.container } : {}),
+    ...(f.extensionsUsed?.length ? { extensionsUsed: [...f.extensionsUsed] } : {}),
+    ...(f.extensionsRequired?.length ? { extensionsRequired: [...f.extensionsRequired] } : {})
+  };
+};
 
 export function renderTest(plan: TestPlan, formats: Format[] = FORMATS, emit = true): Rendered {
   const cam = plan.feature.camera?.(plan.params);

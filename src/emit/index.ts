@@ -31,7 +31,7 @@ export interface ManifestEntry {
   extensionsUsed?: string[];
   extensionsRequired?: string[];
   /** Staging hint: render with the harness's fixed directional light instead of flat ambient. */
-  lighting?: "lit";
+  lighting?: "lit" | "env";
   /** "glb": the oracle depends on the container bytes, so the render harness loads the glTF-Binary file (and mutants rewrite its bytes). */
   container?: "glb";
   markers: MarkerMeta[];

@@ -31,6 +31,8 @@ export const THRESHOLDS = {
   frameRedMax: 0.003,
   /** comparePair: max per-channel difference (0..255) of the two swatches' mean colours still counted as equal. */
   pairTolerance: 24,
+  /** mustDiffer: the real asset passes only when the two swatches' mean colours differ by MORE than this (max channel, 0..255); a mutant is caught when they differ by at most pairTolerance. */
+  differMin: 24,
   /** Sample-point markers: patch radius in pixels is marker size / this, clamped to [1, 3]. */
   patchDivisor: 60
 } as const;

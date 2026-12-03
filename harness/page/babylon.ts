@@ -7,6 +7,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import type { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { HDRCubeTexture } from "@babylonjs/core/Materials/Textures/hdrCubeTexture";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { envHdr } from "../../src/oracle/env";
 import { babylonCamera } from "../camera";
 import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
 import { capture } from "./capture";
@@ -26,11 +29,24 @@ sun.intensity = 0;
 const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
 const dbg = gl?.getExtension("WEBGL_debug_renderer_info");
 
+/** "env" staging: the procedural environment as a prefiltered HDR cube texture (src/oracle/env.ts; built once, served from a blob URL). */
+let envTexture: BaseTexture | undefined;
+const environment = async (): Promise<BaseTexture> => {
+  if (envTexture) return envTexture;
+  const url = URL.createObjectURL(new Blob([envHdr().slice().buffer], { type: "application/octet-stream" }));
+  const tex = new HDRCubeTexture(url, scene, 128, false, true, false, true);
+  await new Promise<void>((ok, fail) => { tex.onLoadObservable.addOnce(() => ok()); setTimeout(() => fail(new Error("HDR environment did not load")), 20000); });
+  envTexture = tex;
+  return tex;
+};
+
 window.harnessRender = async (req) => {
   engine.setHardwareScalingLevel(1);
+  const env = req.lighting === "env";
+  scene.environmentTexture = env ? await environment() : null;
   engine.setSize(req.width, req.height);
   const lit = req.lighting === "lit";
-  ambient.intensity = lit ? LIT.ambient : 1;
+  ambient.intensity = env ? 0 : lit ? LIT.ambient : 1;
   sun.intensity = lit ? LIT.sun * Math.PI : 0; // Babylon's PBR divides a directional light's Lambert term by PI, unlike its ambient
   const container = req.glb
     ? await loadIntoScene(scene, Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb")
