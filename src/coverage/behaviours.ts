@@ -33,7 +33,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("texture-origin-top-left", "Textures/Images/Samplers", "Texture coordinate (0,0) is the top-left texel", "Images"),
   b("default-sampler", "Textures/Images/Samplers", "A texture without a sampler repeats (REPEAT/REPEAT)", "Samplers"),
   b("mipmap-generation", "Textures/Images/Samplers", "Mipmap minFilters require the viewer to generate mipmaps", "Samplers"),
-  b("skinning-joint-matrices", "Skins", "Joint matrix = inverse(mesh node world) * joint world * inverseBindMatrix; vertices blend by weights", "Skins"),
+  b("skinning-joint-matrices", "Skins", "Skin matrix = joint world * inverseBindMatrix; vertices blend by weights; the mesh node's own transform is not part of it (see skin-ignores-mesh-node-transform)", "Skins"),
   b("animation-interpolation-math", "Animations", "STEP, LINEAR (slerp for rotation) and CUBICSPLINE (tangent layout) interpolation", "Animations"),
   b("animation-time-clamping", "Animations", "Time outside the keyframe range clamps to the first / last keyframe", "Animations"),
   b("animation-rotation-slerp", "Animations", "LINEAR rotation is spherical interpolation along the shortest path (negate v_k+1 when the dot product is negative)", "Animations"),
@@ -47,6 +47,18 @@ export const BEHAVIOURS: SpecItem[] = [
   b("camera-view-matrix", "Cameras", "The camera looks down its node's local -Z; the view matrix uses the global rotation and translation only (scale is dropped)", "Cameras"),
   b("camera-infinite-projection", "Cameras", "A perspective camera without zfar uses an infinite projection (no far clipping)", "Projection Matrices"),
   b("camera-aspect-ratio", "Cameras", "Effective aspect ratio = aspectRatio when present, else the viewport's", "Projection Matrices"),
+  // --- skins, instancing and morph order (P1 audit rows G18, G33, G34, G40; spec line numbers are those of the vendored Specification.adoc) ---
+  b("skin-ignores-mesh-node-transform", "Skins", "A skinned primitive ignores the global transform of the node that instantiates it, and of that node's ancestors (l.2261, l.2281-2287; Sample-Assets #263)", "Skins"),
+  b("skin-zero-scale-not-culled", "Skins", "A skinned mesh whose node (or an ancestor) has zero scale on all axes is still drawn unless every joint is scaled to zero (l.993)", "Transformations"),
+  b("skin-winding-from-skeleton-determinant", "Skins", "Winding of a skinned primitive follows the determinant of the global transform of skin.skeleton (l.2254-2257; Sample-Assets #312)", "Skins"),
+  b("skin-winding-from-lca-determinant", "Skins", "Without skin.skeleton, the winding of a skinned primitive follows the determinant of the joints' lowest common ancestor (l.2254-2257; Sample-Assets #312)", "Skins"),
+  b("skin-winding-ignores-mesh-node", "Skins", "The determinant of the instantiating node plays no part in the winding of a skinned primitive (l.2254, l.2261; Sample-Assets #312)", "Skins"),
+  b("skin-attributes-without-skin-rigid", "Skins", "A primitive with JOINTS_n / WEIGHTS_n instantiated by a node without `skin` is rigid: the attributes are ignored and the node's transform and determinant apply (l.2205)", "Skins"),
+  b("morph-before-skin", "Morph targets", "Morph target displacements are applied before skinning and node transforms (l.2005)", "Meshes: morph targets"),
+  b("skin-shared-instances", "Skins", "One mesh may be instantiated by several nodes with different skins, or skinned on one node and rigid on another, without sharing skin state (l.2176)", "Instantiation"),
+  b("mesh-instancing-transforms", "Meshes & Primitives", "One mesh instantiated by several nodes keeps each node's own transform (l.2176)", "Instantiation"),
+  b("mesh-instancing-weights", "Morph targets", "One mesh instantiated by several nodes: each node's weights override the mesh default independently; a node without weights uses the mesh default; an explicit zero overrides (l.2176, l.2221)", "Instantiation"),
+  b("animation-per-instance-weights", "Animations", "A weights channel animates only the node it targets: other instances of the same mesh keep their own weights (l.2176, l.2221)", "Animations"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
