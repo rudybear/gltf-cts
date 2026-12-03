@@ -82,6 +82,7 @@ export function cellSpec(plan: TestPlan): CellSpec {
   return {
     name: f.axes.map((a) => `${a.name}=${describeValue(a, params[a.name])}`).join(","),
     labelLines: [plan.name, ...f.axes.map((a) => `${a.name}=${describeValue(a, params[a.name])}`)],
+    ...(f.cellSize ? { size: f.cellSize(params) } : {}),
     build: (cell) => f.build(params, cell),
     ...(f.finalize ? { finalize: (doc: Doc) => f.finalize!(params, doc) } : {})
   };
@@ -119,6 +120,8 @@ function renderAsset(
     entryFiles[fmt] = mainFile(f.group, name, fmt);
   }
   const metaRel = `${testDir(f.group, name)}/metadata.json`;
+  if (emit && layout === "cell" && f.extraFiles)
+    for (const [rel, bytes] of Object.entries(f.extraFiles(params, name, asset.doc))) files.set(rel, bytes);
   if (emit)
     files.set(
       metaRel,
@@ -133,6 +136,9 @@ function renderAsset(
     entry: {
       name, group: f.group, featureId: f.id, layout, params, oracle: f.oracle, bounds: asset.bounds, markers: asset.markers,
       ...(layout === "cell" && f.times ? { times: f.times(params) } : {}),
+      ...(layout === "cell" && f.interactivity ? { interactivity: f.interactivity(params) } : {}),
+      ...(layout === "cell" && f.pixelWidth ? { pixelWidth: f.pixelWidth } : {}),
+      ...(layout === "cell" && f.tags ? { tags: f.tags(params) } : {}),
       mutants: layout === "cell" ? mutantsFor(f, params) : [], files: entryFiles, metadata: metaRel, ...extra
     }
   };

@@ -1,0 +1,1022 @@
+{
+ "types": [
+  {
+   "signature": "float3"
+  },
+  {
+   "signature": "int"
+  },
+  {
+   "signature": "bool"
+  }
+ ],
+ "variables": [
+  {
+   "name": "TestResult_HasPassed_flow/branch",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_flow/switch",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_flow/while",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_flow/doN",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "type": 1,
+   "value": [
+    0
+   ]
+  },
+  {
+   "type": 1,
+   "value": [
+    0
+   ]
+  },
+  {
+   "type": 1,
+   "value": [
+    0
+   ]
+  },
+  {
+   "type": 1,
+   "value": [
+    0
+   ]
+  },
+  {
+   "type": 1,
+   "value": [
+    0
+   ]
+  }
+ ],
+ "declarations": [
+  {
+   "op": "event/onStart"
+  },
+  {
+   "op": "variable/get"
+  },
+  {
+   "op": "math/eq"
+  },
+  {
+   "op": "flow/sequence"
+  },
+  {
+   "op": "flow/branch"
+  },
+  {
+   "op": "variable/set"
+  },
+  {
+   "op": "pointer/set"
+  },
+  {
+   "op": "flow/switch"
+  },
+  {
+   "op": "math/lt"
+  },
+  {
+   "op": "flow/while"
+  },
+  {
+   "op": "math/add"
+  },
+  {
+   "op": "flow/doN"
+  }
+ ],
+ "nodes": [
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 5,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      4
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 1
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      4
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 3
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 6,
+     "socket": "in"
+    },
+    "1": {
+     "node": 9,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 2
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 7,
+     "socket": "in"
+    },
+    "false": {
+     "node": 8,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      4
+     ]
+    }
+   },
+   "values": {
+    "4": {
+     "type": 1,
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      4
+     ]
+    }
+   },
+   "values": {
+    "4": {
+     "type": 1,
+     "value": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 4
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 10,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 11,
+     "socket": "in"
+    },
+    "1": {
+     "node": 12,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1000/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "0": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 17,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      5
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      5
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 15
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      5
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 18,
+     "socket": "in"
+    },
+    "1": {
+     "node": 22,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 7,
+   "configuration": {
+    "cases": {
+     "value": [
+      1,
+      0
+     ]
+    }
+   },
+   "values": {
+    "selection": {
+     "node": 14
+    }
+   },
+   "flows": {
+    "0": {
+     "node": 20,
+     "socket": "in"
+    },
+    "1": {
+     "node": 19,
+     "socket": "in"
+    },
+    "default": {
+     "node": 21,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      5
+     ]
+    }
+   },
+   "values": {
+    "5": {
+     "type": 1,
+     "value": [
+      11
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      5
+     ]
+    }
+   },
+   "values": {
+    "5": {
+     "type": 1,
+     "value": [
+      5
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      5
+     ]
+    }
+   },
+   "values": {
+    "5": {
+     "type": 1,
+     "value": [
+      99
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 16
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 23,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 24,
+     "socket": "in"
+    },
+    "1": {
+     "node": 25,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1001/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      1
+     ]
+    }
+   },
+   "values": {
+    "1": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 29,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      7
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 8,
+   "values": {
+    "a": {
+     "node": 27
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      3
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 9,
+   "values": {
+    "condition": {
+     "node": 28
+    }
+   },
+   "flows": {
+    "loopBody": {
+     "node": 32,
+     "socket": "in"
+    },
+    "completed": {
+     "node": 38,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      7
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 30
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      7
+     ]
+    }
+   },
+   "values": {
+    "7": {
+     "node": 31
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 35,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      6
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 33
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      6
+     ]
+    }
+   },
+   "values": {
+    "6": {
+     "node": 34
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      6
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 36
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      6
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 37
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 39,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 40,
+     "socket": "in"
+    },
+    "1": {
+     "node": 41,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1002/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      2
+     ]
+    }
+   },
+   "values": {
+    "2": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 53,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      8
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 43
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      8
+     ]
+    }
+   },
+   "values": {
+    "8": {
+     "node": 44
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      8
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 46
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      8
+     ]
+    }
+   },
+   "values": {
+    "8": {
+     "node": 47
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      8
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 49
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "variable": {
+     "value": [
+      8
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 51
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 56,
+     "socket": "in"
+    },
+    "1": {
+     "node": 54,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 56,
+     "socket": "in"
+    },
+    "1": {
+     "node": 55,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 56,
+     "socket": "in"
+    },
+    "1": {
+     "node": 58,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 11,
+   "values": {
+    "n": {
+     "type": 1,
+     "value": [
+      2
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 57,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      8
+     ]
+    }
+   },
+   "values": {
+    "8": {
+     "node": 50
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 52
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 59,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "flows": {
+    "0": {
+     "node": 60,
+     "socket": "in"
+    },
+    "1": {
+     "node": 61,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1003/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      3
+     ]
+    }
+   },
+   "values": {
+    "3": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   }
+  }
+ ]
+}

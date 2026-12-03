@@ -1,0 +1,1317 @@
+{
+ "types": [
+  {
+   "signature": "float3"
+  },
+  {
+   "signature": "float4"
+  },
+  {
+   "signature": "bool"
+  },
+  {
+   "signature": "float2"
+  },
+  {
+   "signature": "float"
+  }
+ ],
+ "variables": [
+  {
+   "name": "TestResult_HasPassed_node translation + scale (math/add float3)",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_node translation * scale (math/mul float3)",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_node rotation (math/rotate3D, math/dot)",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_material baseColorFactor (math/add float4)",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_KHR_node_visibility (math/not)",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_KHR_texture_transform offset (math/sub float2)",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_KHR_materials_emissive_strength (math/mul float)",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_camera yfov (math/mul float)",
+   "type": 2,
+   "value": [
+    false
+   ]
+  },
+  {
+   "name": "TestResult_HasPassed_pointer/get of a node outside the scene",
+   "type": 2,
+   "value": [
+    false
+   ]
+  }
+ ],
+ "declarations": [
+  {
+   "op": "event/onStart"
+  },
+  {
+   "op": "pointer/get"
+  },
+  {
+   "op": "math/add"
+  },
+  {
+   "op": "math/eq"
+  },
+  {
+   "op": "flow/branch"
+  },
+  {
+   "op": "variable/set"
+  },
+  {
+   "op": "pointer/set"
+  },
+  {
+   "op": "math/mul"
+  },
+  {
+   "op": "math/rotate3D"
+  },
+  {
+   "op": "math/dot"
+  },
+  {
+   "op": "math/sub"
+  },
+  {
+   "op": "math/abs"
+  },
+  {
+   "op": "math/lt"
+  },
+  {
+   "op": "math/combine3"
+  },
+  {
+   "op": "math/not"
+  }
+ ],
+ "nodes": [
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 5,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2000/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2000/scale"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 1
+    },
+    "b": {
+     "node": 2
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "values": {
+    "a": {
+     "node": 3
+    },
+    "b": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 4
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 6,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "0": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 7,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1000/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 3
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 13,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2001/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2001/scale"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 7,
+   "values": {
+    "a": {
+     "node": 9
+    },
+    "b": {
+     "node": 10
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "values": {
+    "a": {
+     "node": 11
+    },
+    "b": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 12
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 14,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      1
+     ]
+    }
+   },
+   "values": {
+    "1": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 15,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1001/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 11
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 23,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2002/rotation"
+     ]
+    },
+    "type": {
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 8,
+   "values": {
+    "a": {
+     "type": 0,
+     "value": [
+      1,
+      0,
+      0
+     ]
+    },
+    "rotation": {
+     "node": 17
+    }
+   }
+  },
+  {
+   "declaration": 9,
+   "values": {
+    "a": {
+     "node": 18
+    },
+    "b": {
+     "type": 0,
+     "value": [
+      0,
+      1,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 19
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 11,
+   "values": {
+    "a": {
+     "node": 20
+    }
+   }
+  },
+  {
+   "declaration": 12,
+   "values": {
+    "a": {
+     "node": 21
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      1e-9
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 22
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 24,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      2
+     ]
+    }
+   },
+   "values": {
+    "2": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 27,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 7,
+   "values": {
+    "a": {
+     "node": 19
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 13,
+   "values": {
+    "a": {
+     "type": 4,
+     "value": [
+      0
+     ]
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      0
+     ]
+    },
+    "c": {
+     "node": 25
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1002/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 26
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 32,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/materials/2003/pbrMetallicRoughness/baseColorFactor"
+     ]
+    },
+    "type": {
+     "value": [
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 29
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      0.75,
+      0.5,
+      0.25,
+      0.5
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "values": {
+    "a": {
+     "node": 30
+    },
+    "b": {
+     "type": 1,
+     "value": [
+      1,
+      1,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 31
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 33,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      3
+     ]
+    }
+   },
+   "values": {
+    "3": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 34,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/materials/1003/pbrMetallicRoughness/baseColorFactor"
+     ]
+    },
+    "type": {
+     "value": [
+      1
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 30
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 37,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2004/extensions/KHR_node_visibility/visible"
+     ]
+    },
+    "type": {
+     "value": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 36
+    }
+   },
+   "flows": {
+    "false": {
+     "node": 38,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      4
+     ]
+    }
+   },
+   "values": {
+    "4": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 40,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 14,
+   "values": {
+    "a": {
+     "node": 36
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1004/extensions/KHR_node_visibility/visible"
+     ]
+    },
+    "type": {
+     "value": [
+      2
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 39
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 45,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/materials/2005/emissiveFactor"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 42
+    },
+    "b": {
+     "type": 0,
+     "value": [
+      0.5,
+      0.25,
+      0.125
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "values": {
+    "a": {
+     "node": 43
+    },
+    "b": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 44
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 46,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      5
+     ]
+    }
+   },
+   "values": {
+    "5": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 47,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/materials/1005/pbrMetallicRoughness/baseColorTexture/extensions/KHR_texture_transform/offset"
+     ]
+    },
+    "type": {
+     "value": [
+      3
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "type": 3,
+     "value": [
+      0,
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 54,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/materials/2006/extensions/KHR_materials_emissive_strength/emissiveStrength"
+     ]
+    },
+    "type": {
+     "value": [
+      4
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 7,
+   "values": {
+    "a": {
+     "node": 49
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      0.008
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 50
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 11,
+   "values": {
+    "a": {
+     "node": 51
+    }
+   }
+  },
+  {
+   "declaration": 12,
+   "values": {
+    "a": {
+     "node": 52
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      1e-12
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 53
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 55,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      6
+     ]
+    }
+   },
+   "values": {
+    "6": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 57,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 13,
+   "values": {
+    "a": {
+     "type": 4,
+     "value": [
+      0
+     ]
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      0
+     ]
+    },
+    "c": {
+     "node": 50
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1006/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 56
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 64,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/cameras/2007/perspective/yfov"
+     ]
+    },
+    "type": {
+     "value": [
+      4
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 7,
+   "values": {
+    "a": {
+     "node": 59
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      0.04
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 10,
+   "values": {
+    "a": {
+     "node": 60
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 11,
+   "values": {
+    "a": {
+     "node": 61
+    }
+   }
+  },
+  {
+   "declaration": 12,
+   "values": {
+    "a": {
+     "node": 62
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      1e-12
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 63
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 65,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      7
+     ]
+    }
+   },
+   "values": {
+    "7": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 67,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 13,
+   "values": {
+    "a": {
+     "type": 4,
+     "value": [
+      0
+     ]
+    },
+    "b": {
+     "type": 4,
+     "value": [
+      0
+     ]
+    },
+    "c": {
+     "node": 60
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1007/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 66
+    }
+   }
+  },
+  {
+   "declaration": 0,
+   "flows": {
+    "out": {
+     "node": 73,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2008/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 1,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/2008/scale"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 2,
+   "values": {
+    "a": {
+     "node": 69
+    },
+    "b": {
+     "node": 70
+    }
+   }
+  },
+  {
+   "declaration": 3,
+   "values": {
+    "a": {
+     "node": 71
+    },
+    "b": {
+     "type": 0,
+     "value": [
+      0,
+      0,
+      0.02
+     ]
+    }
+   }
+  },
+  {
+   "declaration": 4,
+   "values": {
+    "condition": {
+     "node": 72
+    }
+   },
+   "flows": {
+    "true": {
+     "node": 74,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 5,
+   "configuration": {
+    "variables": {
+     "value": [
+      8
+     ]
+    }
+   },
+   "values": {
+    "8": {
+     "type": 2,
+     "value": [
+      true
+     ]
+    }
+   },
+   "flows": {
+    "out": {
+     "node": 75,
+     "socket": "in"
+    }
+   }
+  },
+  {
+   "declaration": 6,
+   "configuration": {
+    "pointer": {
+     "value": [
+      "/nodes/1008/translation"
+     ]
+    },
+    "type": {
+     "value": [
+      0
+     ]
+    }
+   },
+   "values": {
+    "value": {
+     "node": 71
+    }
+   }
+  }
+ ]
+}

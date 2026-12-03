@@ -7,6 +7,8 @@ export interface CellSpec {
   /** Node name, e.g. "wrapS=REPEAT,wrapT=CLAMP_TO_EDGE". */
   name: string;
   labelLines: string[];
+  /** Backplate size of a single-cell asset (default 1 x 1). */
+  size?: [number, number];
   build(cell: CellBuilder): void;
   /** Single-cell assets only: adjust the finished document (scenes etc.). */
   finalize?(doc: Doc): void;
@@ -30,7 +32,7 @@ export const SHEET_PITCH_Y = 1.6;
 /** One cell in its own asset, centred at the origin. */
 export function composeCell(spec: CellSpec, sceneSpec: SceneSpec = {}): AssetResult {
   const scene = new SceneBuilder(sceneSpec);
-  const cell = new CellBuilder(scene, spec.name, spec.labelLines);
+  const cell = new CellBuilder(scene, spec.name, spec.labelLines, [0, 0], spec.size);
   spec.build(cell);
   const r = cell.finish();
   const doc = scene.finish(spec.name, [r.node, ...(r.extraRoots ?? [])]);
