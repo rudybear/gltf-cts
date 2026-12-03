@@ -116,6 +116,8 @@ window.harnessRender = async (req) => {
     for (let i = 0; i < n; i++) {
       advance(ms);
       view.renderFrame(state, canvas.width, canvas.height);
+      // flow/setDelay of the Sample Renderer is a wall-clock setTimeout (not tied to ticks): pace long assets in real time so delays fire
+      if (req.interactivity!.duration > 0.3) await new Promise<void>((r) => setTimeout(r, ms));
     }
   }
   for (let i = 0; i < 3; i++) {
