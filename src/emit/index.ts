@@ -27,6 +27,8 @@ export interface ManifestEntry {
   bounds: Box;
   /** Animated tests: the animation times (seconds) at which the render check judges the asset; every one must be green. */
   times?: number[];
+  /** KHR_materials_variants tests: the variant (root list index or name) to select before rendering (RenderRequest.variant). */
+  variant?: number | string;
   /** Extensions the asset lists in `extensionsUsed` / `extensionsRequired` (the Coverage page joins renders to extensions through these). */
   extensionsUsed?: string[];
   extensionsRequired?: string[];

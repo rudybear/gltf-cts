@@ -26,6 +26,8 @@ export interface RenderRequest {
   // "asset": NO harness light (no sun, ambient intensity 0, no IBL): the only light is what the asset declares via KHR_lights_punctual.
   /** Base64 GLB bytes. When present the page loads these instead of `gltf` (container-level tests); `gltf` is then ignored. */
   glb?: string;
+  /** KHR_materials_variants: select this variant (index into the root `variants` list, or its name) after loading. Absent: no variant is selected. */
+  variant?: number | string;
   /**
    * Pointer proof of concept (additive; absent for every ordinary test): after loading, the harness driver performs these steps with Playwright's
    * mouse over the canvas (coordinates are canvas pixels, origin top-left). The page listens to pointermove / click on the canvas and records, per

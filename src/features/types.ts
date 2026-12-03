@@ -113,6 +113,8 @@ export interface FeatureModule {
   sheet?: false;
   /** Animated modules: the animation times (seconds, within the animation's duration) at which the asset is judged. */
   times?(p: Params): number[];
+  /** KHR_materials_variants: the variant (index into the root `variants` list, or its name) the harness selects before judging the asset. Recorded in the manifest as `variant`. */
+  variant?(p: Params): number | string;
   /** Runs on the finished single-cell document (scenes are set up); lets a module restructure scenes. */
   finalize?(p: Params, doc: Doc): void;
   mutants?: Mutant[];

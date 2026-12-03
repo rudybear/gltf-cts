@@ -12,6 +12,8 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import { envHdr } from "../../src/oracle/env";
 import { babylonCamera } from "../camera";
 import { createBabylonStage, gltfCameraOf, loadIntoScene, unloadContainer, worldBounds } from "../../site/viewers/babylonStage";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { KHR_materials_variants } from "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_variants";
 import { capture } from "./capture";
 import { advance, installClock, stepsOf, uninstallClock } from "./clock";
 import { LIT, normalised } from "./lighting";
@@ -63,6 +65,17 @@ window.harnessRender = async (req) => {
   const container = req.glb
     ? await loadIntoScene(scene, Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb")
     : await loadIntoScene(scene, new TextEncoder().encode(req.gltf), "gltf");
+  if (req.variant !== undefined) {
+    // KHR_materials_variants: the loader extension keeps the mappings on the glTF root node ("__root__"); select by name
+    const root = container.rootNodes[0] as TransformNode;
+    // GetAvailableVariants only lists variants that some mapping names; the index refers to the ROOT list, so read that from the JSON
+    const rootNames: { name?: string }[] = req.gltf ? JSON.parse(req.gltf).extensions?.KHR_materials_variants?.variants ?? [] : [];
+    const name = typeof req.variant === "number" ? rootNames[req.variant]?.name : req.variant;
+    if (name === undefined) throw new Error(`no variant ${req.variant} in the asset's root variants list`);
+    // a primitive-less asset (mappings ignored / absent) has nothing to select: the loader throws, the viewer then shows the default materials
+    try { KHR_materials_variants.SelectVariant(root, name); } catch { /* nothing to select */ }
+    await scene.whenReadyAsync();
+  }
   try {
     if (req.assetCamera !== undefined) {
       // Camera test: render through the camera the glTF loader created for cameras[assetCamera]. Babylon takes the aspect

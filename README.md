@@ -524,3 +524,7 @@ Sharding and CI: `--shard i/n` renders a deterministic round-robin slice of the 
 `<dir>/goldens` trees) into one report with recomputed summaries; it exits 1 on unexpected failures. CI runs a renderer x shard
 matrix plus a merge job. A real asset whose renderer page hangs or crashes is retried on a fresh page (up to 2 times; `retries`
 in report.json); corrupt mutants that fail to load are never retried. The HTML report highlights tests where renderers differ.
+
+## KHR_materials_variants selection (`ext.variantSelect`)
+
+`FeatureModule.variant(p)` puts the variant to select (root list index or name) into the manifest (`variant`); `RenderRequest.variant` makes the harness page select it after loading. Engines: Babylon.js `KHR_materials_variants.SelectVariant` (by name; `GetAvailableVariants` lists only variants some mapping names, so the page resolves indices from the asset's root list), Khronos Sample Renderer `state.variant` (by name). three.js GLTFLoader r180 has **no variants support**: the page applies the mappings itself (as three-gltf-extensions' plugin does), so three.js is a harness-provided reference here, not a conformance data point. The primitive's own material is a red X; the selected variant's mapping points at the green check. Mutants: variant-index-off-by-one, mapping-ignored.

@@ -99,6 +99,11 @@ window.harnessRender = async (req) => {
   const gltf = await loader.loadGltf([file.name, file], undefined, false);
   if (!gltf?.scenes?.[gltf.scene ?? 0]) throw new Error("sample renderer loaded no scene: " + JSON.stringify(Object.keys(gltf ?? {})) + " scene=" + gltf?.scene + " scenes=" + gltf?.scenes?.length);
   state.gltf = gltf;
+  // KHR_materials_variants: the renderer picks mapped materials by variant NAME (`state.variant`, "default" = none)
+  {
+    const vs: { name?: string }[] = (gltf as { extensions?: { KHR_materials_variants?: { variants?: { name?: string }[] } } }).extensions?.KHR_materials_variants?.variants ?? [];
+    state.variant = req.variant === undefined ? "default" : typeof req.variant === "number" ? vs[req.variant]?.name ?? "default" : req.variant;
+  }
   state.sceneIndex = gltf.scene ?? 0;
   gltf.scenes[state.sceneIndex].applyTransformHierarchy(gltf);
   // every animation enabled, the clock pinned to `time`; without a time the asset is drawn in its static pose

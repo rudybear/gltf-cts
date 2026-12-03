@@ -15,3 +15,4 @@ import "./nodeHoverability";
 import "./xmp";
 import "./retroreflection";
 import "./gaussianSplatting";
+import "./variantSelect";
