@@ -303,7 +303,7 @@ const spec: { id: ViewerId; description: string; covers: string[]; rewrite(j: Gl
     rewrite: (j) => { const e = prim(j).extensions[EXT]; e.colorSpace = e.colorSpace === "lin_rec709_display" ? "srgb_rec709_display" : "lin_rec709_display"; }
   },
   {
-    id: "colour-from-color0", description: "the splat colour is taken from COLOR_0 (the point-cloud fallback colour) instead of the SH_DEGREE_0 coefficients", covers: [`${EXT}/behaviour.sh-diffuse-color`],
+    id: "colour-from-color0", description: "the splat colour is taken from COLOR_0 (the point-cloud fallback colour) instead of the SH_DEGREE_0 coefficients", covers: [`${EXT}/behaviour.sh-diffuse-color`, `${EXT}/behaviour.fallback-color-0`],
     rewrite: (j) => patch(j, "KHR_gaussian_splatting:SH_DEGREE_0_COEF_0", () => coefOf(RED_RGB))
   },
   {
@@ -368,13 +368,13 @@ export const gaussianSplattingModule: FeatureModule = registerFeature({
     [`${EXT}/behaviour.negative-color-clamped`]: { splats: ["negative"] },
     [`${EXT}/behaviour.rotation-unit-quaternion`]: { splats: ["bars"] },
     [`${EXT}/behaviour.projection-default-perspective`]: { properties: ["defaults"] },
-    [`${EXT}/behaviour.fallback-color-0`]: "implicit"
+    [`${EXT}/behaviour.fallback-color-0`]: { splats: ["grid", "bars"], properties: ["explicit"] }
   },
   coverNotes: {
     [`${EXT}/projection`]: "weak: only the default value `perspective` exists in the base extension; explicit vs omitted both render the same",
     [`${EXT}/projection=perspective`]: "weak: no mutant isolates the projection property (nothing else is defined)",
     [`${EXT}/behaviour.projection-default-perspective`]: "weak: omitted vs explicit `perspective` render the same; no mutant isolates it",
-    [`${EXT}/behaviour.fallback-color-0`]: "weak: every cell carries COLOR_0; it only shows on a viewer without the extension (the core POINTS cloud, 1 px points)",
+    [`${EXT}/behaviour.fallback-color-0`]: "every cell carries a RED COLOR_0 (the fallback point colour, README l.387-390); it is only the fallback: a splat viewer takes the colour from SH_DEGREE_0 and one that reads COLOR_0 instead (mutant colour-from-color0) turns the field red. The colour of the 1 px fallback points themselves is not observable",
     [`${EXT}/colorSpace`]: "the `colourspace` cells: a colour that is only green after the sRGB conversion of the blended result (lin), or only green unconverted (srgb)",
     [`${EXT}/behaviour.color-space-blend-before-conversion`]: "the colour-space cells pin the conversion of the (single-layer) result; the order of blending and conversion over several layers is not isolated",
     [`${EXT}/behaviour.negative-color-clamped`]: "the unclamped viewer is modelled as an opaque black veil (a correct viewer cannot draw negative light)",

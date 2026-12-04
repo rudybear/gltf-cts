@@ -197,7 +197,8 @@ function coverOf(f: FeatureModule, id: string, entries: ManifestEntry[]): ItemCo
         if (!m || (m.covers && !m.covers.includes(id))) continue;
         let red = seen.get(em.id) ?? false;
         if (!red) {
-          if (m.rewrite || m.rewriteGlb || m.evalOptions) red = true; // proven red by the geometry tests (rewrite / sceneEval)
+          if (m.notRed) red = false;
+          else if (m.rewrite || m.rewriteGlb || m.evalOptions) red = true; // proven red by the geometry tests (rewrite / sceneEval)
           else if (f.simulate) red = f.simulate(e.markers, em.viewer).flat().includes("red");
         }
         seen.set(em.id, red);

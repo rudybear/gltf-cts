@@ -99,8 +99,27 @@ add("dt-factor-tex", { mat: dtMat(GREEN_BASE, { diffuseTransmissionFactor: 0, di
 add("dt-color-a", { mat: dtMat(RED_BASE, { diffuseTransmissionFactor: 1, diffuseTransmissionColorFactor: [1, 0.2, 0], diffuseTransmissionColorTexture: slot("dt_col_a", [0, 255, 255, 255], [0, 255, 255, 255]) }), backdrops: [] }, c(DT, "diffuseTransmissionColorTexture"), ["dt-colortex-ignored"]);
 add("dt-color-b", { mat: dtMat(RED_BASE, { diffuseTransmissionFactor: 1, diffuseTransmissionColorFactor: [0, 1, 0], diffuseTransmissionColorTexture: slot("dt_col_b", [255, 149, 0, 255], [255, 149, 0, 255]) }), backdrops: [] }, c(DT, "diffuseTransmissionColorTexture"), ["dt-colortex-factor-ignored"]);
 add("dt-color-uv1", { mat: dtMat(RED_BASE, { diffuseTransmissionFactor: 1, diffuseTransmissionColorFactor: [1, 1, 1], diffuseTransmissionColorTexture: slot("dt_col_uv1", [255, 149, 0, 255], [0, 255, 0, 255], 1) }), backdrops: [] }, c(DT, "diffuseTransmissionColorTexture"), ["dt-colortex-texcoord-ignored"]);
+/**
+ * Fractions (README l.84: the factor is the SHARE of the non-specularly reflected light that is transmitted instead): a dark red base (0.25) with a green transmitted colour at factor 0.5 reads
+ * green (0.5 x green 1 over 0.5 x 0.25 red); a viewer that never transmits a fractional share shows the red base. The converse: a dark green base (0.5) with a red transmitted colour at factor
+ * 0.05 stays green (0.05 red against 0.475 green); a viewer that rounds any factor up to a full transmission shows the red.
+ */
+add("dt-half", { mat: dtMat([0.25, 0, 0], { diffuseTransmissionFactor: 0.5, diffuseTransmissionColorFactor: [0, 1, 0] }), backdrops: [] }, c(DT, "diffuseTransmissionFactor", "behaviour.factor-fraction-of-nonspecular"), ["dt-ext-dropped", "dt-factor-zero"]);
+add("dt-low", { mat: dtMat([0, 0.5, 0], { diffuseTransmissionFactor: 0.05, diffuseTransmissionColorFactor: [1, 0, 0] }), backdrops: [] }, c(DT, "diffuseTransmissionFactor", "behaviour.factor-fraction-of-nonspecular"), ["dt-factor-one"]);
+/**
+ * With KHR_materials_volume the diffuse BTDF describes the crossing of the boundary and the volume transports the light inside (README l.386): the diffusely transmitted light is absorbed by
+ * the medium. Black base, transmitted colour (1, 0.3, 0), absorber (0.05, 1, 1) with thickness == distance: (0.05, 0.3, 0) is green; a volume that is ignored leaves (1, 0.3, 0): red. No KHR_materials_transmission.
+ */
+add("dt-volume", { mat: noFloor(dtMat([0, 0, 0], { diffuseTransmissionFactor: 1, diffuseTransmissionColorFactor: [1, 0.3, 0] }, { [VOL]: { thicknessFactor: 0.4, attenuationDistance: 0.4, attenuationColor: [0.05, 1, 1] } })), backdrops: [] }, c(DT, "behaviour.volume-boundary-translucency"), ["vol-ext-dropped", "vol-thickness-dropped", "vol-distance-dropped", "vol-color-dropped"]);
 /** Both extensions: transmission overrides (README l.338): the green backdrop shows clear; a viewer that also runs the diffuse lobe adds the red transmitted colour. */
 add("dt-over-trans", { mat: { base: CLEAR, ext: { [TR]: { transmissionFactor: 1 }, [DT]: { diffuseTransmissionFactor: 1, diffuseTransmissionColorFactor: [1, 0, 0] } } }, backdrops: full([0, 0.35, 0.06]) }, c(DT, "behaviour.transmission-overrides"), ["dt-trans-dropped"]);
+
+/**
+ * Fraction (README of KHR_materials_transmission: transmissionFactor is the share of the non-specularly reflected light that is transmitted): green base (0.3, 1, 0.3), red backdrop, factor 0.1:
+ * 90 % of the light is reflected diffusely by the green base, 10 % shows the backdrop through it (red x green base = dark red): the plate stays green. A viewer that transmits any non-zero factor
+ * completely shows base x backdrop = dark red.
+ */
+add("tx-low", { mat: { base: { ...CLEAR, baseColorFactor: [0.3, 1, 0.3, 1] }, ext: { [TR]: { transmissionFactor: 0.1 } } }, backdrops: full([1, 0, 0]) }, c(TR, "behaviour.fraction-of-non-specular-light"), ["tx-factor-one"]);
 
 /* ------------------------------------------------------------------ mutants */
 const testMat = (fn: (m: any, j: GltfJson) => void) => (j: GltfJson): void => { for (const m of j.materials ?? []) if (m.name === "test") fn(m, j); }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -113,6 +132,7 @@ const readR = (t: RGBA): RGBA => [t[0], t[0], t[0], t[3]];
 const alphaFromR = (t: RGBA): RGBA => [t[0], t[1], t[2], t[0]];
 const M: Record<string, { description: string; rewrite: (j: GltfJson, p: Params) => void }> = {
   "tx-base-ignored": { description: "baseColor does not tint the transmitted light (white)", rewrite: testMat((m) => { m.pbrMetallicRoughness.baseColorFactor = [1, 1, 1, 1]; }) },
+  "tx-factor-one": { description: "a fractional transmissionFactor is rounded up to a full transmission", rewrite: setProperty(TR, "transmissionFactor", 1) },
   "tx-sharp": { description: "transmission roughness ignored (a sharp view of the backdrop)", rewrite: testMat((m) => { m.pbrMetallicRoughness.roughnessFactor = 0; }) },
   "vol-ext-dropped": { description: "KHR_materials_volume ignored (no absorption)", rewrite: dropExtension(VOL) },
   "vol-thickness-dropped": { description: "thicknessFactor ignored (default 0: thin-walled, no absorption)", rewrite: dropProperty(VOL, "thicknessFactor") },

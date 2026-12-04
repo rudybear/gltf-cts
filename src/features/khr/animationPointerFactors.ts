@@ -85,12 +85,11 @@ export const animationPointerMaterial: FeatureModule = registerFeature({
   covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`, `${POINTER_EXT}/behaviour.pointer-path-no-node`, `${POINTER_EXT}/behaviour.default-valued-target`, `${POINTER_EXT}/behaviour.output-accessor-type-matches`],
   coverWhere: {
     [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["unorm8", "unorm16"] },
-    [`${POINTER_EXT}/behaviour.default-valued-target`]: { property: ["baseColorFactorDefault", "emissiveFactorDefault"] },
-    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "implicit"
+    [`${POINTER_EXT}/behaviour.default-valued-target`]: { property: ["baseColorFactorDefault", "emissiveFactorDefault"] }
   },
   coverNotes: {
     [`${POINTER_EXT}/behaviour.unsupported-channels-ignored`]: "a viewer without the extension keeps the failing rest value",
-    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "weak: every channel's output accessor has the type of the animated property (VEC4 colour, VEC3 emissive, SCALAR cutoff / strength); a viewer that reads another type would also lose the channel, but no mutant isolates the type"
+    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "every channel's output accessor has the type of the animated property (VEC4 colour, VEC3 emissive, SCALAR cutoff / strength, README l.70-86); mutant output-type-mismatch drives a property of another type with it",
   },
   times: () => segmentTimes(KEY_TIMES, DURATION),
   build(p, cell) {
@@ -135,6 +134,13 @@ export const animationPointerMaterial: FeatureModule = registerFeature({
   mutants: materialMutants()
 });
 
+/** The colour pointers exchanged: baseColorFactor <-> emissiveFactor. */
+function swapColourPointers(j: any): void {
+  (j.animations ?? []).forEach((a: any) =>
+    a.channels.filter(isPtr).forEach((c: any) => setPtr(c, ptrOf(c).endsWith("/baseColorFactor") ? ptrOf(c).replace("/pbrMetallicRoughness/baseColorFactor", "/emissiveFactor") : ptrOf(c).replace(/\/emissiveFactor$/, "/pbrMetallicRoughness/baseColorFactor")))
+  );
+}
+
 function materialMutants(): Mutant[] {
   const cubic = (p: Params) => p.interpolation === "CUBICSPLINE";
   return [
@@ -164,10 +170,7 @@ function materialMutants(): Mutant[] {
       id: "pointer-base-emissive-swapped",
       description: "Viewer confuses baseColorFactor and emissiveFactor (the pointer is applied to the other colour slot)",
       effective: (p) => propOf(p) === "baseColorFactor" || propOf(p) === "emissiveFactor" || propOf(p) === "baseColorFactorDefault",
-      rewrite: (j) =>
-        (j.animations ?? []).forEach((a: any) =>
-          a.channels.filter(isPtr).forEach((c: any) => setPtr(c, ptrOf(c).endsWith("/baseColorFactor") ? ptrOf(c).replace("/pbrMetallicRoughness/baseColorFactor", "/emissiveFactor") : ptrOf(c).replace(/\/emissiveFactor$/, "/pbrMetallicRoughness/baseColorFactor")))
-        )
+      rewrite: swapColourPointers
     }),
     mutant({
       id: "pointer-extension-property-unresolved",
@@ -188,6 +191,12 @@ function materialMutants(): Mutant[] {
           })
         )
     }),
+    { ...mutant({
+      id: "output-type-mismatch",
+      description: "Viewer does not match the keyframe element type to the animated property: the VEC4 colour channel drives the float3 emissiveFactor and the VEC3 emissive channel the float4 baseColorFactor",
+      effective: (p) => ["baseColorFactor", "emissiveFactor", "baseColorFactorDefault"].includes(String(propOf(p))),
+      rewrite: swapColourPointers
+    }), covers: [`${POINTER_EXT}/behaviour.output-accessor-type-matches`] },
     NOT_NORMALIZED((p) => p.output !== "float32")
   ];
 }

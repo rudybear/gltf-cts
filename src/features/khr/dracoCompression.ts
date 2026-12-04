@@ -82,7 +82,7 @@ export const dracoModule: FeatureModule = registerFeature({
     "KHR_draco_mesh_compression/behaviour.extra-attributes-loaded-normally": { attrs: ["pos"] },
     "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode": { form: ["decoy"] },
     "KHR_draco_mesh_compression/behaviour.unsupported-optional-uses-fallback": { form: ["fallback"] },
-    "KHR_draco_mesh_compression/behaviour.accessors-match-decoded-data": "implicit",
+    "KHR_draco_mesh_compression/behaviour.accessors-match-decoded-data": { form: ["fallback"] },
     "KHR_draco_mesh_compression/behaviour.required-when-no-uncompressed-fallback": { form: ["required"] },
     "KHR_draco_mesh_compression/behaviour.required-primitive-only-draco-data": { form: ["required"] }
   },
@@ -91,7 +91,7 @@ export const dracoModule: FeatureModule = registerFeature({
     "KHR_draco_mesh_compression/behaviour.mode-triangles-or-strip": "TRIANGLES only: the generator cannot encode a TRIANGLE_STRIP with a defined face order (see the README engine findings)",
     "KHR_draco_mesh_compression/behaviour.required-when-no-uncompressed-fallback": "a viewer without the decoder must refuse: the harness sees no green (the asset fails to load), not a distinct 'refused' outcome",
     "KHR_draco_mesh_compression/behaviour.unsupported-optional-uses-fallback": "form=fallback: the core accessors hold the real (decoded) plate; a viewer without a Draco decoder must show it from them, one that drops the accessor data shows the red X",
-    "KHR_draco_mesh_compression/behaviour.accessors-match-decoded-data": "weak: the fallback form's accessors carry the plate the stream decodes to; only the no-decoder path reads them, no mutant isolates a mismatch between the two",
+    "KHR_draco_mesh_compression/behaviour.accessors-match-decoded-data": "form=fallback: the accessors carry exactly the plate the stream decodes to (README l.111-112), so a viewer without a decoder is green from them; mutant fallback-accessors-mismatch lets one attribute accessor disagree with the stream (here: no data) and the no-decoder path turns into the red X (form=decoy is the same mismatch authored on purpose)",
     "KHR_draco_mesh_compression/behaviour.extension-triggers-draco-decode": "the fallback accessors of form=decoy are a deliberate DECOY (the spec's non-normative advice is equivalent data): proves which data the viewer used"
   },
   mutants: [
@@ -135,6 +135,16 @@ export const dracoModule: FeatureModule = registerFeature({
         [a.POSITION, a[o]] = [a[o], a.POSITION];
       }
     }),
+    { ...mutant({
+      id: "fallback-accessors-mismatch",
+      description: "The fallback's POSITION accessor does not match the decoded data (it has no bytes) and the viewer cannot decode: the plate collapses and the red X shows",
+      effective: (p) => isFallback(p),
+      rewrite: (j) => {
+        const prim = platePrimitive(j);
+        delete prim.extensions[EXT];
+        delete j.accessors[prim.attributes.POSITION].bufferView;
+      }
+    }), covers: ["KHR_draco_mesh_compression/behaviour.accessors-match-decoded-data"] },
     { ...mutant({
       id: "fallback-data-not-used",
       description: "Viewer without a Draco decoder ignores the extension but does not use the core accessors' data either (reads them as zeros): the plate collapses and the red X shows",

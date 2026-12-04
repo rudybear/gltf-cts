@@ -25,4 +25,6 @@ import "./materialCombos";
 import "./gaussianSplatting";
 import "./variantSelect";
 import "./lightGates";
+import "./retroGates";
+import "./meshQuantGates";
 import "./furnaceGates";

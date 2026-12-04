@@ -191,6 +191,14 @@ add("ir-thick-minmax", { mat: irMat({ ...FILM, iridescenceThicknessMinimum: T_R2
 add("ir-thick-tex", { mat: irMat({ ...FILM, iridescenceThicknessMinimum: T_R, iridescenceThicknessMaximum: T_R2, iridescenceThicknessTexture: slot("ir_g_half", [255, 128, 255, 255], [255, 128, 255, 255]) }), lights: irCross }, c(IR, "iridescenceThicknessTexture", "iridescenceThicknessMinimum", "behaviour.thickness-interpolated-min-max"), ["ir-thicktex-ignored", "ir-thicktex-reads-r"]);
 add("ir-thick-uv1", { mat: irMat({ ...FILM, iridescenceThicknessMinimum: T_R, iridescenceThicknessMaximum: T_R2, iridescenceThicknessTexture: slot("ir_g_uv1", [255, 255, 255, 255], [255, 128, 255, 255], 1) }), lights: irCross }, c(IR, "iridescenceThicknessTexture"), ["ir-thicktex-texcoord-ignored"]);
 add("ir-ior-film", present(glossy([0.31, 0, 0]), { [IR]: { ...FILM, iridescenceThicknessMinimum: T_G, iridescenceThicknessMaximum: T_G }, [IOR]: { ior: 1.5 } }, LUX.irid), c(IR, "iridescenceIor", "behaviour.thinfilm-ior-independent"), ["ir-film-ior-default", "ir-film-ior-base"]);
+/**
+ * The film's substrate: the spec derives the base IOR from the dielectric F0 (KHR_materials_ior, x KHR_materials_specular's colour, README l.155-166). With the DEFAULT film index 1.3 the response depends
+ * strongly on it (tests/pbrGates.test.ts thinFilm): at 140 nm F(G) is 0.56 over a base of ior 10 and 0.27 over F0 0.4 (specularColorFactor 10 clamps F0 = 0.4), but 0.01 over the default ior 1.5.
+ * A viewer whose film ignores the base's ior / specular colour shows no highlight over the red bed.
+ */
+const T_B = 140;
+add("ir-base-ior", present(glossy([0.31, 0, 0]), { [IR]: { iridescenceFactor: 1, iridescenceThicknessMinimum: T_B, iridescenceThicknessMaximum: T_B }, [IOR]: { ior: 10 } }, 0.08), c(IR, "behaviour.uses-ior-and-specular"), ["ir-base-ior-dropped"]);
+add("ir-base-specular", present(glossy([0.31, 0, 0]), { [IR]: { iridescenceFactor: 1, iridescenceThicknessMinimum: T_B, iridescenceThicknessMaximum: T_B }, [SP]: { specularColorFactor: [10, 10, 10] } }, 0.13), c(IR, "behaviour.uses-ior-and-specular"), ["ir-base-specular-dropped"]);
 
 /* ------------------------------------------------------------------ mutants (JSON rewrites of the broken reading) */
 const testMat = (fn: (m: any, j: GltfJson) => void) => (j: GltfJson): void => { for (const m of j.materials ?? []) if (m.name === "test") fn(m, j); }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -277,6 +285,8 @@ const M: Record<string, { description: string; rewrite: (j: GltfJson, p: Params)
   "ir-tex-reads-g": { description: "iridescenceTexture read from G instead of R", rewrite: setSlotImage(IR, "iridescenceTexture", readG) },
   "ir-tex-ignored": { description: "iridescenceTexture ignored", rewrite: dropTexInfo(IR, "iridescenceTexture") },
   "ir-texcoord-ignored": { description: "iridescenceTexture.texCoord ignored", rewrite: ignoreTexCoord(IR, "iridescenceTexture") },
+  "ir-base-ior-dropped": { description: "the film ignores KHR_materials_ior of the base (substrate index 1.5)", rewrite: dropExtension(IOR) },
+  "ir-base-specular-dropped": { description: "the film ignores KHR_materials_specular's specularColorFactor (base F0 0.04)", rewrite: dropExtension(SP) },
   "ir-thick-min-used": { description: "without a thickness texture the film takes iridescenceThicknessMinimum instead of the maximum", rewrite: testMat((m) => { const e = m.extensions[IR]; e.iridescenceThicknessMaximum = e.iridescenceThicknessMinimum; }) },
   "ir-thick-sorted": { description: "minimum and maximum are re-sorted (the larger is the maximum) although the minimum MAY exceed the maximum", rewrite: testMat((m) => { const e = m.extensions[IR]; const a = e.iridescenceThicknessMinimum, b = e.iridescenceThicknessMaximum; e.iridescenceThicknessMinimum = Math.min(a, b); e.iridescenceThicknessMaximum = Math.max(a, b); }) },
   "ir-thicktex-ignored": { description: "iridescenceThicknessTexture ignored (thickness = maximum)", rewrite: dropTexInfo(IR, "iridescenceThicknessTexture") },

@@ -492,6 +492,60 @@
       "mutant": "set-wrong-property@all-01",
       "expect": "missed",
       "reason": "three.js r180 GLTFLoader: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=full,full-metal,half,tex-r,tex-uv1,half-tex",
+      "expect": "red",
+      "reason": "three.js r187 (GLTFLoader.js: no KHR_materials_retroreflection handler; MeshPhysicalMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (GLTFLoader.js): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N). Every PRESENT gate keeps its red bed."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=zero,zero-metal,low,factor0-tex",
+      "mutant": "factor-one",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): three.js r187 (GLTFLoader.js: no KHR_materials_retroreflection handler; MeshPhysicalMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (GLTFLoader.js): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=default",
+      "mutant": "default-one",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): three.js r187 (GLTFLoader.js: no KHR_materials_retroreflection handler; MeshPhysicalMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (GLTFLoader.js): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=tex-r0",
+      "mutant": "tex-reads-g",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): three.js r187 (GLTFLoader.js: no KHR_materials_retroreflection handler; MeshPhysicalMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (GLTFLoader.js): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=tex-r0",
+      "mutant": "tex-ignored",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): three.js r187 (GLTFLoader.js: no KHR_materials_retroreflection handler; MeshPhysicalMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (GLTFLoader.js): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=after-specular-zero,after-specular-colour",
+      "mutant": "specular-dropped",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): three.js r187 (GLTFLoader.js: no KHR_materials_retroreflection handler; MeshPhysicalMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (GLTFLoader.js): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=dt-half,dt-volume",
+      "expect": "red",
+      "reason": "three.js has no KHR_materials_diffuse_transmission (see gate=dt-on): the plate shows its base colour (dt-half: dark red base; dt-volume: black base), never the transmitted colour."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=dt-low",
+      "mutant": "dt-factor-one",
+      "expect": "missed",
+      "reason": "three.js has no KHR_materials_diffuse_transmission (see gate=dt-on): the plate shows its green base whatever the factor says, which is what the real asset expects."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -1087,6 +1141,54 @@
       "mutant": "set-wrong-property@all-01",
       "expect": "missed",
       "reason": "Babylon.js 9.38.1: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=full,full-metal,half,tex-r,tex-uv1,half-tex",
+      "expect": "red",
+      "reason": "Babylon.js 9.38.1 (packages loaders glTF/2.0/Extensions: no KHR_materials_retroreflection loader; PBRMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (glTF/2.0/Extensions): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N). Every PRESENT gate keeps its red bed."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=zero,zero-metal,low,factor0-tex",
+      "mutant": "factor-one",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): Babylon.js 9.38.1 (packages loaders glTF/2.0/Extensions: no KHR_materials_retroreflection loader; PBRMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (glTF/2.0/Extensions): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=default",
+      "mutant": "default-one",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): Babylon.js 9.38.1 (packages loaders glTF/2.0/Extensions: no KHR_materials_retroreflection loader; PBRMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (glTF/2.0/Extensions): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=tex-r0",
+      "mutant": "tex-reads-g",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): Babylon.js 9.38.1 (packages loaders glTF/2.0/Extensions: no KHR_materials_retroreflection loader; PBRMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (glTF/2.0/Extensions): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=tex-r0",
+      "mutant": "tex-ignored",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): Babylon.js 9.38.1 (packages loaders glTF/2.0/Extensions: no KHR_materials_retroreflection loader; PBRMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (glTF/2.0/Extensions): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.retroGates",
+      "where": "gate=after-specular-zero,after-specular-colour",
+      "mutant": "specular-dropped",
+      "expect": "missed",
+      "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): Babylon.js 9.38.1 (packages loaders glTF/2.0/Extensions: no KHR_materials_retroreflection loader; PBRMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (glTF/2.0/Extensions): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=tx-low",
+      "mutant": "tx-factor-one",
+      "expect": "missed",
+      "reason": "Same as gate=tx-blur (khr.transmission finding): Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface (no thickness), so the plate is drawn without the backdrop whatever transmissionFactor says and the mutant (factor 1) looks like the real asset."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [

@@ -273,7 +273,7 @@ export function viewOf(applied: any): any {
   for (const m of j.materials ?? []) {
     const base = m.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
     const es = m.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
-    const em = (m.emissiveFactor ?? [0, 0, 0]).map((x: number) => x * es);
+    const em = (Array.isArray(m.emissiveFactor) ? m.emissiveFactor : [0, 0, 0]).map((x: number) => x * es);
     if (m.name === "fx.anim") {
       m.__discard = m.alphaMode === "MASK" && base[3] < (m.alphaCutoff ?? 0.5);
       m.pbrMetallicRoughness.baseColorFactor = [0, 1, 2].map((c) => srgb(base[c] + em[c])).concat([1]);
