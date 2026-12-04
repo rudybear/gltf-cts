@@ -118,6 +118,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("animation-unanimated-retained", "Animations", "Node properties that no channel of the active animation references keep their values (l.3354)", "Animations: applying animation data (l.3354)"),
   b("animation-channel-without-node", "Animations", "A channel without target.node is ignored and its sampler is not 'used' (l.3305, l.3338)", "Animations: channel target (l.3305)"),
   b("animation-weights-on-matrix-node", "Animations", "Weights stay animatable on a node that defines `matrix` when its mesh has morph targets (l.3296-3303; Sample-Assets #283 (a))", "Animations: channel target (l.3296)"),
+  b("camera-view-follows-animation", "Cameras", "The view matrix follows the camera node's global transform at every instant, also when the node or an ancestor is animated (l.3005-3018)", "Cameras"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 
