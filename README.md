@@ -48,14 +48,14 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
   - The graphs are written with the [gltf-interactivity](https://github.com/rudybear/gltf-interactivity) toolchain
     (`interactivity/tests/*.ts`, compiled by `pnpm interactivity:compile`). See [docs/interactivity.md](docs/interactivity.md).
 
-Coverage is **95.6% of 1391 testable items covered and 100% at least touched**:
+Coverage is **95.8% of 1391 testable items covered and 100% at least touched**:
 
 | Section | Covered |
 | --- | ---: |
 | Core | 97.3% |
 | Ratified KHR | 85.5% |
 | Release candidates | 93.8% |
-| KHR_interactivity | 98.1% |
+| KHR_interactivity | 98.4% |
 
 The behaviour list was widened by a spec audit that applies the method of glTF-Sample-Assets issue #301 (edge-case inputs, mixed types,
 order of operations, omitted data, out-of-range values, feature interactions, "not testable" rules) to the whole core spec:
