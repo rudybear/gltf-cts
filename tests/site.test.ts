@@ -4,7 +4,7 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import http from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildSite } from "../scripts/build-site";
+import { buildSite, siteManifest } from "../scripts/build-site";
 import { createHandler } from "../src/server/handler";
 import { featuresJson } from "../src";
 
@@ -36,15 +36,21 @@ describe("static site build", () => {
   });
 
   it("asset bytes equal what the server handler returns for the same path", async () => {
-    for (const rel of [GLB, "assets/Texture_Sampler/Texture_Sampler_03/glTF-Embedded/Texture_Sampler_03.gltf", "assets/Texture_Sampler/Texture_Sampler_Sheet/glTF-Binary/Texture_Sampler_Sheet.glb", "assets/Texture_Sampler/Texture_Sampler_03/metadata.json"]) {
+    for (const rel of [GLB, "assets/Texture_Sampler/Texture_Sampler_03/glTF/Texture_Sampler_03.gltf", "assets/Texture_Sampler/Texture_Sampler_Sheet/glTF-Binary/Texture_Sampler_Sheet.glb", "assets/Texture_Sampler/Texture_Sampler_03/metadata.json"]) {
       const disk = new Uint8Array(fs.readFileSync(path.join(out, rel)));
       expect(Buffer.compare(disk, await get(`/${rel}`)), rel).toBe(0);
     }
+    // the 1 GB Pages budget: no glTF-Embedded copy where the test has a GLB
+    expect(fs.existsSync(path.join(out, "assets/Texture_Sampler/Texture_Sampler_03/glTF-Embedded"))).toBe(false);
   });
 
   it("api json equals the server's endpoints", async () => {
-    for (const [file, url] of [["features.json", "/api/features"], ["manifest.json", "/api/manifest.json"], ["test-index.json", "/api/test-index.json"], ["coverage.json", "/api/coverage.json"]])
-      expect(Buffer.compare(new Uint8Array(fs.readFileSync(path.join(out, "api", file))), await get(url)), file).toBe(0);
+    for (const [file, url] of [["features.json", "/api/features"], ["manifest.json", "/api/manifest.json"], ["test-index.json", "/api/test-index.json"], ["coverage.json", "/api/coverage.json"]]) {
+      const served = await get(url);
+      // the hosted manifest lists only the files the site serves (siteManifest drops glTF-Embedded where a GLB exists)
+      const want = file === "manifest.json" ? siteManifest(served) : served;
+      expect(Buffer.compare(new Uint8Array(fs.readFileSync(path.join(out, "api", file))), want), file).toBe(0);
+    }
     expect(Buffer.compare(featuresJson(), fs.readFileSync(path.join(out, "api/features.json")))).toBe(0);
   }, 300_000); // the handler generates the whole suite for the manifest and coverage endpoints
 });

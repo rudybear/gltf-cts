@@ -1,7 +1,9 @@
 /**
- * `pnpm render:merge <dir>... --out DIR [--goldens DIR]`: merge partial render reports (one `pnpm render --shard` /
+ * `pnpm render:merge <dir>... --out DIR [--goldens DIR] [--site]`: merge partial render reports (one `pnpm render --shard` /
  * `--renderer` run each) into one report.json / report.md / index.html with summaries recomputed, the images copied
  * next to it, and (with --goldens) every `<dir>/goldens` tree copied into DIR with the group READMEs refreshed.
+ * `--site` shrinks the output for GitHub Pages: only real renders are copied (mutant links go to the golden failure shot or are dropped)
+ * and every PNG written (renders, goldens) is box-downscaled to <= 256 px wide.
  * Exit code 1 on any unexpected failure, like `pnpm render`.
  */
 import fs from "node:fs";
@@ -12,6 +14,7 @@ import redList from "../src/coverage/red-evidence.json";
 import { listFeatures } from "../src/features/registry";
 import { chooseGoldens, writeGoldens } from "./goldens";
 import { computeEvidence, evidenceKey } from "./redEvidence";
+import { downscalePng, siteResults } from "./site";
 import { goldenSummary, isFailure, reportHtml, reportJson, reportMd, summarise, type RendererSummary, type Result } from "./report";
 
 const ORDER = ["three", "sample", "babylon"];
@@ -57,14 +60,15 @@ function walk(dir: string, base = dir): string[] {
 
 export function main(argv: string[]): number {
   const dirs: string[] = [];
-  let out = "reports/render", goldens: string | undefined;
+  let out = "reports/render", goldens: string | undefined, site = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--goldens") goldens = argv[++i];
+    else if (argv[i] === "--site") site = true;
     else dirs.push(argv[i]);
   }
   if (!dirs.length) {
-    console.error("usage: pnpm render:merge <report dir>... --out DIR [--goldens DIR]");
+    console.error("usage: pnpm render:merge <report dir>... --out DIR [--goldens DIR] [--site]");
     return 2;
   }
   const parts = dirs.map((d) => JSON.parse(fs.readFileSync(path.join(d, "report.json"), "utf8")));
@@ -72,7 +76,7 @@ export function main(argv: string[]): number {
   const outDir = path.resolve(out);
   const sources = dirs.map((d) => path.resolve(d)).filter((d) => d !== outDir);
   fs.mkdirSync(outDir, { recursive: true });
-  for (const d of sources) if (fs.existsSync(path.join(d, "images"))) fs.cpSync(path.join(d, "images"), path.join(outDir, "images"), { recursive: true });
+  if (!site) for (const d of sources) if (fs.existsSync(path.join(d, "images"))) fs.cpSync(path.join(d, "images"), path.join(outDir, "images"), { recursive: true });
   let finalResults = results;
   let goldenSum: ReturnType<typeof goldenSummary> | undefined;
   if (goldens) {
@@ -85,9 +89,24 @@ export function main(argv: string[]): number {
     const choice = chooseGoldens(results, files);
     finalResults = choice.results;
     goldenSum = goldenSummary(choice.sources, choice.missing);
-    writeGoldens(path.resolve(goldens), choice.files, manifestFor({}), choice.sources);
+    const gfiles = site ? new Map([...choice.files].map(([k, v]) => [k, downscalePng(v)])) : choice.files;
+    writeGoldens(path.resolve(goldens), gfiles, manifestFor({}), choice.sources);
     console.log(`goldens: ${choice.files.size} file(s) -> ${goldens}; sources ${JSON.stringify(goldenSum.counts)}; ${choice.missing.length} test(s) with no reference screenshot`);
     for (const m of choice.missing) console.log(`NO REFERENCE SCREENSHOT ${m.test}: ${m.reason}`);
+  }
+  if (site) {
+    const goldensRel = goldens ? path.relative(outDir, path.resolve(goldens)).split(path.sep).join("/") : undefined;
+    const sr = siteResults(finalResults, goldensRel);
+    finalResults = sr.results;
+    // later sources win, like cpSync would; strips exist only for animated tests
+    for (const rel of new Set(sr.images))
+      for (const d of sources.slice().reverse()) {
+        const f = path.join(d, rel);
+        if (!fs.existsSync(f)) continue;
+        fs.mkdirSync(path.dirname(path.join(outDir, rel)), { recursive: true });
+        fs.writeFileSync(path.join(outDir, rel), downscalePng(fs.readFileSync(f)));
+        break;
+      }
   }
   fs.writeFileSync(path.join(outDir, "report.json"), reportJson(finalResults, summaries, goldenSum));
   fs.writeFileSync(path.join(outDir, "report.md"), reportMd(finalResults, summaries, goldenSum));

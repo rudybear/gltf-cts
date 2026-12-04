@@ -56,8 +56,18 @@ jobs:
           github-token: ${{ github.token }}
         continue-on-error: true
       # Merge the partial reports into dist-site/render and the goldens / failure screenshots into dist-site/assets.
-      - run: pnpm render:merge parts/* --goldens dist-site/assets --out dist-site/render
+      # --site: real renders only, every PNG downscaled to <= 256 px (the full-size set is ~4 GB; Pages caps at 1 GB).
+      - run: pnpm render:merge parts/* --goldens dist-site/assets --out dist-site/render --site
         continue-on-error: true
+      - name: Check site size (Pages limit 1 GB)
+        run: |
+          du -sh dist-site/*
+          size=$(du -sb dist-site | cut -f1)
+          echo "dist-site: $size bytes"
+          if [ "$size" -gt 1000000000 ]; then
+            echo "::error::dist-site is $size bytes, over the 1,000,000,000 byte GitHub Pages limit; see the per-directory sizes above"
+            exit 1
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist-site
