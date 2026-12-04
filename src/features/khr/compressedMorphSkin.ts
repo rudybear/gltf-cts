@@ -65,6 +65,8 @@ export const compressedMorphSkin: FeatureModule = registerFeature({
   ],
   oracle: "occlude",
   sheet: false,
+  // both names are declared for the coverage bookkeeping; `finalize` lists the one the asset really uses
+  extensionsUsed: [DRACO, MESHOPT],
   // the optional meshopt form keeps its fallback in a second, uri-carrying buffer: a data URI cannot live in a GLB (validator DATA_URI_GLB), as in ext.meshopt
   unsupportedFormats: (p) => (isDraco(p) ? [] : ["glTF-Binary"]),
   covers: [
@@ -202,6 +204,6 @@ export const compressedMorphSkin: FeatureModule = registerFeature({
     void baseOf;
   },
   finalize(p, doc) {
-    doc.json.extensionsUsed = [...new Set([...(doc.json.extensionsUsed ?? []), isDraco(p) ? DRACO : meshoptName(p)])];
+    doc.json.extensionsUsed = [isDraco(p) ? DRACO : meshoptName(p)];
   }
 });
