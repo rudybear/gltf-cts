@@ -503,6 +503,18 @@
       "mutant": "dt-tex-reads-r",
       "expect": "missed",
       "reason": "three.js has no KHR_materials_diffuse_transmission (see gate=dt-on): the plate shows its base colour whatever the extension says, which is what the real asset requires here (factor 0 / texture alpha 0), so the mutant that makes the diffuse transmission act (texture alpha read from R) looks exactly like the real asset. Nothing to catch in an engine that does not implement the extension."
+    },
+    {
+      "featureId": "khr.animationPointer.objects",
+      "where": "target=weightElements,matrixTranslation,negScalePointer",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: loadAnimation skips every channel without target.node, so the weights element / matrix-node translation / scale pointers never animate. The check plate stays at its displaced rest pose and the X shows (the plain-channel control negScalePlain passes)."
+    },
+    {
+      "featureId": "ext.compressedMorphSkin",
+      "where": "codec=meshopt",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the collapsed decoy positions) and the red X stays visible. The control cells under the EXT_meshopt_compression name (codec=meshoptExt, v0 bitstream) pass: morph deltas and skin attributes decode like POSITION."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -1058,6 +1070,18 @@
       "where": "gate=dt-over-trans",
       "expect": "not-green",
       "reason": "Same as ext.materialCombos transmission + diffuse transmission: KHR_materials_diffuse_transmission README l.338 says transmission overrides the diffuse one; Babylon.js 9.38's loader (KHR_materials_diffuse_transmission.pure.js _loadTranslucentPropertiesAsync l.48-54) enables subsurface translucency unconditionally, so both lobes run and the plate reads white-red (255, 251, 251) instead of the clear green backdrop."
+    },
+    {
+      "featureId": "ext.compressedMorphSkin",
+      "where": "codec=meshopt",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 loaders implement EXT_meshopt_compression only (EXT_meshopt_compression.pure.js): KHR_meshopt_compression is unknown, the optional form reads the parent views (decoy). The control cells under the EXT name (codec=meshoptExt) pass."
+    },
+    {
+      "featureId": "ext.compressedMorphSkin",
+      "where": "codec=draco;use=skin",
+      "expect": "red",
+      "reason": "Babylon.js 9.38 KHR_draco_mesh_compression._loadVertexDataAsync (KHR_draco_mesh_compression.pure.js l.43-72) loads only the attributes LISTED in the extension (loadAttribute looks every name up in extension.attributes): JOINTS_0 / WEIGHTS_0 that are plain accessors beside the stream are never read, although README l.133 says attributes not in the extension are processed as usual. The mesh gets no skin attributes: the squeezed base plate is drawn without the joint translations and the X shows. (The plain morph target deltas of use=morph are loaded by the generic morph path and pass.)"
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1084,6 +1108,12 @@
       "where": "target=parent",
       "expect": "red",
       "reason": "Babylon.js 9.38.1: the /nodes/N/extensions/KHR_node_visibility/visible pointer setter (objectModelMapping.js) sets isVisible only on the node own primitive meshes (_primitiveBabylonMeshes), not recursively; with the pointer on a parent node the child plates are not hidden / shown (spec: visible=false hides the whole subtree), so the red decoy stays visible. The static JSON flag is applied to the subtree by KHR_node_visibility, only the animated path is not."
+    },
+    {
+      "featureId": "khr.animationPointer.objects",
+      "where": "target=weightElements",
+      "expect": "red",
+      "reason": "Babylon.js 9.38.1: glTFLoaderAnimation.pure.js l.89 registers an animation interpolation only for /nodes/{}/weights (the whole array); /nodes/{}/weights/{} (one element, a float in the Object Model) has an accessor in objectModelMapping.js l.65-100 but no interpolation, so KHR_animation_pointer._loadAnimationChannelAsync throws 'Interpolation is missing' and skips the channel ('Invalid pointer skipped'). The morph targets never move and the X shows. Interactivity pointer get / set on the element works, only animation does not."
     }
   ],
   "Khronos glTF Sample Renderer 1.2.0": [
@@ -1447,6 +1477,18 @@
       "where": "case=weights-u8,weights-u16,set2-MAY-u8,set2-MAY-u16",
       "expect": "missed",
       "reason": "Red is impossible in this engine for this mutant, not a defect of it: the mutant only scales every weight of a vertex by 255 (or 65535), i.e. the blended skin matrix by a constant, and the Sample Renderer keeps the homogeneous w of the skinned position (getSkinningMatrix in gltf-viewer dist/gltf-viewer.module.js l.68792 animation_default: skin += a_weights_0.x * jointMatrix ... multiplies the whole vec4), so the perspective divide cancels the factor and the plate renders exactly as with correct weights. (Verified with a temporary mutant that halves the weights: also identical.) three.js drops w and does show it. The mixed-encoding cell (set2-mixed) uses a non-uniform error that every engine shows."
+    },
+    {
+      "featureId": "khr.animationPointer.objects",
+      "where": "target=matrixTranslation",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer 1.2.0 (gltf-viewer, dist/gltf-viewer.module.js GltfNode.getLocalTransform l.14135): a node that was loaded with `matrix` keeps that matrix as its local transform whenever it is defined (applyMatrix decomposes it only into the translation / rotation / scale fields), so an animated /nodes/N/translation updates the decomposed translation field but is never used: the plate stays at the matrix's rest translation and the X shows. ObjectModel.adoc: the translation pointer of a node with `matrix` is always defined (only rotation and scale are not)."
+    },
+    {
+      "featureId": "khr.lightsPunctual",
+      "where": "case=dir-mirror,spot-mirror,spot-shear",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer 1.2.0 (gltf-viewer, dist/gltf-viewer.module.js gltfLight.toUniform l.68843-68859): the light axis is -Z rotated by a quaternion that mat4.getRotation extracts from the world matrix after dividing its columns by their lengths (mat4.getScaling returns POSITIVE lengths). For a mirrored world matrix (negative determinant) that matrix is an improper rotation and for a sheared one it is not orthogonal, so the quaternion is not the transformed -Z axis: the cone / light direction points elsewhere, the lit probe stays dark and shows the red ghost X. three.js and Babylon.js carry the world matrix through (axis = M * (0,0,-1)). README l.77 says only that the light inherits the node's transform; for a mirrored parent the transformed axis is the only well-defined reading, for the sheared parent (spot-shear) the spec defines no 'rotation' of a sheared matrix, so that cell is a MAY-level interpretation (transformed -Z axis, normalised)."
     }
   ]
 }

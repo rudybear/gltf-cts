@@ -20,9 +20,15 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
   eb("KHR_animation_pointer", "unsupported-channels-ignored", "Animation", "A reader without the extension skips the node-less channel, leaving the property at its static value", "README.md l.112-113", { testable: false, note: "describes behaviour of non-supporting readers" }),
   eb("KHR_animation_pointer", "node-trs-equivalence", "Animation", "Pointer to /nodes/N/rotation animates identically to a plain rotation channel on node N", "README.md l.121-173"),
 
+  eb("KHR_animation_pointer", "weights-element-pointer", "Animation", "/nodes/N/weights/I addresses ONE morph weight (a float: SCALAR output); one channel per element", "ObjectModel.adoc l.187, README.md l.70-86"),
+  eb("KHR_animation_pointer", "matrix-node-translation", "Animation", "/nodes/N/translation is always defined, also for a node with `matrix` (it replaces the matrix's translation column; rotation and scale pointers are undefined there)", "ObjectModel.adoc l.192-200"),
+  eb("KHR_animation_pointer", "node-scale-sign-flip", "Animation", "A node scale animated across a sign change flips the determinant during playback: the winding order of the node's meshes is recomputed", "README.md l.121-173, Specification.adoc (node transform winding)"),
+
   // ---- KHR_lights_punctual
   eb("KHR_lights_punctual", "light-must-render", "Lights", "A conforming renderer loads the light definitions and shades the scene with them", "README.md l.36"),
   eb("KHR_lights_punctual", "light-inherits-node-transform", "Lights", "A light instance takes position and orientation from the world transform of its node", "README.md l.34, l.77"),
+  eb("KHR_lights_punctual", "light-axis-from-world-matrix", "Lights", "The light's direction and position come from the node's WORLD matrix: a mirrored (negative scale) ancestor flips the -Z axis; a non-uniformly scaled, rotated ancestor bends it (the spec defines no rotation of a sheared matrix: for that part the transformed axis is an interpretation, MAY-level)", "README.md l.77-78"),
+  eb("KHR_lights_punctual", "zero-intensity-adds-nothing", "Lights", "A light with an explicit intensity of 0 contributes no light (0 is not 'unset' and does not fall back to the default 1)", "README.md l.88-92"),
   eb("KHR_lights_punctual", "default-direction-neg-z", "Lights", "Directional and spot lights point along local -Z, so an untransformed node aims down -Z", "README.md l.78"),
   eb("KHR_lights_punctual", "color-linear-multiplier", "Lights", "Light colour is linear RGB and multiplies the intensity as a per-wavelength factor (default white)", "README.md l.89, l.96"),
   eb("KHR_lights_punctual", "intensity-units", "Lights", "Point and spot intensity is candela, directional is lux; intensity is not affected by node scale", "README.md l.90, l.94", { testable: false, note: "photometric units need an exposure-calibrated reference render" }),
@@ -240,6 +246,7 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
 
   // ---- KHR_texture_basisu
   eb("KHR_texture_basisu", "ktx2-mimetype-allowed", "Textures", "Images referenced by the extension's `source` may use mimeType image/ktx2", "README.md l.32, l.71"),
+  eb("KHR_texture_basisu", "linear-slots-not-srgb", "Compression & quantization", "A KTX2 image used by a non-colour slot (normal, metallic-roughness, occlusion) is data: transcoded and sampled LINEAR, never decoded as sRGB", "README.md l.146-153, l.186-189"),
   eb("KHR_texture_basisu", "extension-source-preferred", "Textures", "Supporting clients load the extension `source` image; others fall back to the texture's own `source`", "README.md l.38-40"),
   eb("KHR_texture_basisu", "transcode-to-gpu-format", "Textures", "The reader transcodes the universal format to a block-compressed (or RGBA) GPU format it supports", "README.md l.34", { testable: false, note: "internal transcoding is not directly observable" }),
   eb("KHR_texture_basisu", "no-fallback-requires-required", "Textures", "Without a fallback, the extension is listed in both extensionsUsed and extensionsRequired and `texture.source` is omitted", "README.md l.104-106"),
@@ -276,6 +283,7 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
   eb("KHR_draco_mesh_compression", "unsupported-optional-uses-fallback", "Compression & quantization", "A loader without Draco support, or one that opts not to process it, loads the uncompressed accessor data and ignores the extension", "README.md l.128-129"),
   eb("KHR_draco_mesh_compression", "decode-before-accessors", "Compression & quantization", "Draco decoding comes first; then accessor bufferView/byteOffset are ignored and index and attribute data come from the decoded geometry", "README.md l.130-132"),
   eb("KHR_draco_mesh_compression", "extra-attributes-loaded-normally", "Compression & quantization", "Primitive attributes absent from the Draco attribute list are read from their ordinary accessors", "README.md l.133"),
+  eb("KHR_draco_mesh_compression", "vertex-order-follows-decoded", "Compression & quantization", "Draco may reorder vertices: plain attributes, morph target deltas and JOINTS_n / WEIGHTS_n beside the stream follow the DECODED vertex order", "README.md l.141"),
   eb("KHR_draco_mesh_compression", "vertex-order-may-change", "Compression & quantization", "Draco may reorder or change the vertex count, so fallback data should be generated from decompressed output", "README.md l.200", { testable: false, note: "exporter recommendation" }),
 
   // ---- KHR_meshopt_compression
@@ -291,6 +299,7 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
   eb("KHR_meshopt_compression", "min-max-exact-for-fallback", "Compression & quantization", "With filters and a fallback, accessor min/max must be exact for the uncompressed data, not necessarily for the compressed one", "README.md l.121", { testable: false, note: "bounds metadata, not visible" }),
   eb("KHR_meshopt_compression", "placeholder-buffer-no-uri", "Compression & quantization", "A parent bufferView still needs a valid buffer; a URI-less placeholder buffer sized for all uncompressed views stands in when no fallback exists", "README.md l.127-133", { testable: false, note: "asset-level rule" }),
   eb("KHR_meshopt_compression", "fallback-buffer-references", "Compression & quantization", "A buffer tagged `fallback` is referenced only by bufferViews that carry the extension, never by the extension's own buffer", "README.md l.137-155", { testable: false, note: "invalid-asset rule" }),
+  eb("KHR_meshopt_compression", "morph-skin-views-compressed", "Compression & quantization", "Morph target deltas and skin attributes (JOINTS_n / WEIGHTS_n) are ordinary vertex data: their bufferViews may carry the extension and are decoded like POSITION", "README.md l.27, l.176"),
   eb("KHR_meshopt_compression", "placeholder-implies-required", "Compression & quantization", "A fallback buffer with no URI and no GLB chunk forces the extension into extensionsRequired", "README.md l.157", { testable: false, note: "asset-level rule" }),
   eb("KHR_meshopt_compression", "decoder-absent-uses-fallback", "Compression & quantization", "A reader without the extension reads the parent bufferView's own buffer (the uncompressed fallback) when one exists", "README.md l.59, l.127"),
   eb("KHR_meshopt_compression", "composes-with-quantization", "Compression & quantization", "Meshopt compresses already quantized data, so KHR_mesh_quantization types decode unchanged", "README.md l.174", { note: "exercised by combining with KHR_mesh_quantization" }),

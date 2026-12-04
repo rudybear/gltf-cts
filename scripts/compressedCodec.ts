@@ -11,6 +11,7 @@ import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { b64 } from "../src/builder/bytes";
 import { DRACO_QUANT, DRACO_SETS, MESHOPT_STREAMS, allMeshoptKeys, dracoCombos, dracoData, dracoKey, dracoOrder, type DracoSemantic, type Look, type MeshoptStream } from "../src/features/khr/compressedSources";
 import { INDICES } from "../src/features/khr/compressedSources";
+import { MS_STREAMS, MS_UV, baseOf, type MsUse } from "../src/features/khr/compressedMorphSkinSources";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let encM: any, decM: any;
@@ -56,6 +57,38 @@ export async function encodeDraco(set: string, quant: string, ids: string): Prom
     return j;
   });
   return { b64: b64(bytes), ids: idOf, bytes, order };
+}
+
+/** A POSITION + TEXCOORD_0 Draco stream of the morph / skin plate's base positions (14 bit) and UVs (12 bit); `order[i]` = the source vertex decoded vertex i is. */
+export async function encodeDracoBase(use: MsUse): Promise<DracoBlobData> {
+  const { enc: m } = await modules();
+  const src = baseOf(use);
+  const mesh = new m.Mesh();
+  const mb = new m.MeshBuilder();
+  mb.AddFacesToMesh(mesh, 2, new Uint32Array(INDICES));
+  const id = mb.AddFloatAttributeToMesh(mesh, m.POSITION, 4, 3, new Float32Array(src));
+  const uvId = mb.AddFloatAttributeToMesh(mesh, m.TEX_COORD, 4, 2, new Float32Array(MS_UV));
+  const e = new m.Encoder();
+  e.SetSpeedOptions(5, 5);
+  e.SetEncodingMethod(m.MESH_EDGEBREAKER_ENCODING);
+  e.SetAttributeQuantization(m.POSITION, 14);
+  e.SetAttributeQuantization(m.TEX_COORD, 12);
+  const buf = new m.DracoInt8Array();
+  const n = e.EncodeMeshToDracoBuffer(mesh, buf);
+  if (n <= 0) throw new Error("draco encode failed");
+  const bytes = new Uint8Array(n);
+  for (let i = 0; i < n; i++) bytes[i] = buf.GetValue(i) & 255;
+  m.destroy(buf);
+  m.destroy(e);
+  m.destroy(mb);
+  m.destroy(mesh);
+  const dec = await decodeDraco(bytes, { POSITION: id, TEXCOORD_0: uvId });
+  const order = Array.from({ length: dec.numPoints }, (_, i) => {
+    const j = [0, 1, 2, 3].find((k) => [0, 1, 2].every((a) => Math.abs(dec.attributes.POSITION[3 * i + a] - src[3 * k + a]) < 2e-3));
+    if (j === undefined) throw new Error("cannot match decoded vertex " + i);
+    return j;
+  });
+  return { b64: b64(bytes), ids: { POSITION: id, TEXCOORD_0: uvId }, bytes, order };
 }
 
 export interface DracoDecoded { numPoints: number; numFaces: number; attributes: Record<string, number[]>; faces: number[] }
@@ -126,6 +159,16 @@ export async function generateFiles(): Promise<Record<string, string>> {
   const mo: string[] = [HEAD, "/** Base64 of the compressed bitstream of every stream (key = stream.look.vVERSION, see compressedSources.ts). */\n", "export const MESHOPT_BLOBS: Record<string, string> = {\n"];
   for (const { key, stream, version } of allMeshoptKeys()) mo.push(`  ${JSON.stringify(key)}: ${JSON.stringify(b64(await encodeMeshopt(stream, version)))},\n`);
   mo.push("};\n");
-  return { "src/features/khr/blobs/draco.ts": draco.join(""), "src/features/khr/blobs/meshopt.ts": mo.join("") };
+  const ms: string[] = [HEAD, "/** Draco POSITION streams of the morph / skin base plates (ext.compressedMorphSkin) and meshopt v1 streams of their data. */\n", "export const MS_DRACO: Record<string, { ids: Record<string, number>; order: number[]; b64: string }> = {\n"];
+  for (const use of ["morph", "skin"] as MsUse[]) {
+    const r = await encodeDracoBase(use);
+    ms.push(`  ${JSON.stringify(use)}: { ids: ${JSON.stringify(r.ids)}, order: ${JSON.stringify(r.order)}, b64: ${JSON.stringify(r.b64)} },\n`);
+  }
+  ms.push("};\nexport const MS_MESHOPT: Record<string, string> = {\n");
+  for (const s of Object.values(MS_STREAMS)) ms.push(`  ${JSON.stringify(s.name)}: ${JSON.stringify(b64(await MeshoptEncoder.encodeGltfBuffer(s.raw, s.count, s.stride, "ATTRIBUTES", 1)))},\n`);
+  ms.push("};\n/** The same streams as the v0 bitstream (the multi-vendor EXT_meshopt_compression control). */\nexport const MS_MESHOPT0: Record<string, string> = {\n");
+  for (const s of Object.values(MS_STREAMS)) ms.push(`  ${JSON.stringify(s.name)}: ${JSON.stringify(b64(await MeshoptEncoder.encodeGltfBuffer(s.raw, s.count, s.stride, "ATTRIBUTES", 0)))},\n`);
+  ms.push("};\n");
+  return { "src/features/khr/blobs/draco.ts": draco.join(""), "src/features/khr/blobs/meshopt.ts": mo.join(""), "src/features/khr/blobs/morphSkin.ts": ms.join("") };
 }
 export { MESHOPT_STREAMS };

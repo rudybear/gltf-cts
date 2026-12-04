@@ -116,6 +116,7 @@ export function lockstepSuite(id: string, extra?: (f: FeatureModule, assets: Ret
 void MARGIN;
 
 lockstepSuite("khr.animationPointer.node");
+lockstepSuite("khr.animationPointer.objects");
 
 // ---------------------------------------------------------------------------------------------------------------------
 // texture transform: the green block of the alpha-masked texture follows the animated transform; the X plate is a node-channel reference

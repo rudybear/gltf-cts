@@ -114,13 +114,14 @@ registerSession({
         Object.assign(camera, { orthoLeft: cam.orthoLeft, orthoRight: cam.orthoRight, orthoTop: cam.orthoTop, orthoBottom: cam.orthoBottom, minZ: 0.01, maxZ: 1000 });
         camera.position.set(...cam.position);
         camera.setTarget(new Vector3(...cam.target));
-        if (req.time !== undefined) {
-          // every animation group, paused at `time` (the glTF loader maps seconds to frames at 60 fps; goToFrame clamps to each channel's key range)
-          for (const g of container.animationGroups) {
-            g.start(false, 1, g.from, g.to);
-            g.pause();
-            g.goToFrame(req.time * 60);
-          }
+      }
+      if (req.time !== undefined) {
+        // every animation group, paused at `time` (the glTF loader maps seconds to frames at 60 fps; goToFrame clamps to each channel's key range).
+        // Also for camera tests (assetCamera): an animated camera node (camera.animated) must be sampled at `time` like any other node.
+        for (const g of container.animationGroups) {
+          g.start(false, 1, g.from, g.to);
+          g.pause();
+          g.goToFrame(req.time * 60);
         }
       }
     } catch (e) {

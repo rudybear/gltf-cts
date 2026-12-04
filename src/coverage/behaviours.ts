@@ -181,6 +181,13 @@ export const BEHAVIOURS: SpecItem[] = [
   b("skin-shared-meshes", "Skins", "One skin may serve several meshes (several nodes with different meshes): each mesh deforms with the same joint matrices and its own skin attributes (l.2176)", "Instantiation"),
   b("negative-determinant-animated", "Scenes & Nodes", "The winding follows the CURRENT global determinant also when an animation flips its sign: it is not cached at load (l.2205-2208, l.993)", "Meshes: primitives"),
   b("points-lines-unlit-without-normals", "Meshes & Primitives", "SHOULD: points and lines with no NORMAL are drawn unlit: (base colour x COLOR_0) + emissive (l.2981-2986)", "Point and Line Materials", { note: "SHOULD (RECOMMENDED), not MUST" }),
+  // --- animation semantics (P2 audit rows G68-G71; spec line numbers are those of the vendored Specification.adoc) ---
+  b("animation-cubic-in-out-differ", "Animations", "CUBICSPLINE: a key's incoming and outgoing tangents need not match; each side of the key uses its own (l.3466-3470)", "Animations: cubic spline interpolation (l.3466)"),
+  b("animation-cubic-unused-tangents", "Animations", "CUBICSPLINE: the first key's in-tangent and the last key's out-tangent are not used even when non-zero (they SHOULD be zero) (l.3239)", "Animations: cubic spline interpolation (l.3239)"),
+  b("animation-unanimated-retained", "Animations", "Node properties that no channel of the active animation references keep their values (l.3354)", "Animations: applying animation data (l.3354)"),
+  b("animation-channel-without-node", "Animations", "A channel without target.node is ignored and its sampler is not 'used' (l.3305, l.3338)", "Animations: channel target (l.3305)"),
+  b("animation-weights-on-matrix-node", "Animations", "Weights stay animatable on a node that defines `matrix` when its mesh has morph targets (l.3296-3303; Sample-Assets #283 (a))", "Animations: channel target (l.3296)"),
+  b("camera-view-follows-animation", "Cameras", "The view matrix follows the camera node's global transform at every instant, also when the node or an ancestor is animated (l.3005-3018)", "Cameras"),
 ];
 
 /** Areas whose items are in the plan's follow-ups, not done yet. Cameras and Animations have left this list. */
