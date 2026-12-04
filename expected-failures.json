@@ -1649,6 +1649,16 @@
       "test": "Interactivity_Ptr_Misc_03",
       "expect": "red",
       "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_anisotropy) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots pass; same root cause as the clearcoat / specular / volume entries (walk of the pointer table: recurseAllAnimatedProperties l.13901-13921, updateTextureTransforms l.69051-69098, not isolated further). Cells: anisotropyTexture TT (offset, rotation, scale); anisotropyStrength and anisotropyRotation (other assets) pass."
+    },
+    {
+      "test": "Interactivity_Math_Misc_03",
+      "expect": "red",
+      "reason": "Sample Renderer 1.2.0: math/select and math/switch of type ref (three distinct material references read with pointer/get, result compared with ref/eq against the object that must be chosen) stay red, like Babylon.js; three.js and the reference interpreter pass. Cause not isolated (the earlier null-reference cells passed because null equals the default whichever option is returned)."
+    },
+    {
+      "test": "Interactivity_Ptr_Animation_02",
+      "expect": "red",
+      "reason": "Sample Renderer 1.2.0: cell 'KHR_animation_pointer state before get and set' stays red, like every animation/start cell of Interactivity_Ptr_Animation_01 (the state pointers and animated values do not follow animation/start); three.js and the reference interpreter pass. Not isolated."
     }
   ]
 }
