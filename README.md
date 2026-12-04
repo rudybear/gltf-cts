@@ -20,9 +20,9 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
 
 ## What it covers
 
-**2065 test assets** in three sections (the site shows one at a time: *Core*, *Extensions*, *KHR_interactivity*):
+**2111 test assets** in three sections (the site shows one at a time: *Core*, *Extensions*, *KHR_interactivity*):
 
-- **Core glTF 2.0** (1065 assets):
+- **Core glTF 2.0** (1075 assets):
   - **Data:** buffer layouts, accessor component types (signed and unsigned, normalized), sparse accessors (with
     and without base data, byte offsets), MAT2/MAT3/MAT4 accessors, GLB container padding.
   - **Geometry:** all seven primitive modes, node transforms (matrix/TRS, hierarchy, negative scale), the default
@@ -36,26 +36,26 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
     (the *lockstep* oracle, judgeable at any moment).
   - **Cameras:** perspective, orthographic, clipping (including infinite far), camera node poses, multiple cameras.
   - **Extension handling:** unknown optional extensions must be ignored; unknown *required* ones must be refused.
-- **Khronos extensions** (908 assets): every ratified and release-candidate KHR extension with a visible effect.
+- **Khronos extensions** (935 assets): every ratified and release-candidate KHR extension with a visible effect.
   - All PBR material extensions: clearcoat, sheen, specular, ior, iridescence, anisotropy, transmission, volume,
     dispersion, diffuse transmission, emissive strength, unlit and retroreflection.
   - Also: texture transform, mesh quantization, Draco, meshopt (KHR and EXT), KTX2/BasisU, punctual lights,
     node visibility, animation pointer, materials variants, Gaussian splatting, selectability, hoverability and XMP.
-- **KHR_interactivity** (92 assets with hundreds of cells): every node and type overload, flow control, variables,
+- **KHR_interactivity** (101 assets with hundreds of cells): every node and type overload, flow control, variables,
   events (including scripted pointer select and hover input), and Object Model pointers on real glTF and extension
   properties.
   - Every cell is wired to a visible effect: the graph moves the ✓ plate into place only when the result is right.
   - The graphs are written with the [gltf-interactivity](https://github.com/rudybear/gltf-interactivity) toolchain
     (`interactivity/tests/*.ts`, compiled by `pnpm interactivity:compile`). See [docs/interactivity.md](docs/interactivity.md).
 
-Coverage is **94% of 1389 testable items covered and 100% at least touched**:
+Coverage is **95.6% of 1391 testable items covered and 100% at least touched**:
 
 | Section | Covered |
 | --- | ---: |
-| Core | 93.9% |
-| Ratified KHR | 86.3% |
+| Core | 97.3% |
+| Ratified KHR | 85.5% |
 | Release candidates | 93.8% |
-| KHR_interactivity | 96.3% |
+| KHR_interactivity | 98.1% |
 
 The behaviour list was widened by a spec audit that applies the method of glTF-Sample-Assets issue #301 (edge-case inputs, mixed types,
 order of operations, omitted data, out-of-range values, feature interactions, "not testable" rules) to the whole core spec:
@@ -84,15 +84,15 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 <!-- coverage-summary -->
 | status | items | meaning |
 | --- | ---: | --- |
-| covered | 306 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive / mustRefuse) and a mutant shows a red X for it |
-| weak | 20 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it): the remaining lit shading pairs, MAT2 / MAT3, points and lines, minFilter, structural plumbing |
+| covered | 319 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive / mustRefuse) and a mutant shows a red X for it |
+| weak | 9 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it): default material (its wrong reading clips to white), sRGB / vertex-colour linearity, magFilter and byteLength mutants without rendered red evidence, the points/lines SHOULD |
 | partial | 0 | some enum values are missing |
 | planned | 0 | nothing is waiting on a follow-up oracle |
 | not covered | 0 | no module exercises it |
-| n/a | 9 | not visually testable (metadata, hints) |
+| n/a | 11 | not visually testable (metadata, hints) |
 <!-- /coverage-summary -->
 
-That is 93.9% of the 326 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
+That is 97.3% of the 328 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
 
 **A mutant counts as red only with rendered evidence.** A JSON / GLB `rewrite` or `evalOptions` is no proof that the broken render shows a red X (a dim
 tint below the red threshold, or a comparePair difference, is only "not green"). `src/coverage/red-evidence.json` lists the rendered mutants that never
