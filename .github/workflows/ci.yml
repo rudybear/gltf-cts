@@ -35,12 +35,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Khronos Sample Renderer is ~85% of render time (about 75 min of runner time), so it gets more shards (30).
+        # Babylon.js gets 8 shards and three.js 6 (2026-12-04: the suite outgrew 2 shards of 60 min each). The Khronos Sample Renderer is ~85% of render time (about 75 min of runner time), so it gets more shards (30).
         include:
-          - { renderer: three, shard: 1, of: 2 }
-          - { renderer: three, shard: 2, of: 2 }
-          - { renderer: babylon, shard: 1, of: 2 }
-          - { renderer: babylon, shard: 2, of: 2 }
+          - { renderer: three, shard: 1, of: 6 }
+          - { renderer: three, shard: 2, of: 6 }
+          - { renderer: three, shard: 3, of: 6 }
+          - { renderer: three, shard: 4, of: 6 }
+          - { renderer: three, shard: 5, of: 6 }
+          - { renderer: three, shard: 6, of: 6 }
+          - { renderer: babylon, shard: 1, of: 8 }
+          - { renderer: babylon, shard: 2, of: 8 }
+          - { renderer: babylon, shard: 3, of: 8 }
+          - { renderer: babylon, shard: 4, of: 8 }
+          - { renderer: babylon, shard: 5, of: 8 }
+          - { renderer: babylon, shard: 6, of: 8 }
+          - { renderer: babylon, shard: 7, of: 8 }
+          - { renderer: babylon, shard: 8, of: 8 }
           - { renderer: sample, shard: 1, of: 30 }
           - { renderer: sample, shard: 2, of: 30 }
           - { renderer: sample, shard: 3, of: 30 }
