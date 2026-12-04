@@ -48,11 +48,11 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
   - The graphs are written with the [gltf-interactivity](https://github.com/rudybear/gltf-interactivity) toolchain
     (`interactivity/tests/*.ts`, compiled by `pnpm interactivity:compile`). See [docs/interactivity.md](docs/interactivity.md).
 
-Coverage is **93.9% of 1387 testable items covered and 100% at least touched**:
+Coverage is **94% of 1389 testable items covered and 100% at least touched**:
 
 | Section | Covered |
 | --- | ---: |
-| Core | 93.8% |
+| Core | 93.9% |
 | Ratified KHR | 86.3% |
 | Release candidates | 93.8% |
 | KHR_interactivity | 96.3% |
@@ -84,15 +84,15 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 <!-- coverage-summary -->
 | status | items | meaning |
 | --- | ---: | --- |
-| covered | 304 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive / mustRefuse) and a mutant shows a red X for it |
+| covered | 306 | a module exercises it with a self-verifying oracle (occlude / reveal / uvSelect / subtractive / mustRefuse) and a mutant shows a red X for it |
 | weak | 20 | exercised, but only by comparePair / goldenOnly, by "not green" mutants, or implicitly (no mutant isolates it): the remaining lit shading pairs, MAT2 / MAT3, points and lines, minFilter, structural plumbing |
 | partial | 0 | some enum values are missing |
 | planned | 0 | nothing is waiting on a follow-up oracle |
 | not covered | 0 | no module exercises it |
-| n/a | 11 | not visually testable (metadata, hints, the version check) |
+| n/a | 9 | not visually testable (metadata, hints, the version check) |
 <!-- /coverage-summary -->
 
-That is 93.8% of the 324 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
+That is 93.9% of the 326 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
 
 The harness has a **lit staging** (`lighting: "lit"` on a module: fixed directional light plus dim ambient, same in three.js / Babylon.js / the Sample Renderer) for shading comparePairs, an **asset-lights staging** (`lighting: "asset"`: no harness light at all, ambient and image-based light 0 in all three engines, so only the lights the asset declares via KHR_lights_punctual shine; a viewer that ignores them renders black) and a **mustRefuse** oracle (a valid asset that requires an unknown extension must not load: pass on a load error or nothing drawn, fail when the red X renders). Container tests render the GLB itself. The page also joins the CI render report
 (`render/report.json`, any renderer) to show pass counts per item and renderer.

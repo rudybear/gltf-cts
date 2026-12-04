@@ -381,9 +381,7 @@
    "schema": "asset.schema.json",
    "title": "Minimum Version",
    "kind": "property",
-   "area": "Asset",
-   "testable": false,
-   "note": "a loader cannot show the difference visually (it either loads or refuses)"
+   "area": "Asset"
   },
   {
    "id": "asset.version",
@@ -391,9 +389,7 @@
    "title": "version",
    "kind": "property",
    "required": true,
-   "area": "Asset",
-   "testable": false,
-   "note": "a loader either accepts the version or refuses the asset (like asset.minVersion); every test asset carries it, a render cannot show the difference"
+   "area": "Asset"
   },
   {
    "id": "buffer.byteLength",
