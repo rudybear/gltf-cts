@@ -236,7 +236,7 @@ Each item is in [docs/interactivity-notes.md](docs/interactivity-notes.md) and `
 found and fixed deviations in our own interpreter: the gltf-interactivity kernel and its five runtimes now match the
 spec registry and the Object Model table. The six later deviations this suite found (unknown input flows, unsupported
 operations, absent-array lengths, matrix-only nodes, escaped template ids, simultaneous `variable/set`) are fixed in @gltfi/runtime
-0.3.1 (gltf-interactivity f7262ac, vendored here with @gltfi/three-adapter 0.2.2, which writes KHR_texture_transform pointers as the glTF T*R*S matrix the r186+ GLTFLoader builds); `KNOWN_INTERPRETER_DEVIATIONS` is empty.
+0.3.1 (gltf-interactivity f7262ac); `KNOWN_INTERPRETER_DEVIATIONS` is empty. Two further gaps of the owner's libraries were found by the pointer cells and are fixed in the vendored @gltfi/runtime 0.3.2 / @gltfi/kernel (the KHR_texture_transform pointers on the diffuse_transmission and retroreflection textureInfos, gltf-interactivity 91c7900) and @gltfi/three-adapter 0.2.3 (glTF camera pointers drive the GLTFLoader cameras; 0.2.2 wrote KHR_texture_transform pointers as the glTF T*R*S matrix the r186+ GLTFLoader builds).
 
 The Sample Renderer crash on morph targets whose base mesh was all zeros was first filed as our own bug (valid glTF, but degenerate triangles break its
 tangent generation) and `mesh.morphStatic` uses a non-degenerate base. KhronosGroup/glTF-Sample-Assets issue #301 says the opposite: lexaknyazev

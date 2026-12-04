@@ -142,14 +142,21 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
   let gltfCameras: Camera[] = [];
   let cameraDefs: { name?: string; perspective?: { aspectRatio?: number } }[] = [];
   let selected: number | null = null;
+  const viewportAspect = new WeakMap<Camera, number>();
 
   /** Render through a glTF camera. three.js does NOT take the aspect from the viewport for these: set it as the spec says. */
   function renderThrough(index: number, w: number, h: number): void {
     const cam = gltfCameras[index];
     if (!cam) throw new Error(`no glTF camera ${index}`);
     if ((cam as PerspectiveCamera).isPerspectiveCamera) {
-      (cam as PerspectiveCamera).aspect = cameraDefs[index]?.perspective?.aspectRatio ?? w / h;
-      (cam as PerspectiveCamera).updateProjectionMatrix();
+      // The camera's own aspect is authoritative when the asset authors an aspectRatio (GLTFLoader set it, and a KHR_interactivity write through the
+      // three adapter changes it): only an unauthored aspectRatio takes the viewport's, unless a write changed it from what this function (or the loader's default 1) set.
+      const p = cam as PerspectiveCamera;
+      if (cameraDefs[index]?.perspective?.aspectRatio === undefined && p.aspect === (viewportAspect.get(cam) ?? 1)) {
+        p.aspect = w / h;
+        viewportAspect.set(cam, p.aspect);
+      }
+      p.updateProjectionMatrix();
     }
     renderer.render(scene, cam);
     canvas.dataset.rendered = String(Number(canvas.dataset.rendered ?? 0) + 1);

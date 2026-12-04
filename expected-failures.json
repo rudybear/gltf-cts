@@ -548,11 +548,6 @@
       "reason": "three.js has no KHR_materials_diffuse_transmission (see gate=dt-on): the plate shows its green base whatever the factor says, which is what the real asset expects."
     },
     {
-      "test": "Interactivity_Ptr_CameraGates_*",
-      "expect": "red",
-      "reason": "three.js r187 + @gltfi/three-adapter: a KHR_interactivity write to a camera property never reaches the camera that renders. ThreeSceneAdapter.applyPointer (node_modules/@gltfi/three-adapter/dist/adapter.js) forwards every write to applyPointer of dist/pointer-router.js (l.953-962), which tries ROUTER_TABLE and, when no row matches, only calls diagnostics.recordUnknownPointer(pointer, value); the router has no row for /cameras/{}/perspective/* or /cameras/{}/orthographic/* (no 'camera' anywhere in the file). The runtime's own Object Model state accepts the write (the graph reads V back, so the cell's graph passes) but the PerspectiveCamera / OrthographicCamera object that GLTFLoader.loadCamera created and the harness renders through (assetCamera) keeps the authored decoy. Every cell of the asset shows the decoy camera (the red backdrop around the plate, the red plate in front, or for zfar the red backdrop). Our assets are fine: the Sample Renderer and Babylon.js render them green."
-    },
-    {
       "test": "Interactivity_Ptr_TextureTransform_03",
       "expect": "red",
       "reason": "Diffuse transmission texture transforms: three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its red base colour whatever the written transform says (same cause as the khr.diffuseTransmission and ext.furnaceGates dt-* entries)."
