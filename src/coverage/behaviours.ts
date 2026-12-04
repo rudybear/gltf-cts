@@ -133,6 +133,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("skin-joints-arbitrary-order", "Skins", "`skin.joints` is an arbitrary list (any order, JOINTS_n numbers its entries): joints may be listed child first and have non-joint nodes between them (l.2107, l.2154-2162)", "Skins"),
   b("skin-shared-meshes", "Skins", "One skin may serve several meshes (several nodes with different meshes): each mesh deforms with the same joint matrices and its own skin attributes (l.2176)", "Instantiation"),
   b("negative-determinant-animated", "Scenes & Nodes", "The winding follows the CURRENT global determinant also when an animation flips its sign: it is not cached at load (l.2205-2208, l.993)", "Meshes: primitives"),
+  b("points-lines-unlit-without-normals", "Meshes & Primitives", "SHOULD: points and lines with no NORMAL are drawn unlit: (base colour x COLOR_0) + emissive (l.2981-2986)", "Point and Line Materials", { note: "SHOULD (RECOMMENDED), not MUST" }),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
 ];
 

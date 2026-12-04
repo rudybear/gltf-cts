@@ -399,6 +399,12 @@
       "where": "case=set2-f32,set2-u8,set2-u16,set2-mixed",
       "expect": "red",
       "reason": "MAY (spec l.2095: client implementations MAY support only a single set of up to four weights and joints), so this is a capability finding against a MAY, not a conformance error. three.js supports exactly one influence set: GLTFLoader.js l.2308-2309 maps only WEIGHTS_0 -> skinWeight and JOINTS_0 -> skinIndex (SkinnedMesh has one skinIndex / skinWeight pair, skinning_vertex.glsl.js l.6-12 sums four influences); JOINTS_1 / WEIGHTS_1 are never read. The plate then shows the set-0 influences only (weights sum 0.6) and its X shows at the edges. Babylon.js (MatricesIndicesExtraKind, glTFLoader.pure.js l.1004) and the Sample Renderer (HAS_JOINTS_1_VEC4 in getSkinningMatrix) render these cells."
+    },
+    {
+      "featureId": "mesh.pointLineUnlit",
+      "where": "source=emissive",
+      "expect": "not-green",
+      "reason": "SHOULD (spec l.2981-2986: points and lines without NORMAL SHOULD be rendered unlit, using the sum of the base colour and the emissive value), so this is a quality finding against a SHOULD, not a conformance error. three.js GLTFLoader (examples/jsm/loaders/GLTFLoader.js l.3526-3560, assignFinalMaterial) replaces the material of a Points / Line mesh by a PointsMaterial / LineBasicMaterial and copies only `color` and `map` from it: the emissive term is dropped, so the black-base-colour glyph with an emissive green draws black. The base colour and COLOR_0 cells of the same module pass (unlit LineBasicMaterial / PointsMaterial); Babylon.js and the Sample Renderer draw the emissive glyph."
     }
   ],
   "Babylon.js 9.38.1": [

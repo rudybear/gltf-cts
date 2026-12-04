@@ -41,6 +41,7 @@ import "./geom/meshPrimitives";
 import "./geom/stripWinding";
 import "./geom/skinWeights";
 import "./geom/skinJoints";
+import "./geom/pointLineUnlit";
 import "./camera";
 import "./anim/trs";
 import "./anim/weights";

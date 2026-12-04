@@ -159,3 +159,38 @@ describe("P2 geometry oracle: animation.mirrorFlip (timed)", () => {
     }
   });
 });
+
+/* ---------- mesh.pointLineUnlit: independent CPU reader of the unlit sum (the evaluator draws triangles only) ---------- */
+import { unlitColour } from "../src/features/geom/pointLineUnlit";
+
+describe("P2 geometry oracle: mesh.pointLineUnlit", () => {
+  const f = getFeature("mesh.pointLineUnlit")!;
+  const { valid } = validPermutations(f);
+  it("declares the asset-lights staging and the reveal oracle; every cell is a dense NORMAL-less glyph", () => {
+    expect(f.lighting).toBe("asset");
+    expect(f.oracle).toBe("reveal");
+    for (const p of valid) {
+      const { json } = assetJson(f, p);
+      const pr = json.meshes.find((m: any) => m.name === "check.glyph").primitives[0];
+      expect(pr.attributes.NORMAL, JSON.stringify(p)).toBeUndefined();
+      expect(pr.mode).toBe(p.mode === "LINES" ? 1 : 0);
+    }
+  });
+  it("unlit reading: green; each effective mutant reads not green; ineffective ones stay green", () => {
+    const bitten = new Map<string, number>();
+    for (const p of valid) {
+      const { json } = assetJson(f, p);
+      expect(unlitColour(json), JSON.stringify(p)).toBe("green");
+      for (const m of f.mutants!) {
+        const c = structuredClone(json);
+        m.rewrite!(c, p);
+        const effective = Object.keys(m.mutate(p)).some((k) => m.mutate(p)[k] !== p[k]);
+        if (effective) {
+          expect(unlitColour(c), `${m.id} ${JSON.stringify(p)}`).not.toBe("green");
+          bitten.set(m.id, (bitten.get(m.id) ?? 0) + 1);
+        } else expect(unlitColour(c), `${m.id} ${JSON.stringify(p)}`).toBe("green");
+      }
+    }
+    for (const m of f.mutants!) expect(bitten.get(m.id) ?? 0, m.id).toBeGreaterThan(0);
+  });
+});
