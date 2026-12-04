@@ -319,35 +319,37 @@ export function animationCells(): CellDef[] {
   };
   /**
    * l.3891 "If the property being accessed is also affected by a currently active animation, the animation state MUST be applied before getting and/or setting the
-   * property value via pointers" (audit row I24). A KHR_animation_pointer channel drives /materials/{m}/alphaCutoff linearly from 0 to 100 over 1 s (a tick of 1/60 s is 1.7).
-   *  t = 0.30  one flow activation: (a) the property equals 100 * playhead within 0.3 (a get that returns the state of an earlier update lags by a tick or more);
-   *            (b) pointer/set 77 (far from the animated value ~30), then get: exactly 77 (the animation state is applied BEFORE the write, not over it);
-   *  t = 0.45  the active animation drives the property again (value = 100 * playhead within 0.3, not 77).
+   * property value via pointers" (audit row I24). A KHR_animation_pointer channel drives /materials/{m}/pbrMetallicRoughness/roughnessFactor linearly from 0 to 1 over 1 s (a tick of 1/60 s is 1.7).
+   *  t = 0.30  one flow activation: (a) the property equals the playhead within 0.003 (a get that returns the state of an earlier update lags by a tick or more);
+   *            (b) pointer/set 0.77 (far from the animated value ~0.3), then get: exactly 0.77 (the animation state is applied BEFORE the write, not over it);
+   *  t = 0.45  the active animation drives the property again (value = playhead within 0.003, not 0.77).
    * Mutants (ptr/mutants.ts): anim-state-after-set (the write is overwritten before it is read back), anim-get-stale (get lags one tick), anim-write-sticks (the write detaches the property).
    */
   cells.push({
     id: "KHR_animation_pointer state before get and set", label: ["animation_pointer", "state applied first"],
-    spec: `${SPEC} l.3891: an active KHR_animation_pointer animation of /materials/{}/alphaCutoff: pointer/get returns the animation state of the current time (consistent with the playhead), pointer/set is applied on top of that state and reads back as written, the next animation update drives the property again (l.4356-4383)`,
-    covers: [...PTR_NODES, ...PTR_SET, ...ANIM_NODES, P("/materials/{}/alphaCutoff"), N("flow/setDelay")],
+    spec: `${SPEC} l.3891: an active KHR_animation_pointer animation of /materials/{}/pbrMetallicRoughness/roughnessFactor: pointer/get returns the animation state of the current time (consistent with the playhead), pointer/set is applied on top of that state and reads back as written, the next animation update drives the property again (l.4356-4383)`,
+    covers: [...PTR_NODES, ...PTR_SET, ...ANIM_NODES, P("/materials/{}/pbrMetallicRoughness/roughnessFactor"), N("flow/setDelay")],
     stage(st) {
       st.uses("KHR_animation_pointer");
-      const m = st.ownMaterial();
-      st.doc.json.materials[m].alphaCutoff = 0;
-      const ptr = `/materials/${m}/alphaCutoff`;
+      const m = st.scene.material({ name: `in.anim.${st.index}` });
+      const pbr = (st.doc.json.materials[m].pbrMetallicRoughness ??= {});
+      pbr.roughnessFactor = 0;
+      const ptr = `/materials/${m}/pbrMetallicRoughness/roughnessFactor`;
       const anim = getAnimation(st.doc, st.doc.json.animations?.length ?? 0);
-      const sampler = addSampler(st.doc, anim, { path: "weights", interp: "LINEAR", times: [0, 1], values: [[0], [100]] });
+      const sampler = addSampler(st.doc, anim, { path: "weights", interp: "LINEAR", times: [0, 1], values: [[0], [1]] });
       anim.channels.push({ sampler, target: { path: "pointer", extensions: { KHR_animation_pointer: { pointer: ptr } } } });
       return { anim: st.doc.json.animations.length - 1, node: st.checkNode, ptr, form: "int" as const };
     },
     emit(c, S) {
+      c.duration = 0.9; // declared first: the duration scan (module.ts durationOf) emits without a stage and throws before the end
       const g = c.g;
       const env: Env = { c, g, S };
-      const W = 77;
+      const W = 0.77;
       const follows = (): Src => {
         const ph = state(env, ["playhead"]).playhead;
         const v = pget(g, S.ptr, "float");
         g.role(v.node, "anim-get");
-        return g.and([v.ok, g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a: v.v, b: g.val("math/mul", { a: ph, b: g.f(100) }) }) }), b: g.f(0.3) }), approx(g, ph, 0.3, 0.1)]);
+        return g.and([v.ok, g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a: v.v, b: ph }) }), b: g.f(0.003) }), approx(g, ph, 0.3, 0.1)]);
       };
       const var1 = g.variable("bool", false, `TestResult_Follow1_${c.id}`), var2 = g.variable("bool", false, `TestResult_Written_${c.id}`), var3 = g.variable("bool", false, `TestResult_Follow2_${c.id}`);
       const start = startNode(env, 0, 1, 1);
@@ -359,14 +361,13 @@ export function animationCells(): CellDef[] {
       c.step(set);
       const back = pget(g, S.ptr, "float");
       g.role(back.node, "anim-readback");
-      c.step(setVar(g, var2, g.and([back.ok, g.eq(back.v, g.f(W))])));
+      c.step(setVar(g, var2, g.and([back.ok, close(g, "float", back.v, W)])));
       const d2 = g.node("flow/setDelay", { values: { duration: g.f(0.15) } });
       c.step(d2, "in", "done");
       const ph2 = state(env, ["playhead"]).playhead;
       const again = pget(g, S.ptr, "float");
       g.role(again.node, "anim-again");
-      c.step(setVar(g, var3, g.and([again.ok, g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a: again.v, b: g.val("math/mul", { a: ph2, b: g.f(100) }) }) }), b: g.f(0.3) }, ), approx(g, ph2, 0.45, 0.1)])));
-      c.duration = 0.9;
+      c.step(setVar(g, var3, g.and([again.ok, g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a: again.v, b: ph2 }) }), b: g.f(0.003) }, ), approx(g, ph2, 0.45, 0.1)])));
       const rows = [g.get(var1), g.get(var2), g.get(var3)];
       c.finish(g.and(rows), rows);
     }

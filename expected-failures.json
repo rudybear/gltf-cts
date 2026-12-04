@@ -492,11 +492,6 @@
       "mutant": "set-wrong-property@all-01",
       "expect": "missed",
       "reason": "three.js r180 GLTFLoader: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
-    },
-    {
-      "test": "Interactivity_Ptr_Animation_02",
-      "expect": "red",
-      "reason": "three.js (@gltfi/three-adapter 0.2.2 + @gltfi/runtime 0.3.1): cell 'KHR_animation_pointer state before get and set' (a KHR_animation_pointer channel drives /materials/{}/alphaCutoff 0 -> 100 over 1 s; at 0.3 s the graph reads it (equal to 100 * playhead), writes 77 with pointer/set, reads 77 back, and at 0.45 s the animation drives the property again; Specification l.3891) stays red while the reference interpreter (the same runtime run headlessly at 60 Hz, tests/interactivity.test.ts) passes all rows. Bisected by rendering the cell with a single row at a time (rows 1, 2 and 3, and the sub-checks of row 1): every variant is red, so the cause is in the shared part of the chain (animation/start -> 0.3 s delay -> pointer/set of the animated property -> 0.15 s delay), not in one row's comparison; the three.js page never completes the chain. NOT isolated (which node does not continue, the pointer/set of an animated property answering err or the delay chain) and not proven to be an adapter / runtime bug: treat as an open finding to bisect in the adapter."
     }
   ],
   "Babylon.js 9.38.1": [

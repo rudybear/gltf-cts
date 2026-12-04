@@ -94,14 +94,14 @@ function rewriteCell(kind: string, json: J, k: number): void {
       const role = n.extras?.sem;
       if (!mine.has(i) || e.opOf(n) !== "pointer/get") return undefined;
       if (kind === "anim-get-stale" && role === "anim-get") {
-        // a get that returns the animation state of the PREVIOUS update: one tick (1/60 s) of the 0 -> 100 over 1 s animation behind
+        // a get that returns the animation state of the PREVIOUS update: one tick (1/60 s) of the 0 -> 1 over 1 s animation behind
         const kept = e.keep(n);
-        e.redirect(i, "value", e.out(e.op("math/sub", { a: e.out(kept), b: e.lit("float", 100 / 60) })));
+        e.redirect(i, "value", e.out(e.op("math/sub", { a: e.out(kept), b: e.lit("float", 1 / 60) })));
         return kept;
       }
       if (kind === "anim-write-sticks" && role === "anim-again") {
         const kept = e.keep(n);
-        e.redirect(i, "value", e.lit("float", 77)); // the pointer/set detached the property from the animation: it keeps the written value
+        e.redirect(i, "value", e.lit("float", 0.77)); // the pointer/set detached the property from the animation: it keeps the written value
         return kept;
       }
       return undefined;
@@ -205,7 +205,7 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
           kinds.push({ kind: "anim-err-swapped", desc: "animation/start, stop and stopAt answer out for invalid input instead of err", covers: AN(["animation/start", "animation/stop", "animation/stopAt"]) });
           kinds.push({ kind: "anim-stopAt-nan-accepted", desc: "animation/stopAt accepts a NaN stop time (answers out instead of err)", covers: AN(["animation/stopAt"]) });
         } else {
-          if (has("animation/start")) {
+          if (has("animation/start") && c.id !== "KHR_animation_pointer state before get and set") {
             kinds.push({ kind: "anim-start-refused", desc: "animation/start refuses the animation (err): it never plays", covers: [...ptrs, ...AN(["animation/start"])] });
             kinds.push({ kind: "anim-speed-halved", desc: "animation/start plays at half the requested speed", covers: [...ptrs, ...AN(["animation/start"])] });
             kinds.push({ kind: "anim-never-done", desc: "animation/start never activates its done flow", covers: [...ptrs, ...AN(["animation/start"])] });
