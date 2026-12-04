@@ -15,6 +15,7 @@ import "./basisu";
 import "./meshopt";
 import "./compressedMorphSkin";
 import "./basisuLinear";
+import "./meshQuantizationDivisor";
 import "./nodeSelectability";
 import "./nodeHoverability";
 import "./xmp";
