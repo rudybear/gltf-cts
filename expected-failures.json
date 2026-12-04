@@ -1092,6 +1092,11 @@
       "test": "Interactivity_Math_Misc_03",
       "expect": "red",
       "reason": "Babylon.js 9.38.1: math/select and math/switch of type ref (three distinct material references read with pointer/get, the result compared with ref/eq against the object that must be chosen) stay red; the same cells pass in three.js, and every other select / switch overload passes. The loader maps math/select to FlowGraphConditionalBlock and math/switch to FlowGraphDataSwitchBlock (loaders/glTF/2.0/Extensions/KHR_interactivity/declarationMapper.js l.505-520, l.1977-2000); the cause for object references is not isolated (the null-reference select / switch cells that preceded these cells passed because null equals the default whichever option is returned)."
+    },
+    {
+      "test": "Interactivity_Ptr_Animation_02",
+      "expect": "red",
+      "reason": "Babylon.js 9.38.1: cell 'KHR_animation_pointer state before get and set' (a KHR_animation_pointer channel drives a material's roughnessFactor 0 -> 1 over 1 s; at 0.3 s the graph reads it, writes 0.77 with pointer/set and reads it back, and at 0.45 s the animation drives the property again; Specification l.3891) stays red, while three.js and the reference interpreter pass all rows. Same family as the animation/start cells of Interactivity_Ptr_Animation_01 (FlowGraph animation blocks vs the harness fake clock); which row fails (animation state at get time, write read-back or re-drive) is not isolated."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
