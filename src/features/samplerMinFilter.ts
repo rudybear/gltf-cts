@@ -50,7 +50,7 @@ const FALLBACK: Record<string, string> = { NEAREST_MIPMAP_NEAREST: "NEAREST", NE
 const setMin = (f: (cur: string) => string) => (j: GltfJson): void => { for (const s of j.samplers ?? []) if (s.minFilter !== undefined) s.minFilter = GL[f(NAME[s.minFilter])]; };
 const mutants: Mutant[] = [
   {
-    id: "no-mipmaps-generated", covers: ["behaviour.mipmap-generation", "sampler.minFilter"],
+    id: "no-mipmaps-generated", covers: ["behaviour.mipmap-generation", "sampler.minFilter", "sampler.minFilter=9984", "sampler.minFilter=9985", "sampler.minFilter=9986", "sampler.minFilter=9987"],
     description: "the viewer cannot generate mipmaps and applies the spec's fallback (NEAREST_MIPMAP_* -> NEAREST, LINEAR_MIPMAP_* -> LINEAR)",
     mutate: (p) => (isMip(String(p.minFilter)) ? { ...p, sampling: samplingOf(FALLBACK[String(p.minFilter)]) } : p),
     appliesTo: (p) => isMip(String(p.minFilter)),

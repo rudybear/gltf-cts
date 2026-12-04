@@ -14,12 +14,13 @@
  * texture.imageMime  (Texture_ImageMime, G45)
  *   l.2438  "Client implementations MAY need to manually determine image media types ... the following table SHOULD be used": without a usable `mimeType` the media type is derived from the first
  *   bytes (PNG 89 50 4E 47 0D 0A 1A 0A, JPEG FF D8 FF). A SHOULD rule. The glTF `mimeType` is omitted by every image written as a `uri`; the cells make the other hints useless:
- *     data-octet-png / data-octet-jpeg  the data URI header says application/octet-stream,
- *     data-no-type-png                  the data URI header names no type (`data:;base64,...`),
- *     file-no-ext-png                   the image file has no extension (glTF folder layout),
- *     file-jpg-on-png / file-png-on-jpeg  the file extension names the OTHER format (glTF folder layout).
- *   The `file-*` cases are files only in the glTF folder layout (a viewer that opens the .gltf with its sidecar files); the GLB and embedded renditions of them carry the same bytes as a
- *   bufferView / data URI. The plate is the orange x cyan check tile of texture.image: red when the image is not decoded.
+ *     file-no-ext-png                   the image file has no extension,
+ *     file-jpg-on-png / file-png-on-jpeg  the file extension names the OTHER format (a PNG SHOULD use .png, l.2476: the SHOULD is what makes the extension unreliable).
+ *   Not tested: a data URI with a wrong or missing media type. The spec requires a data URL's mediatype to MATCH its content (l.532, l.2410), so such an image is invalid (the validator
+ *   rejects it: INVALID_URI) and belongs to a negative test, not to this module.
+ *   These cells are FILES: they exist only in the glTF folder layout (a viewer that opens the .gltf with its sidecar files). The GLB and embedded renditions (which the render harness
+ *   loads) carry the same bytes as a bufferView / data URI with the right media type, so the harness check there is plain decoding and the mutant (image not decoded) is what it proves.
+ *   The plate is the orange x cyan check tile of texture.image: red when the image is not decoded.
  */
 import { addMaterialQuad, type MatImage, type MatSpec } from "../cell/materialQuad";
 import { dataUri } from "../builder/bytes";
@@ -144,11 +145,8 @@ export const textureImageOpaque: FeatureModule = registerFeature({
 });
 
 /* ================================================================ G45 */
-interface Mime { jpeg: boolean; source: "dataUri" | "uri"; dataMime?: string; fileName?: string }
+interface Mime { jpeg: boolean; source: "uri"; fileName: string }
 export const MIMES: Record<string, Mime> = {
-  "data-octet-png": { jpeg: false, source: "dataUri", dataMime: "application/octet-stream" },
-  "data-octet-jpeg": { jpeg: true, source: "dataUri", dataMime: "application/octet-stream" },
-  "data-no-type-png": { jpeg: false, source: "dataUri", dataMime: "" },
   "file-no-ext-png": { jpeg: false, source: "uri", fileName: "atlas_png_noext" },
   "file-jpg-on-png": { jpeg: false, source: "uri", fileName: "atlas_png_as.jpg" },
   "file-png-on-jpeg": { jpeg: true, source: "uri", fileName: "atlas_jpeg_as.png" }
@@ -167,19 +165,18 @@ const mimeMutants: Mutant[] = [
 export const textureImageMime: FeatureModule = registerFeature({
   id: "texture.imageMime",
   group: "Texture_ImageMime",
-  summary: "SHOULD: without a usable mimeType the image type is derived from the first bytes: data URIs typed application/octet-stream or untyped, files without an extension or with the other format's extension.",
+  summary: "SHOULD: without a usable mimeType the image type is derived from the first bytes: image files without an extension or with the other format's extension (glTF folder layout).",
   axes: [{ name: "form", values: MIME_NAMES }],
   oracle: "uvSelect",
-  covers: ["behaviour.image-media-type-sniffed", "image.mimeType", "image.uri", "behaviour.data-uri", "behaviour.external-uri", "image.mimeType=image/png", "image.mimeType=image/jpeg"],
+  covers: ["behaviour.image-media-type-sniffed", "image.mimeType", "image.uri", "behaviour.external-uri", "image.mimeType=image/png", "image.mimeType=image/jpeg"],
   coverWhere: {
-    "image.uri": { form: MIME_NAMES.filter((n) => MIMES[n].source === "uri") },
-    "behaviour.external-uri": { form: MIME_NAMES.filter((n) => MIMES[n].source === "uri") },
-    "behaviour.data-uri": { form: MIME_NAMES.filter((n) => MIMES[n].source === "dataUri") },
+    "image.uri": { form: MIME_NAMES },
+    "behaviour.external-uri": { form: MIME_NAMES },
     "image.mimeType=image/png": { form: MIME_NAMES.filter((n) => !MIMES[n].jpeg) },
     "image.mimeType=image/jpeg": { form: MIME_NAMES.filter((n) => MIMES[n].jpeg) }
   },
   coverNotes: {
-    "behaviour.image-media-type-sniffed": "SHOULD (l.2438). The file-* cases exist as files only in the glTF folder layout; the GLB / embedded renditions (what the render harness loads) carry the same bytes as a bufferView / data URI, so they check plain decoding",
+    "behaviour.image-media-type-sniffed": "SHOULD (l.2438). The cells are image FILES, which exist only in the glTF folder layout; the GLB / embedded renditions (what the render harness loads) carry the same bytes as a bufferView / data URI with the right media type, so there the render checks plain decoding",
     "image.uri": "glTF folder layout only (see behaviour.image-media-type-sniffed)",
     "behaviour.external-uri": "glTF folder layout only (see behaviour.image-media-type-sniffed)"
   },
@@ -192,7 +189,7 @@ export const textureImageMime: FeatureModule = registerFeature({
       name: "image", center, size, layer: 1, uv0: WIN,
       material: {
         name: "image", baseColorFactor: IMAGE_FACTOR,
-        baseTex: { img: { name: m.jpeg ? "atlas_jpeg" : "atlas_png", image: imageAtlas(), format: m.jpeg ? "jpeg" : "png", source: m.source, ...(m.dataMime !== undefined ? { dataMime: m.dataMime } : {}), ...(m.fileName ? { fileName: m.fileName } : {}) }, sampler: LINEAR_CLAMP }
+        baseTex: { img: { name: m.jpeg ? "atlas_jpeg" : "atlas_png", image: imageAtlas(), format: m.jpeg ? "jpeg" : "png", source: m.source, fileName: m.fileName }, sampler: LINEAR_CLAMP }
       }
     });
     addStackMarker(cell, "image", center, size, 1, { layers: [{ id: "image", uv0: WIN, mat: { factor: IMAGE_FACTOR, tex: { image: "atlas", texCoord: 0 } } }] }, FLAT_POINTS);

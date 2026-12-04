@@ -77,6 +77,8 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // gltf-validator 2.0.0-dev.3.10 does not know KHR_texture_basisu: rejects image/ktx2 and cannot sniff KTX2.
     if ((issue.code === "VALUE_NOT_IN_LIST" || issue.code === "IMAGE_UNRECOGNIZED_FORMAT") && /KHR_texture_basisu/.test(asset))
       return "validator does not know KHR_texture_basisu / KTX2";
+    // Material_AlphaEdge cutoff-ignored: alphaCutoff on an OPAQUE / BLEND material is the behaviour under test (Specification.adoc l.2940: "The alphaCutoff property is ignored for other modes").
+    if (issue.code === "MATERIAL_ALPHA_CUTOFF_INVALID_MODE" && /Material_AlphaEdge/.test(asset)) return "alphaCutoff outside MASK must be ignored (spec l.2940): the behaviour under test";
     // Interactivity_Ptr_Animation tests animation/start on KHR_animation_pointer channels, which the validator only partially validates.
     if (issue.code === "INCOMPLETE_EXTENSION_SUPPORT" && /Interactivity_Ptr_Animation/.test(asset)) return "validator validates KHR_animation_pointer only partially";
     // Skin_MeshNode: a skinned primitive ignores the transform of its mesh node and of that node's ancestors (Specification.adoc

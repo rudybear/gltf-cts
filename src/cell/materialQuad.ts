@@ -20,9 +20,8 @@ export interface MatImage {
   source?: DocImage["source"];
   /** Pre-encoded file bytes (written as they are, `format` only names the media type): fixtures of the image decoders (PNG colour types, embedded colour data, Exif). */
   bytes?: Uint8Array;
-  /** Sidecar file name in the `glTF` layout and the data URI header media type (see DocImage): fixtures of the media type derived from the first bytes. */
+  /** Sidecar file name in the `glTF` layout (see DocImage): fixtures of the media type derived from the first bytes. */
   fileName?: string;
-  dataMime?: string;
 }
 export interface TexSlot {
   img: MatImage;
@@ -93,7 +92,7 @@ function imageIndex(scene: SceneBuilder, m: MatImage): number {
   const c = cachesOf(scene);
   const jpeg = m.format === "jpeg";
   const bytes = m.bytes ?? (jpeg ? encodeJpeg(m.image, 92, m.jpeg) : encodePng(m.image));
-  const key = `${sha256hex(bytes)}:${m.source ?? ""}:${m.fileName ?? ""}:${m.dataMime ?? ""}`;
+  const key = `${sha256hex(bytes)}:${m.source ?? ""}:${m.fileName ?? ""}`;
   const hit = c.images.get(key);
   if (hit !== undefined) return hit;
   let n = m.name;
@@ -101,7 +100,6 @@ function imageIndex(scene: SceneBuilder, m: MatImage): number {
   c.names.add(n);
   const idx = scene.doc.addImage(n, bytes, jpeg ? "image/jpeg" : "image/png", m.source);
   if (m.fileName !== undefined) scene.doc.images[idx].fileName = m.fileName;
-  if (m.dataMime !== undefined) scene.doc.images[idx].dataMime = m.dataMime;
   c.images.set(key, idx);
   return idx;
 }

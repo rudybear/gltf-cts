@@ -102,7 +102,7 @@ const effective = (mutate: (p: Params) => Params) => (p: Params): boolean => {
 };
 const mutants: Mutant[] = defs.map((d) => ({
   id: d.id, description: d.description,
-  covers: ["sampler.wrapS", "sampler.wrapT", "behaviour.wrap-negative-coordinates"],
+  covers: ["sampler.wrapS", "sampler.wrapT", "behaviour.wrap-negative-coordinates", "behaviour.npot-texture-wrap"],
   mutate: (p) => (effective(d.mutate)(p) ? d.mutate(p) : p),
   appliesTo: effective(d.mutate),
   rewrite: (json, p) => rewriteSampler(json, d.mutate(p))

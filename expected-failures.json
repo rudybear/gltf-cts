@@ -1213,12 +1213,6 @@
       "test": "Mesh_MorphNormals_01",
       "expect": "order-dependent",
       "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page."
-    },
-    {
-      "featureId": "texture.imageMime",
-      "where": "form=data-octet-png,data-octet-jpeg",
-      "expect": "load-error",
-      "reason": "SHOULD rule (spec l.2438: without a usable mimeType the media type SHOULD be derived from the first bytes). For an image given as a data URI the Sample Renderer takes the media type from the URI header: node_modules/@khronosgroup/gltf-viewer/dist/gltf-viewer.module.js l.73698-73700 (`const { bytes, mimeType } = await resolver.resolve(this.uri); if (this.mimeType === void 0) this.setMimetypeFromFilename(this.uri, mimeType);`) with the header type from l.86704 (`meta.split(';')[0] || void 0`), so `data:application/octet-stream;base64,...` sets mimeType = application/octet-stream. setImageFromBytes (l.73726-73755) only sniffs the first bytes when mimeType is still undefined (l.73727), so it reaches `console.error('Unsupported image type ' + this.mimeType)` and the texture is never loaded. An untyped header (`data:;base64,`) leaves mimeType undefined and IS sniffed (data-no-type-png passes); three.js and Babylon.js decode all six cells."
     }
   ]
 }

@@ -118,7 +118,7 @@ describe("Texture_ImageOpaque (texture.imageOpaque)", () => {
 describe("Texture_ImageMime (texture.imageMime)", () => {
   it("correct reading green; the viewer that cannot type the image shows red", () => {
     const { valid } = proveModule("texture.imageMime");
-    expect(valid.length).toBe(6);
+    expect(valid.length).toBe(3);
   });
 });
 
