@@ -25,6 +25,8 @@ export interface EvalOptions {
   applyMeshNodeToSkinned?: boolean;
   /** Viewer expresses joints relative to the skeleton root node. */
   skeletonRelative?: boolean;
+  /** Viewer supports only this many JOINTS_n / WEIGHTS_n sets (default: all; the spec lets a client support a single set). */
+  skinSets?: number;
   /** Camera tests (cameraEval.ts): viewer keeps the camera node's scale in the view matrix (the spec derives it from rotation and translation only). */
   viewKeepsScale?: boolean;
   /** Animation time in seconds: node TRS / morph weights are those of every animation at this time (default: rest pose). */
@@ -218,16 +220,18 @@ export function evaluate(json: any, opts: EvalOptions = {}): EvalResult {
         const ibm = skin.inverseBindMatrices !== undefined ? readAccessor(json, bufs, skin.inverseBindMatrices) : undefined;
         const skel = opts.skeletonRelative && skin.skeleton !== undefined ? invert(world(skin.skeleton)) : identity();
         const jm: Mat4[] = skin.joints.map((j: number, k: number) => mul(skel, mul(world(j), ibm ? ibm[k] : identity())));
-        const J = readAccessor(json, bufs, attrs.JOINTS_0);
-        const W = readAccessor(json, bufs, attrs.WEIGHTS_0);
+        const sets: { J: number[][]; W: number[][] }[] = [];
+        for (let n = 0; n < (opts.skinSets ?? 8) && attrs[`JOINTS_${n}`] !== undefined && attrs[`WEIGHTS_${n}`] !== undefined; n++)
+          sets.push({ J: readAccessor(json, bufs, attrs[`JOINTS_${n}`]), W: readAccessor(json, bufs, attrs[`WEIGHTS_${n}`]) });
         wpos = pos.map((v, i) => {
           const acc: Vec3 = [0, 0, 0];
-          for (let k = 0; k < 4; k++) {
-            const w = W[i][k];
-            if (!w) continue;
-            const q = transformPoint(jm[J[i][k]] ?? identity(), v);
-            for (let c = 0; c < 3; c++) acc[c] += w * q[c];
-          }
+          for (const { J, W } of sets)
+            for (let k = 0; k < 4; k++) {
+              const w = W[i][k];
+              if (!w) continue;
+              const q = transformPoint(jm[J[i][k]] ?? identity(), v);
+              for (let c = 0; c < 3; c++) acc[c] += w * q[c];
+            }
           return opts.applyMeshNodeToSkinned ? transformPoint(nodeWorld, acc) : acc;
         });
         // winding of a skinned primitive (spec l.2254-2257): determinant of the `skeleton` node's global transform, else of the

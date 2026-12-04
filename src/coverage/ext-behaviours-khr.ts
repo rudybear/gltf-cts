@@ -200,6 +200,7 @@ export const KHR_BEHAVIOURS: SpecItem[] = [
   eb("KHR_node_visibility", "hidden-node-not-rendered", "Nodes", "A node with visible=false draws none of its visual content (meshes, lights, points, particles, and so on)", "README.md l.26"),
   eb("KHR_node_visibility", "inherited-by-descendants", "Nodes", "A node shows only if it and every ancestor are visible, so hiding a parent hides the whole subtree", "README.md l.32"),
   eb("KHR_node_visibility", "child-cannot-override-hidden-parent", "Nodes", "Setting visible=true on a child does not reveal it under a hidden ancestor", "README.md l.32"),
+  eb("KHR_node_visibility", "hidden-joint-keeps-driven-skin", "Nodes", "A hidden joint (or skeleton root) hides what is attached below it, not the skinned mesh on another node that it drives (derived from README l.24: visible covers a node and its children)", "README.md l.24"),
   eb("KHR_node_visibility", "visibility-keeps-cameras", "Nodes", "Hiding a node leaves cameras on it working", "README.md l.26"),
   eb("KHR_node_visibility", "visibility-keeps-interactivity", "Nodes", "Hiding a node does not change its selectability or hoverability", "README.md l.26", { testable: false, note: "pointer/selection state is not observable in a still render" }),
   eb("KHR_node_visibility", "pointer-mutable", "Nodes", "visible is exposed as the mutable boolean /nodes/{}/extensions/KHR_node_visibility/visible for pointer animation and interactivity", "README.md l.24, l.55-61"),
