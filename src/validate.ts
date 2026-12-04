@@ -91,6 +91,10 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // skin attributes are then ignored and the mesh is drawn rigidly under the node rule (spec l.2205, l.2176).
     if (issue.code === "NODE_SKINNED_MESH_WITHOUT_SKIN" && /Skin_Winding|Mesh_Instancing/.test(asset))
       return "a mesh with skin attributes instantiated without `skin` is rigid (spec l.2205): the behaviour under test";
+    // Material_FurnaceGates gate vol-no-trans (its permutation index; tests/pbrGates.test.ts checks that it is this one): a volume WITHOUT a transmission extension is the behaviour under test
+    // (KHR_materials_volume README l.41, l.71: the volume only matters when another extension lets light into the surface, so the plate must stay opaque).
+    if (issue.code === "KHR_MATERIALS_VOLUME_NO_TRANSMISSION" && /Material_FurnaceGates_10/.test(asset))
+      return "a volume without transmission must have no effect (volume README l.41, l.71): the behaviour under test";
     return undefined;
   }
   return undefined;

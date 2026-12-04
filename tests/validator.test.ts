@@ -13,9 +13,10 @@ describe("gltf-validator over the generated suite", () => {
       // Allowed INFOs: UNUSED_MESH_WEIGHTS is inherent to the Mesh_Morph "node.weights override
       // mesh.weights" cases; UNUSED_OBJECT comes from the intentional TEXCOORD decoys in Material_Base (and the unreferenced decoy node of Extensions_Unknown); UNSUPPORTED_EXTENSION is the
       // UNUSED_MESH_TANGENT on Material_Anisotropy / Material_Clearcoat: the specs require tangents (anisotropy l.76, coat normal l.80) although the validator only sees a normal texture as a use;
+      // Material_LightGates: the iridescence gates ir-thick-max / ir-thick-minmax set a thickness minimum without a thickness texture on purpose (README l.86, l.88: the maximum is used, the minimum MAY exceed it);
       // INCOMPLETE_EXTENSION_SUPPORT: gltf-validator reports that it only partially validates KHR_animation_pointer (its pointers are not checked against the object model).
       // validator saying it cannot validate the made-up CTS_* extensions of Extensions_Unknown / Extensions_Required, which is the point of those tests.
-      expect(r.infos.filter((i) => i.code !== "UNUSED_MESH_WEIGHTS" && i.code !== "UNUSED_OBJECT" && i.code !== "UNSUPPORTED_EXTENSION" && i.code !== "INCOMPLETE_EXTENSION_SUPPORT" && !(i.code === "NODE_EMPTY" && /Interactivity_/.test(r.name)) && (i.code !== "UNUSED_MESH_TANGENT" || !/(Material_(Anisotropy|Clearcoat)|Interactivity_Ptr_)/.test(r.name))), r.name).toEqual([]);
+      expect(r.infos.filter((i) => i.code !== "UNUSED_MESH_WEIGHTS" && i.code !== "UNUSED_OBJECT" && i.code !== "UNSUPPORTED_EXTENSION" && i.code !== "INCOMPLETE_EXTENSION_SUPPORT" && !(i.code === "NODE_EMPTY" && /Interactivity_/.test(r.name)) && (i.code !== "UNUSED_MESH_TANGENT" || !/(Material_(Anisotropy|Clearcoat|LightGates)|Interactivity_Ptr_)/.test(r.name)) && !(i.code === "KHR_MATERIALS_IRIDESCENCE_THICKNESS_RANGE_WITHOUT_TEXTURE" && /Material_LightGates/.test(r.name))), r.name).toEqual([]);
     }
   }, 120_000);
 });
