@@ -54,6 +54,8 @@ const UNTESTABLE: Record<string, string> = {
   "bufferView.target": "optional hint (GPU buffer binding); the spec lets viewers ignore it and every asset must render without it",
   "bufferView.target=34962": "optional hint (ARRAY_BUFFER); see bufferView.target",
   "bufferView.target=34963": "optional hint (ELEMENT_ARRAY_BUFFER); see bufferView.target",
+  "accessor.type=MAT2": "no consumer: no core attribute semantic (Specification.adoc l.1664-1680), skin inverseBindMatrices (MAT4) or animation output uses MAT2; it can only carry an application-specific _ATTRIBUTE (l.1650) that a viewer ignores. The padded element size (l.1285-1296) is exercised as a load test by accessor.matrix",
+  "accessor.type=MAT3": "no consumer: no core attribute semantic (Specification.adoc l.1664-1680), skin inverseBindMatrices (MAT4) or animation output uses MAT3; it can only carry an application-specific _ATTRIBUTE (l.1650) that a viewer ignores. The padded element size (l.1285-1296) is exercised as a load test by accessor.matrix",
   "glTFProperty.extras": "application-specific data, not visually testable"
 };
 const ATTRIBUTES = ["POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0", "JOINTS_0", "WEIGHTS_0"];

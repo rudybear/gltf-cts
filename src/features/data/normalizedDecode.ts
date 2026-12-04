@@ -45,7 +45,7 @@ export const accessorNormalizedDecode: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   covers: ["behaviour.normalized-integer-decoding", "behaviour.normalized-decode-exact", "accessor.normalized", "animation.sampler.output"],
-  coverWhere: { "behaviour.normalized-decode-exact": "implicit", "accessor.normalized": "implicit", "animation.sampler.output": "implicit" },
+  coverWhere: { "accessor.normalized": "implicit", "animation.sampler.output": "implicit" },
   times: () => [0.5],
   build(p: Params, cell) {
     const doc = cell.scene.doc;
@@ -81,12 +81,14 @@ export const accessorNormalizedDecode: FeatureModule = registerFeature({
   mutants: [
     mutant({
       id: "normalized-divisor-power-of-two",
+      covers: ["behaviour.normalized-integer-decoding", "behaviour.normalized-decode-exact"],
       description: "Viewer divides by 128 / 256 / 32768 / 65536 instead of 127 / 255 / 32767 / 65535 (a common mistake: the maximum code no longer gives 1.0)",
       effective: (p) => p.value !== "min",
       rewrite: (j, p) => rewriteWeights(j, p, (o, c) => c / OUTPUTS[o].divWrong)
     }),
     mutant({
       id: "normalized-no-clamp",
+      covers: ["behaviour.normalized-integer-decoding", "behaviour.normalized-decode-exact"],
       description: "Viewer does not clamp snorm values at -1: -128 decodes to -128 / 127 = -1.0079 (-32768 to -1.00003)",
       effective: (p) => p.value === "min",
       rewrite: (j, p) => rewriteWeights(j, p, (o, c) => c / OUTPUTS[o].div)

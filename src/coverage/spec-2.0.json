@@ -210,14 +210,18 @@
    "schema": "accessor.schema.json",
    "title": "type: 2x2 Matrix",
    "kind": "enum",
-   "area": "Accessors & Buffers"
+   "area": "Accessors & Buffers",
+   "testable": false,
+   "note": "no consumer: no core attribute semantic (Specification.adoc l.1664-1680), skin inverseBindMatrices (MAT4) or animation output uses MAT2; it can only carry an application-specific _ATTRIBUTE (l.1650) that a viewer ignores. The padded element size (l.1285-1296) is exercised as a load test by accessor.matrix"
   },
   {
    "id": "accessor.type=MAT3",
    "schema": "accessor.schema.json",
    "title": "type: 3x3 Matrix",
    "kind": "enum",
-   "area": "Accessors & Buffers"
+   "area": "Accessors & Buffers",
+   "testable": false,
+   "note": "no consumer: no core attribute semantic (Specification.adoc l.1664-1680), skin inverseBindMatrices (MAT4) or animation output uses MAT3; it can only carry an application-specific _ATTRIBUTE (l.1650) that a viewer ignores. The padded element size (l.1285-1296) is exercised as a load test by accessor.matrix"
   },
   {
    "id": "accessor.type=MAT4",

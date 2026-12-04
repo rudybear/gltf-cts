@@ -80,7 +80,7 @@ describe("Material_Shared (material.shared)", () => {
 describe("Texture_MinFilter (sampler.minFilter)", () => {
   it("correct reading green; the un-mipmapped / averaged readings show red", () => {
     const { valid } = proveModule("sampler.minFilter");
-    expect(valid.length).toBe(5);
+    expect(valid.length).toBe(6);
   });
 });
 

@@ -12,6 +12,9 @@
  * as the BIN chunk) and the indices stay in buffer 0. The first byte of buffer 1 is the first vertex
  * view, which is the only way to get a bufferView byteOffset of exactly 0 in this suite (buffer 0
  * always starts with the backplate), so viewOffset=zero requires buffers=2.
+ *
+ * accessor.bufferView / accessor.count are isolated by two more mutants: the POSITION accessor read without its bufferView (all zeros: the plate collapses) and the index
+ * accessor's count truncated 6 -> 3 (one triangle of the plate is missing). Every mutant lists the ids it breaks (`covers`).
  */
 import { f32 } from "../../builder/bytes";
 import { CT } from "../../builder/doc";
@@ -64,8 +67,6 @@ export const bufferLayout: FeatureModule = registerFeature({
     "bufferView.buffer": { buffers: ["2"] },
     "buffer.uri": { buffers: ["2"] },
     "behaviour.data-uri": { buffers: ["2"] },
-    "accessor.bufferView": "implicit",
-    "accessor.count": "implicit",
     "bufferView.byteLength": "implicit",
     "buffer.byteLength": "implicit",
     "bufferView.target": "implicit",
@@ -146,18 +147,21 @@ export const bufferLayout: FeatureModule = registerFeature({
   mutants: [
     mutant({
       id: "ignores-byteStride",
+      covers: ["bufferView.byteStride"],
       description: "Viewer ignores bufferView.byteStride and reads interleaved vertex data as tightly packed",
       effective: (p) => p.layout === "interleaved",
       rewrite: (j) => j.bufferViews.forEach((v: any) => delete v.byteStride) // eslint-disable-line @typescript-eslint/no-explicit-any
     }),
     mutant({
       id: "ignores-accessor-byteOffset",
+      covers: ["accessor.byteOffset"],
       description: "Viewer ignores accessor.byteOffset (attributes inside an interleaved view, or after leading junk, are read from the view start)",
       effective: (p) => p.accessorOffset === "nonzero" || p.layout === "interleaved",
       rewrite: (j) => j.accessors.forEach((a: any) => delete a.byteOffset) // eslint-disable-line @typescript-eslint/no-explicit-any
     }),
     mutant({
       id: "ignores-bufferView-byteOffset",
+      covers: ["bufferView.byteOffset"],
       description: "Viewer ignores bufferView.byteOffset and reads the ✓ plate's views from the start of their buffer",
       effective: () => true,
       rewrite: (j) =>
@@ -167,9 +171,30 @@ export const bufferLayout: FeatureModule = registerFeature({
     }),
     mutant({
       id: "ignores-buffer-index",
+      covers: ["bufferView.buffer", "buffer.uri", "behaviour.data-uri"],
       description: "Viewer reads every bufferView from buffer 0 (ignores bufferView.buffer)",
       effective: (p) => p.buffers === 2,
       rewrite: (j) => j.bufferViews.forEach((v: any) => (v.buffer = 0)) // eslint-disable-line @typescript-eslint/no-explicit-any
+    }),
+    mutant({
+      id: "ignores-accessor-bufferView",
+      covers: ["accessor.bufferView"],
+      description: "Viewer ignores accessor.bufferView on the plate's POSITION accessor and treats it as storage-less (all zeros): the plate collapses to a point and the X shows",
+      effective: () => true,
+      rewrite: (j) =>
+        forCheckPrims(j, (pr) => {
+          delete j.accessors[pr.attributes.POSITION].bufferView;
+        })
+    }),
+    mutant({
+      id: "truncates-accessor-count",
+      covers: ["accessor.count"],
+      description: "Viewer reads only the first half of the index accessor (count 6 -> 3): one triangle of the plate is missing and the X shows through",
+      effective: () => true,
+      rewrite: (j) =>
+        forCheckPrims(j, (pr) => {
+          j.accessors[pr.indices].count = 3;
+        })
     })
   ]
 });

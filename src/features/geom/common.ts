@@ -183,6 +183,8 @@ export interface MutantSpec {
   description: string;
   /** Does this wrong viewer change what the cell shows for these parameters? */
   effective(p: Params): boolean;
+  /** Spec ids this mutant breaks (see Mutant.covers); omit to count it for every id of the module. */
+  covers?: string[];
   rewrite?(json: any, p: Params): void; // eslint-disable-line @typescript-eslint/no-explicit-any
   evalOptions?: EvalOptions;
 }
@@ -195,6 +197,7 @@ export function mutant(s: MutantSpec): Mutant {
   return {
     id: s.id,
     description: s.description,
+    ...(s.covers ? { covers: s.covers } : {}),
     mutate: (p) => (s.effective(p) ? { ...p, viewer: s.id } : p),
     rewrite: s.rewrite,
     evalOptions: s.evalOptions

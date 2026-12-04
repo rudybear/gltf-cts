@@ -49,7 +49,7 @@ describe("coverage matrix", () => {
   it("is honest: strong status needs a self-verifying oracle and a red mutant; goldenOnly / comparePair are weak", () => {
     for (const i of r.items.filter((x) => x.status === "covered" && x.covers.length))
       expect(i.covers.some((c) => c.status === "covered" && c.mutants.red > 0), i.id).toBe(true);
-    expect(byId("mesh.primitive.mode=POINTS").status).toBe("weak");
+    expect(byId("mesh.primitive.mode=POINTS").status).toBe("covered"); // mesh.primitiveModeGate (dense field over a red plate); mesh.primitiveMode stays golden-only
     expect(byId("mesh.primitive.mode=TRIANGLE_FAN").status).toBe("covered");
     expect(byId("material.normalTextureInfo.scale").status).toBe("covered"); // lit.normalScale (asset-light plates); material.pbr is the comparePair
     expect(byId("sampler.wrapS=33648").status).toBe("covered");
@@ -60,11 +60,11 @@ describe("coverage matrix", () => {
     // NORMAL / TANGENT morph were lit comparePairs (weak); the self-verifying lit plates of mesh.morphInitLit / morphPartial / morphNormals (issue #301) cover them
     for (const id of ["mesh.primitive.targets", "mesh.primitive.targets=NORMAL", "mesh.primitive.targets=TANGENT", "behaviour.morph-color-clamp-after-sum", "behaviour.morph-normals-flat-when-absent", "behaviour.morph-tangents-ignored-without-normals"])
       expect(byId(id).status, id).toBe("covered");
-    expect(byId("accessor.type=MAT3").status).toBe("weak"); // loads-and-shows only
+    expect(byId("accessor.type=MAT3").status).toBe("na"); // no consumer: only an application-specific attribute can carry it (accessor.matrix is a load test)
     expect(byId("animation.sampler.interpolation=CUBICSPLINE").status).toBe("covered");
     expect(byId("camera.perspective.yfov").status).toBe("covered"); // camera tests: render through the asset's camera
     expect(byId("asset.generator").status).toBe("na");
-    expect(byId("behaviour.default-material").status).toBe("weak"); // lit comparePair only
+    expect(byId("behaviour.default-material").status).toBe("covered"); // material.litGates (metal is green, a matte default clips); material.default is the comparePair
     expect(byId("glTF.extensionsRequired").status).toBe("covered"); // mustRefuse + render-verified mutant
     expect(byId("behaviour.glb-container").status).toBe("covered");
     expect(byId("bufferView.target").status).toBe("na");
