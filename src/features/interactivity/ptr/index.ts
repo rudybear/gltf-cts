@@ -3,6 +3,7 @@ import { defineGridModule as defineGrid, chunk } from "../module";
 import type { GridModuleSpec } from "../module";
 import { MAX_CELLS } from "../asset";
 import { ptrMutants } from "./mutants";
+const STATE_CELL = "KHR_animation_pointer state before get and set";
 const sets = (s: GridModuleSpec): string[] =>
   (s.groups ? s.groups.flatMap((g) => chunk(g.cells(), MAX_CELLS)) : chunk(s.cells(), MAX_CELLS)).map((_, i) => String(i + 1).padStart(2, "0"));
 const defineGridModule = (s: GridModuleSpec) => defineGrid({ ...s, mutants: (setCells) => ptrMutants(setCells, sets(s)) });
@@ -14,10 +15,11 @@ import { materialCells } from "./materials";
 import { ownCells } from "./own";
 import { cameraCells } from "./cameras";
 import { animationCells } from "./animation";
-import { interpCells } from "./interp";
+import { interpCells, slerpCells } from "./interp";
 import { pairCell, type PairDef } from "./pairs";
-import { clearcoatPairs, iridescencePairs, lightPairs, miscPairs, sheenPairs, specularPairs, volumePairs } from "./pairTables";
+import { volumePairs } from "./pairTables";
 import { gateCell } from "./gates";
+import { anisotropyGates, anisotropyRotationGates, iridescenceCrossGates, iridescencePresentGates } from "./gateTablesLit";
 import { P } from "./kit";
 import { clearcoatGates, clearcoatScaleGates, iorGates, lightGates, sheenGates, pbrEmissive, pbrFurnace, pbrNormal, pbrPeak, specularGates, ttEmissive, ttFurnace, ttNormal, volumeGates } from "./gateTables";
 
@@ -51,8 +53,6 @@ export const interactivityPtrMaterials = defineGridModule({
 const noGate = (defs: () => PairDef[], why: string): Record<string, string> => Object.fromEntries(defs().flatMap((d) => d.tmpl.map((t) => [P(t), why])));
 const pairModule = (id: string, group: string, summary: string, defs: () => PairDef[], lighting: "env" | "furnace" | "lit" | undefined, extra: string[], why?: string) =>
   defineGridModule({ id, group, summary, cells: () => defs().map(pairCell), lighting, extraExtensions: extra, ...(why ? { coverNotes: noGate(defs, why) } : {}) });
-const WHY_IRIDESCENCE = "no engine-independent binary visible effect: the thin-film reflectance at normal incidence varies by at most 11x (about 5x once band-limited to the three colour channels) while the gamma-encoded green / red classification needs a swing of about 30x between the two states";
-const WHY_ANISOTROPY = "no engine-independent binary visible effect: strength changes the specular peak by at most 1/alpha and the direction (rotation, texture) only moves the highlight, which needs an off-axis light and a lobe narrow enough that engines that take the view vector from the camera position disagree";
 const WHY_DISPERSION = "dispersion only adds colour fringes at the silhouette of a refracting volume: no uniform region of the probe changes between a green and a not-green class";
 export const interactivityPtrPbr = defineGridModule({
   id: "interactivity.ptr.pbr", group: "Interactivity_Ptr_Pbr",
@@ -75,7 +75,20 @@ export const interactivityPtrClearcoat = defineGridModule({
   groups: [{ cells: () => clearcoatGates().map(gateCell), lighting: "asset" }, { cells: () => clearcoatScaleGates().map(gateCell), lighting: "asset" }],
   extraExtensions: ["KHR_materials_clearcoat", "KHR_texture_transform", "KHR_lights_punctual"]
 });
-export const interactivityPtrIridescence = pairModule("interactivity.ptr.iridescence", "Interactivity_Ptr_Iridescence", "KHR_materials_iridescence pointers (factor, ior, thickness min / max, texture transforms).", iridescencePairs, "env", ["KHR_materials_iridescence", "KHR_texture_transform"], WHY_IRIDESCENCE);
+export const interactivityPtrIridescence = defineGridModule({
+  id: "interactivity.ptr.iridescence", group: "Interactivity_Ptr_Iridescence",
+  summary: "KHR_materials_iridescence pointers (factor, ior, thickness min / max, textures and their texture transforms): self-verifying probes under directional lights (a thin film of ior 5 lifts the reflectance of a glossy dielectric about 20 times: one green light over a red bed for factor / ior / texture, a red and a green light whose reflectance the film thickness decides for thickness min / max / texture).",
+  cells: () => [...iridescencePresentGates(), ...iridescenceCrossGates()].map(gateCell),
+  // one asset per group: engines with a known gap in one property (Babylon: factor 0 at load, Sample Renderer: texture transforms of extension textures) fail only that asset
+  groups: [
+    { cells: () => iridescencePresentGates().filter((d) => d.id.endsWith("/iridescenceFactor")).map(gateCell), lighting: "asset" },
+    { cells: () => iridescencePresentGates().filter((d) => d.id.endsWith("/iridescenceIor")).map(gateCell), lighting: "asset" },
+    { cells: () => iridescencePresentGates().filter((d) => d.id.includes("/iridescenceTexture")).map(gateCell), lighting: "asset" },
+    { cells: () => iridescenceCrossGates().filter((d) => !d.id.includes("/iridescenceThicknessTexture")).map(gateCell), lighting: "asset" },
+    { cells: () => iridescenceCrossGates().filter((d) => d.id.includes("/iridescenceThicknessTexture")).map(gateCell), lighting: "asset" }
+  ],
+  extraExtensions: ["KHR_materials_iridescence", "KHR_texture_transform", "KHR_lights_punctual"]
+});
 export const interactivityPtrSheen = defineGridModule({
   id: "interactivity.ptr.sheen", group: "Interactivity_Ptr_Sheen",
   summary: "KHR_materials_sheen pointers (colour, roughness, textures and their texture transforms): self-verifying probes under a white directional light at 75 degrees (a green sheen shows green on the dark-red tint, a red sheen or none shows red).",
@@ -90,11 +103,15 @@ export const interactivityPtrSpecular = defineGridModule({
 });
 export const interactivityPtrMisc = defineGridModule({
   id: "interactivity.ptr.misc", group: "Interactivity_Ptr_Misc",
-  summary: "KHR_materials_ior (self-verifying specular-peak probe: ior 1 has F0 0, 1.5 shows the green peak) and KHR_materials_anisotropy pointers (pair comparison under the softbox environment).",
-  cells: () => [...iorGates().map(gateCell), ...miscPairs().filter((d) => !d.id.includes("ior")).map(pairCell)],
-  groups: [{ cells: () => iorGates().map(gateCell), lighting: "asset" }, { cells: () => miscPairs().filter((d) => !d.id.includes("ior")).map(pairCell), lighting: "env" }],
-  extraExtensions: ["KHR_materials_ior", "KHR_materials_anisotropy", "KHR_texture_transform", "KHR_lights_punctual"],
-  coverNotes: noGate(() => miscPairs().filter((d) => !d.id.includes("ior")), WHY_ANISOTROPY)
+  summary: "KHR_materials_ior (specular-peak probe: ior 1 has F0 0, 1.5 shows the green peak) and KHR_materials_anisotropy pointers (strength, rotation, texture and its transforms): self-verifying probes under a green and a red directional light whose highlight directions differ by 90 degrees (the lobe stretched along the written direction shows the green light).",
+  cells: () => [...iorGates(), ...anisotropyGates(), ...anisotropyRotationGates()].map(gateCell),
+  groups: [
+    { cells: () => iorGates().map(gateCell), lighting: "asset" },
+    { cells: () => anisotropyGates().filter((d) => !d.id.includes("/anisotropyTexture")).map(gateCell), lighting: "asset" },
+    { cells: () => anisotropyGates().filter((d) => d.id.includes("/anisotropyTexture")).map(gateCell), lighting: "asset" },
+    { cells: () => anisotropyRotationGates().map(gateCell), lighting: "asset" }
+  ],
+  extraExtensions: ["KHR_materials_ior", "KHR_materials_anisotropy", "KHR_texture_transform", "KHR_lights_punctual"]
 });
 export const interactivityPtrVolume = defineGridModule({
   id: "interactivity.ptr.volume", group: "Interactivity_Ptr_Volume",
@@ -121,7 +138,8 @@ export const interactivityPtrOwn = defineGridModule({
 export const interactivityPtrInterpolate = defineGridModule({
   id: "interactivity.ptr.interpolate", group: "Interactivity_Ptr_Interpolate",
   summary: "pointer/interpolate: node translation / scale / rotation (slerp), alphaCutoff, baseColorFactor and emissiveFactor interpolated with cubic Bezier easings (smooth, linear, out) checked against the closed-form easing tick by tick, `done` timing, exact final value, and the err flow for invalid durations, control points, read-only and unresolvable pointers.",
-  cells: interpCells
+  cells: () => [...interpCells(), ...slerpCells()],
+  groups: [{ cells: interpCells }, { cells: slerpCells }]
 });
 
 export const interactivityPtrCameras = defineGridModule({
@@ -134,5 +152,7 @@ export const interactivityPtrAnimation = defineGridModule({
   id: "interactivity.ptr.animation", group: "Interactivity_Ptr_Animation",
   summary: "animation/start (speed, start / end time, reverse, loop with end = Infinity, restart), animation/stop, animation/stopAt, their err flows, the animation state pointers (isPlaying, minTime, maxTime, playhead, virtualPlayhead; [i] and {r} templates) and KHR_animation_pointer channels animating material properties while the graph reads them.",
   cells: animationCells,
+  // its own asset: the three.js adapter does not return the animation state at get time (expected-failures.json), the other cells stay asserted
+  groups: [{ cells: () => animationCells().filter((c) => c.id !== STATE_CELL) }, { cells: () => animationCells().filter((c) => c.id === STATE_CELL) }],
   extraExtensions: ["KHR_animation_pointer"]
 });

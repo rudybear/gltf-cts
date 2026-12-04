@@ -65,10 +65,10 @@ const EASE: { id: string; y1: number; y2: number; q: (g: GraphBuilder, t: Src) =
 
 const setVar = (g: GraphBuilder, v: number, e: Src): number => g.node("variable/set", { config: { variables: [v] }, values: { [String(v)]: e } });
 
-function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR): CellDef {
+function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR, tolerance = TOL, idOverride?: string): CellDef {
   return {
-    id: `pointer/interpolate ${fx.id} ${ease.id}`, label: [`interpolate ${fx.id}`.slice(0, 24), `${ease.id} ease, ${dur} s`], covers: [...PTR_NODES, N("pointer/interpolate"), N("pointer/interpolate.config:pointer"), N("pointer/interpolate.config:type"), N("event/onTick"), N("math/quatAngleBetween"), P(fx.tmpl)],
-    spec: `${SPEC} l.4164-4276: interpolates ${fx.tmpl} to the target over ${dur} s with the cubic Bezier p1 = (1/3, ${ease.y1.toFixed(3)}), p2 = (2/3, ${ease.y2.toFixed(3)}); progress follows the closed-form easing within ${TOL}, \`done\` after the duration, the property ends exactly on the target (l.4262-4267)`,
+    id: idOverride ?? `pointer/interpolate ${fx.id} ${ease.id}`, label: [`interpolate ${fx.id}`.slice(0, 24), `${ease.id} ease, ${dur} s`], covers: [...PTR_NODES, N("pointer/interpolate"), N("pointer/interpolate.config:pointer"), N("pointer/interpolate.config:type"), N("event/onTick"), N("math/quatAngleBetween"), P(fx.tmpl)],
+    spec: `${SPEC} l.4164-4276: interpolates ${fx.tmpl} to the target over ${dur} s with the cubic Bezier p1 = (1/3, ${ease.y1.toFixed(3)}), p2 = (2/3, ${ease.y2.toFixed(3)}); progress follows the closed-form easing within ${tolerance}, \`done\` after the duration, the property ends exactly on the target (l.4262-4267)`,
     stage: (st) => ({ ...fx.stage(st), rest: fx.rest(st.center), pass: fx.pass(st.center), uses: fx.uses }),
     emit(c, S) {
       c.duration = dur + 0.6;
@@ -104,7 +104,7 @@ function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR): CellDef {
       c.setTails([{ node: wait, socket: "done" }]);
       const fin = pget(g, S.ptr, fx.sig);
       const rows = [
-        g.not(g.get(errFired)), g.val("math/le", { a: g.get(maxErr), b: g.f(TOL) }),
+        g.not(g.get(errFired)), g.val("math/le", { a: g.get(maxErr), b: g.f(tolerance) }),
         g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a: g.get(doneAt), b: g.f(dur) }) }), b: g.f(0.12) }),
         g.and([fin.ok, close(g, fx.sig, fin.v, S.pass)])
       ];
@@ -160,4 +160,13 @@ export function interpCells(): CellDef[] {
     ...FX.filter((f) => f.id !== "translation").map((f) => interpCell(f, EASE[0])),
     errCell()
   ];
+}
+
+/**
+ * Rotation interpolated with slerp, judged tightly (l.4270: quaternions use slerp). A normalised linear interpolation (nlerp) of a 90 degree rotation deviates from the
+ * constant angular speed of slerp by up to 0.046 of the progress at 25 % / 75 %, which the 0.07 tolerance of the cells above hides. Linear easing over 4 s (one tick = 0.004
+ * of the progress) with a tolerance of 0.025 tells them apart; its own asset because of the duration.
+ */
+export function slerpCells(): CellDef[] {
+  return [interpCell(FX.find((f) => f.id === "rotation")!, EASE[1], 4, 0.025, "pointer/interpolate rotation slerp linear")];
 }

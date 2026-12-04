@@ -1,8 +1,9 @@
 /** Hand-built cells that are not (op, overload, rows) tables: constants, math/select, math/switch, math/random, ref/eq. */
 import { matches } from "./check";
-import type { CellDef, SubCtx } from "./asset";
+import type { CellDef, StageApi, SubCtx } from "./asset";
 import { ALL_SIGS, SIG_LEN, type Sig, type Src } from "./graph";
 import { mathCell, type MathSpec } from "./mathCases";
+import { close, pget } from "./ptr/kit";
 
 const node = (id: string) => `KHR_interactivity/node:${id}`;
 
@@ -25,13 +26,39 @@ const sample = (sig: Sig, k: number): number | boolean | number[] => {
   return n === 1 ? 10.5 + k : Array.from({ length: n }, (_, i) => k * 10 + i + 0.25);
 };
 
+/**
+ * Three DISTINCT non-null references (material objects of one mesh, read with pointer/get): references cannot be written as constants, so the
+ * math/select and math/switch cells of type ref choose between real objects and compare the result with ref/eq against the object that should be chosen.
+ */
+const refFixture = (st: StageApi): { a: number; b: number; c: number } => {
+  const mats = ["A", "B", "C"].map((k, i) => st.scene.material({ name: `in.ref${k}.${st.index}`, baseColorFactor: [0.25 * (i + 1), 0.5, 0.75, 1] }));
+  const mesh = st.scene.quadMesh(`in.refs.${st.index}`, 0.01, 0.01, mats[0]);
+  const m = st.doc.json.meshes[mesh];
+  for (const k of [1, 2]) m.primitives.push({ ...m.primitives[0], material: mats[k] });
+  st.addNode({ name: `in.refmesh.${st.index}`, mesh, translation: [st.center[0], st.center[1], -0.2] });
+  return { a: mats[0], b: mats[1], c: mats[2] };
+};
+
 export function selectCells(): CellDef[] {
-  return ALL_SIGS.map((sig): CellDef => ({
+  const refSelect: CellDef = {
+    id: "math/select#ref", label: ["math/select", "ref (3 objects)"], covers: [node("math/select"), node("math/select#ref")], spec: "Specification.adoc l.953 (T is any supported type, the result has the type of the options: a reference)",
+    stage: refFixture,
+    emit(ctx, S: { a: number; b: number }) {
+      const g = ctx.g;
+      const A = pget(g, `/materials/${S.a}`, "ref"), B = pget(g, `/materials/${S.b}`, "ref");
+      const rows: Src[] = [g.and([A.ok, B.ok, g.not(close(g, "ref", A.v, B.v))])];
+      for (const cond of [true, false]) {
+        const n = g.tag(g.node("math/select", { values: { condition: g.b(cond), a: A.v, b: B.v } }), "math/select#ref");
+        rows.push(close(g, "ref", g.out(n), cond ? A.v : B.v));
+      }
+      ctx.finish(g.and(rows), rows);
+    }
+  };
+  return [...ALL_SIGS.filter((s) => s !== "ref").map((sig): CellDef => ({
     id: `math/select#${sig}`,
     label: ["math/select", sig],
     covers: [node("math/select"), node(`math/select#${sig}`)],
     spec: "Specification.adoc l.953 (T is any supported type)",
-    weak: sig === "ref" ? "reference values cannot be written as constants: both options are null" : undefined,
     emit(ctx) {
       const g = ctx.g;
       const a = sig === "bool" ? true : sample(sig, 1);
@@ -42,7 +69,7 @@ export function selectCells(): CellDef[] {
       });
       ctx.finish(g.and(rows), rows);
     }
-  }));
+  })), refSelect];
 }
 
 /** math/switch: configuration forms from Specification.adoc l.968-1060. */
@@ -70,11 +97,25 @@ export function switchCells(): CellDef[] {
   mk("math/switch#int", ["math/switch", "int cases"], "int", [0, 1, 5, -1], [[0, 1], [1, 2], [5, 3], [-1, 4], [2, 9], [100, 9]], [node("math/switch.config:cases")], "l.968-1060: value of the socket named by the selection, else default");
   mk("math/switch#float3", ["math/switch", "float3 cases"], "float3", [3, 4], [[3, 1], [4, 2], [0, 9]], [], "l.968: T may be any type");
   mk("math/switch#bool", ["math/switch", "bool cases"], "bool", [0, 1], [[0, 1], [1, 2], [7, 9]], [], "l.968: T may be any type");
-  for (const sig of ["float2", "float4", "float2x2", "float3x3", "float4x4", "ref"] as Sig[])
+  for (const sig of ["float2", "float4", "float2x2", "float3x3", "float4x4"] as Sig[])
     mk(`math/switch#${sig}`, ["math/switch", `${sig} cases`], sig, [3, 4], [[3, 1], [4, 2], [0, 9]], [], "l.968: T may be any type");
   mk("math/switch#float.empty", ["math/switch", "float no config"], "float", undefined, [[0, 9], [1, 9]], [node("math/switch.config:cases")], "l.987-989: no cases configuration -> default configuration, value is always `default`");
   mk("math/switch#int.duplicates", ["math/switch", "int dup cases"], "int", [2, 2, 7], [[2, 1], [7, 2], [3, 9]], [node("math/switch.config:cases")], "l.1015: duplicate cases are ignored (one socket)");
   mk("math/switch#int.invalid", ["math/switch", "int bad cases"], "int", [0.5, 1], [[1, 9], [0, 9]], [node("math/switch.config:cases")], "l.1003-1010: a non-integral case invalidates the whole array -> default configuration");
+  cells.push({
+    id: "math/switch#ref", label: ["math/switch", "ref cases (3 objects)"], covers: [node("math/switch"), node("math/switch#ref")], spec: "l.968: T may be any type (the result is the reference of the selected case socket, or `default`)",
+    stage: refFixture,
+    emit(ctx: SubCtx, S: { a: number; b: number; c: number }) {
+      const g = ctx.g;
+      const A = pget(g, `/materials/${S.a}`, "ref"), B = pget(g, `/materials/${S.b}`, "ref"), C = pget(g, `/materials/${S.c}`, "ref");
+      const rows: Src[] = [g.and([A.ok, B.ok, C.ok, g.not(close(g, "ref", A.v, B.v)), g.not(close(g, "ref", A.v, C.v)), g.not(close(g, "ref", B.v, C.v))])];
+      for (const [sel, want] of [[3, A], [4, B], [0, C]] as [number, typeof A][]) {
+        const n = g.tag(g.node("math/switch", { values: { selection: g.i(sel), default: C.v, "3": A.v, "4": B.v }, config: { cases: [3, 4] } }), "math/switch#ref");
+        rows.push(close(g, "ref", g.out(n), want.v));
+      }
+      ctx.finish(g.and(rows), rows);
+    }
+  });
   return cells;
 }
 

@@ -35,12 +35,17 @@ export const interactivityMathInt = defineGridModule({
   mutants: (c) => graphMutants(c),
   cells: () => [...intSpecs(), ...boolSpecs(), ...convertSpecs()].map(mathCell)
 });
+const REF_CELLS = ["math/select#ref", "math/switch#ref"];
 export const interactivityMathMisc = defineGridModule({
   id: "interactivity.math.misc", group: "Interactivity_Math_Misc",
   summary: "KHR_interactivity constants, math/select, math/switch (configuration forms), math/random and ref/eq.",
   mutants: (c) => graphMutants(c),
-  coverNotes: { "KHR_interactivity/node:math/select#ref": "references cannot be written as constants: both options are null, so no rewrite of the node changes the result", "KHR_interactivity/node:math/switch#ref": "references cannot be written as constants: all options are null, so no rewrite of the node changes the result" },
-  cells: () => [...constantCells(), ...selectCells(), ...switchCells(), ...randomCells()]
+  cells: () => [...constantCells(), ...selectCells(), ...switchCells(), ...randomCells()],
+  // the reference-typed select / switch (real objects) are their own asset: Babylon.js fails them (expected-failures.json) and must not hide the other cells
+  groups: [
+    { cells: () => [...constantCells(), ...selectCells(), ...switchCells(), ...randomCells()].filter((c) => !REF_CELLS.includes(c.id)) },
+    { cells: () => [...selectCells(), ...switchCells()].filter((c) => REF_CELLS.includes(c.id)) }
+  ]
 });
 export const interactivityMathEdge = defineGridModule({
   id: "interactivity.math.edge", group: "Interactivity_Math_Edge",
@@ -55,10 +60,10 @@ export const interactivityFlow = defineGridModule({
   summary: "KHR_interactivity control flow, state and events: sequence (socket order), branch, switch, while, for, doN, multiGate, waitAll, throttle, setDelay / cancelDelay, variables, variable/interpolate, onTick, onStart order, custom events, debug/log. Order logs and counters are checked inside the graph.",
   mutants: (c) => scenarioMutants(c({ set: "01" }).flatMap((x) => x.covers), c({ set: "01" }).map((x) => x.id), c),
   coverNotes: {
-    "KHR_interactivity/node:flow/multiGate.config:isRandom": "the order of random mode is unspecified: a sequential engine is a valid random one, so no deterministic rewrite can be told apart from it",
-    "KHR_interactivity/node:debug/log": "log output is not observable from inside the graph: a graph rewrite cannot show it",
-    "KHR_interactivity/node:debug/log.config:severity": "log output is not observable from inside the graph",
-    "KHR_interactivity/node:debug/log.config:message": "log output is not observable from inside the graph"
+    "KHR_interactivity/node:flow/multiGate.config:isRandom": "statistical oracle: 16 rounds must each fire every output once and must not all be sequential (6^-16 false-failure rate for a uniform random engine)",
+    "KHR_interactivity/node:debug/log": "the log text and severity are output in an implementation-defined manner (l.4660): only that the flow continues is observable",
+    "KHR_interactivity/node:debug/log.config:severity": "only the fallback to the default configuration for an invalid severity is observable (the flow continues); the severity itself is not",
+    "KHR_interactivity/node:debug/log.config:message": "only the fallback to the default configuration for an invalid message is observable (the flow continues); the text itself is not"
   },
   cells: () => [...flowCells(), ...flowCells2()]
 });

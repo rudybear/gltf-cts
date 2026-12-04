@@ -69,7 +69,7 @@ const BEHAVIOUR_RULES: [RegExp, string[]][] = [
   [/^type\/intToFloat/, ["int-to-float-no-negative-zero"]],
   [/^math\/random/, ["random-stable-between-flows", "output-values-retained"]],
   [/^math\/select#/, ["select-same-type"]],
-  [/^math\/switch#/, ["config-int-array-sockets", "config-defaults-fallback"]],
+  [/^math\/switch#/, ["config-int-array-sockets", "config-defaults-fallback", "select-same-type"]],
   [/^flow\/sequence/, ["flow-sequence-order"]],
   [/^flow\/sequence#order/, ["socket-order-utf16"]],
   [/^flow\/(while|for)/, ["flow-loops-self-activate"]],
