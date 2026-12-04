@@ -1,5 +1,6 @@
 /** The pair definitions (see pairs.ts): one per Object Model pointer template of the glTF material properties and KHR_materials_* extensions. */
-import { DIELECTRIC, FLAT, TT_FIELDS, TT_URI, norm, slot, ttSig, type PairDef } from "./pairs";
+import { DIELECTRIC, FLAT, TT_FIELDS, slot, type PairDef } from "./pairs";
+import { TT_URI, norm, schemaOf, ttSig } from "../../../probes/kit";
 import { NEAREST_CLAMP } from "../../materialCommon";
 import { texels, type Mat } from "../../khr/common";
 import type { RGBA } from "../../../raster/image";
@@ -8,8 +9,6 @@ import type { V } from "./kit";
 
 const px = (r: number, g: number, b: number, a = 255): RGBA => [r, g, b, a];
 const tex = (name: string, a: RGBA, b: RGBA): TexSlot => ({ img: { name, image: texels(a, b) }, sampler: NEAREST_CLAMP });
-import catalogue from "../../../coverage/ext-catalogue.json";
-export const schemaOf = (tmpl: string): string => ((catalogue.items as { id: string; schema?: string }[]).find((i) => i.id === `KHR_interactivity/pointer:${tmpl}`)?.schema ?? "").replace("spec: ", "");
 const M = (p: string) => `/materials/{}/${p}`;
 
 interface Basic { id: string; tmpl: string; line: number; label: string[]; shape?: PairDef["shape"]; region?: PairDef["region"]; tangent?: boolean; textured?: boolean; backdrop?: boolean; path: string[]; sig: PairDef["sig"]; V: V; W: V; build(v: V): Mat; uses?: string[]; note?: string }

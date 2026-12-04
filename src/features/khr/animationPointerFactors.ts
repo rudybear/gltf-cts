@@ -34,6 +34,7 @@ import { b64decode, loadBuffers, readAccessor } from "../../oracle/sceneEval";
 import { dataUri } from "../../builder/bytes";
 import { mutant } from "../geom/common";
 import { POINTER_EXT } from "./animationPointerNode";
+import { pointerOf } from "../../probes";
 
 export const EMISSIVE_STRENGTH_EXT = "KHR_materials_emissive_strength";
 export const VISIBILITY_EXT = "KHR_node_visibility";
@@ -42,16 +43,21 @@ const DURATION = 3;
 
 type PropName = "baseColorFactor" | "emissiveFactor" | "emissiveStrength" | "alphaCutoff" | "baseColorFactorDefault" | "emissiveFactorDefault";
 interface PropDef { dims: number; rest: number[]; keys: number[][]; ptr: (m: number) => string; float?: true }
+// Object Model templates of the animated properties (emissiveStrength is a probe of src/probes; the other three are still PROBE_GAPS)
+const BASE_COLOR = "/materials/{}/pbrMetallicRoughness/baseColorFactor";
+const EMISSIVE = "/materials/{}/emissiveFactor";
+const EMISSIVE_STRENGTH = `/materials/{}/extensions/${EMISSIVE_STRENGTH_EXT}/emissiveStrength`;
+const ALPHA_CUTOFF = "/materials/{}/alphaCutoff";
 const GREENS3 = [[0, 0.305, 0.045], [0, 0.5, 0.1], [0.02, 0.4, 0]];
 export const PROPS: Record<PropName, PropDef> = {
-  baseColorFactor: { dims: 4, rest: [0.8, 0, 0, 1], keys: GREENS3.map((g) => [...g, 1]), ptr: (m) => `/materials/${m}/pbrMetallicRoughness/baseColorFactor` },
-  emissiveFactor: { dims: 3, rest: [0.8, 0, 0], keys: GREENS3, ptr: (m) => `/materials/${m}/emissiveFactor` },
-  emissiveStrength: { dims: 1, rest: [0], keys: [[1], [1.6], [1.3]], ptr: (m) => `/materials/${m}/extensions/${EMISSIVE_STRENGTH_EXT}/emissiveStrength`, float: true },
-  alphaCutoff: { dims: 1, rest: [0.9], keys: [[0.1], [0.45], [0.3]], ptr: (m) => `/materials/${m}/alphaCutoff` },
+  baseColorFactor: { dims: 4, rest: [0.8, 0, 0, 1], keys: GREENS3.map((g) => [...g, 1]), ptr: (m) => pointerOf(BASE_COLOR, m) },
+  emissiveFactor: { dims: 3, rest: [0.8, 0, 0], keys: GREENS3, ptr: (m) => pointerOf(EMISSIVE, m) },
+  emissiveStrength: { dims: 1, rest: [0], keys: [[1], [1.6], [1.3]], ptr: (m) => pointerOf(EMISSIVE_STRENGTH, m), float: true },
+  alphaCutoff: { dims: 1, rest: [0.9], keys: [[0.1], [0.45], [0.3]], ptr: (m) => pointerOf(ALPHA_CUTOFF, m) },
   // README l.43-45: a property that is only IMPLIED by its default (the parent object exists) is a valid target. The JSON omits the property: its value at rest is the default
   // (baseColorFactor [1, 1, 1, 1] = a white plate, emissiveFactor [0, 0, 0] on a black base = a black plate), neither is green
-  baseColorFactorDefault: { dims: 4, rest: [1, 1, 1, 1], keys: GREENS3.map((g) => [...g, 1]), ptr: (m) => `/materials/${m}/pbrMetallicRoughness/baseColorFactor` },
-  emissiveFactorDefault: { dims: 3, rest: [0, 0, 0], keys: GREENS3, ptr: (m) => `/materials/${m}/emissiveFactor` }
+  baseColorFactorDefault: { dims: 4, rest: [1, 1, 1, 1], keys: GREENS3.map((g) => [...g, 1]), ptr: (m) => pointerOf(BASE_COLOR, m) },
+  emissiveFactorDefault: { dims: 3, rest: [0, 0, 0], keys: GREENS3, ptr: (m) => pointerOf(EMISSIVE, m) }
 };
 export const BASE_ALPHA = 0.6;
 export const MAT = "fx.anim";

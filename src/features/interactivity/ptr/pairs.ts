@@ -110,21 +110,13 @@ export function pairCell(d: PairDef): CellDef {
 }
 
 /* ---------- tables ---------- */
-export const TT_URI = "KHR_texture_transform";
 const px = (r: number, g: number, b: number, a = 255): RGBA => [r, g, b, a];
 const tex = (name: string, a: RGBA, b: RGBA): TexSlot => ({ img: { name, image: texels(a, b) }, sampler: NEAREST_CLAMP });
-export const norm = (deg: number): RGBA => {
-  const t = (deg * Math.PI) / 180;
-  const v = [0, Math.sin(t), Math.cos(t)];
-  const l = Math.hypot(...v);
-  return [128, Math.round(((v[1] / l + 1) / 2) * 255), Math.round(((v[2] / l + 1) / 2) * 255), 255];
-};
 export const FLAT: RGBA = [128, 128, 255, 255];
 export const TT_FIELDS: { field: "offset" | "rotation" | "scale"; V: V; W: V }[] = [
   { field: "offset", V: [0.5, 0], W: [0, 0] },
   { field: "rotation", V: 1.5, W: 0 },
   { field: "scale", V: [4, 1], W: [1, 1] }
 ];
-export const ttSig = (f: string): Sig => (f === "rotation" ? "float" : "float2");
 
 export { DIELECTRIC, slot };

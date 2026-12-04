@@ -32,6 +32,7 @@ import { Bin, CUBIC_AS_LINEAR, CUBIC_UNSCALED, CUBIC_ZERO_TANGENTS, LINEAR_AS_ST
 import { mutant } from "../geom/common";
 import { NEAREST_CLAMP } from "./uvCommon";
 import { POINTER_EXT } from "./animationPointerNode";
+import { pointerOf } from "../../probes";
 
 export const TT_EXT = "KHR_texture_transform";
 export const KEY_TIMES = [0, 1, 3];
@@ -56,7 +57,7 @@ const VALUES: Record<Prop, number[][]> = {
 export interface TT { offset: number[]; scale: number[]; rotation: number[] }
 
 /** Pointer of a texture transform property of the animated material. */
-export const ttPointer = (mat: number, prop: string, slot = "pbrMetallicRoughness/baseColorTexture"): string => `/materials/${mat}/${slot}/extensions/${TT_EXT}/${prop}`;
+export const ttPointer = (mat: number, prop: string, slot = "pbrMetallicRoughness/baseColorTexture"): string => pointerOf(`/materials/{}/${slot}/extensions/${TT_EXT}/${prop}`, mat);
 
 /** Block image: transparent, one opaque green block. */
 function blockImage(): RGBAImage {
