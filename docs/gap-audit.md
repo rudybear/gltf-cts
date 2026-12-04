@@ -5,7 +5,7 @@ Date: 2026-12-03. Read-only audit of gltf-cts main at that date.
 **Status (2026-12-03):** all 21 P1 rows are implemented (modules `lit.normalGate`, `accessor.sparseUse`, `animation.sparse`,
 `animation.rotation`, `skin.meshNode`, `skin.winding`, `skin.morphOrder`, `mesh.instancing`, `animation.instancingWeights`,
 `texture.pngKind`, `texture.embeddedColour`, `material.slotChannels`, `material.slotDefaults`, `ext.textureTransformSlots`,
-`ext.textureTransformPair`; #301 in `mesh.morph*`). P2 / P3 rows are open.
+`ext.textureTransformPair`; #301 in `mesh.morph*`). P2 / P3 rows were implemented on 2026-12-04 (see the README module tables); rows left weak or skipped say why in the module comments and the README.
 
 **Sources.** Core spec line numbers (`l.NNNN`) refer to KhronosGroup/glTF
 `specification/2.0/Specification.adoc` as of 2026-12-03.
