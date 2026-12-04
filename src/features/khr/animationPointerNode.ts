@@ -101,6 +101,16 @@ const retarget = (c: any, f: (node: number, prop: string) => string) => {
   c.target.extensions.KHR_animation_pointer.pointer = f(Number(m[1]), m[2]);
 };
 
+/**
+ * A viewer that does not match the output element type to the animated property (README l.70-86: float3 VEC3, float4 VEC4, float[] SCALAR): the channel's pointer is resolved to a
+ * property of ANOTHER type (translation / scale -> rotation, rotation -> translation), i.e. VEC3 keys drive a float4 and VEC4 keys a float3. Engines derive the element size from the
+ * target property or the data length, never from `accessor.type` (Babylon.js, Sample Renderer: see expected-failures.json), so re-declaring the accessor is not visible: the
+ * mismatch is expressed through the pointer.
+ */
+export const retypeOutputs = (j: any): void => {
+  for (const c of pointerChannels(j)) retarget(c, (n, prop) => (prop === "weights" ? `/nodes/${n}/weights` : `/nodes/${n}/${prop === "rotation" ? "translation" : "rotation"}`));
+};
+
 export const animationPointerNode: FeatureModule = registerFeature({
   id: "khr.animationPointer.node",
   group: "KHR_animation_pointer",
@@ -124,12 +134,11 @@ export const animationPointerNode: FeatureModule = registerFeature({
   extensionsUsed: [POINTER_EXT],
   covers: [`${POINTER_EXT}/pointer`, `${POINTER_EXT}/behaviour.node-trs-equivalence`, `${POINTER_EXT}/behaviour.integer-output-conversion`, `${POINTER_EXT}/behaviour.unsupported-channels-ignored`, `${POINTER_EXT}/behaviour.pointer-path-no-node`, `${POINTER_EXT}/behaviour.output-accessor-type-matches`],
   coverWhere: {
-    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "implicit",
     [`${POINTER_EXT}/behaviour.node-trs-equivalence`]: { path: ["translation", "rotation", "scale"] },
     [`${POINTER_EXT}/behaviour.integer-output-conversion`]: { output: ["snorm8", "unorm16"] }
   },
   coverNotes: {
-    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "weak: translation / scale use VEC3, rotation VEC4, weights SCALAR accessors (README l.70-86); no mutant isolates the accessor type",
+    [`${POINTER_EXT}/behaviour.output-accessor-type-matches`]: "translation / scale use VEC3, rotation VEC4, weights SCALAR accessors (README l.70-86); mutant output-type-mismatch drives a property of another type with them",
     [`${POINTER_EXT}/behaviour.unsupported-channels-ignored`]: "a viewer without the extension ignores the node-less pointer channels (README l.112-113): the check plate stays at its displaced rest pose and the X shows"
   },
   times: () => segmentTimes(KEY_TIMES, DURATION),
@@ -198,6 +207,12 @@ export const animationPointerNode: FeatureModule = registerFeature({
       effective: (p) => p.path === "weights",
       rewrite: (j) => (j.animations ?? []).forEach((a: any) => (a.channels = a.channels.filter((c: any) => c.target.path !== "pointer" || tail(c) !== "weights")))
     }),
+    { ...animMutant({
+      id: "output-type-mismatch",
+      description: "Viewer does not match the keyframe element type to the animated property: the pointer of a VEC3 channel (translation / scale) is resolved to the float4 rotation and the pointer of a VEC4 channel to the float3 translation",
+      effective: (p) => p.path !== "weights",
+      rewrite: retypeOutputs
+    }), covers: [`${POINTER_EXT}/behaviour.output-accessor-type-matches`] },
     STEP_AS_LINEAR(isStep),
     LINEAR_AS_STEP(hasLinear),
     CUBIC_AS_LINEAR(isCubic),

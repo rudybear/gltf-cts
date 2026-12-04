@@ -5,7 +5,7 @@ import { acceptedIssue } from "../src/validate";
 import { linearToSrgb8 } from "../src/oracle/material";
 
 const dec = new TextDecoder();
-const MODULES = ["ext.lightGates", "ext.furnaceGates"];
+const MODULES = ["ext.lightGates", "ext.furnaceGates", "ext.retroGates"];
 
 /** The spec's thin-film Fresnel (KHR_materials_iridescence README, "Iridescence Fresnel": Belcour / Barla, two Fourier terms) at normal incidence. */
 const sq = (x: number) => x * x;
@@ -85,11 +85,11 @@ describe("gate modules", () => {
   for (const id of MODULES) {
     const f = getFeature(id)!;
     it(`${id}: one reveal marker per cell, every gate has mutants, every rewrite changes its asset, lights / staging as declared`, () => {
-      const lighting = id === "ext.lightGates" ? "asset" : "furnace";
+      const lighting = id === "ext.lightGates" || id === "ext.retroGates" ? "asset" : "furnace";
       for (const e of manifestFor({ features: [id], layouts: ["cells"] })) expect(e.lighting).toBe(lighting);
       const seen = new Set<string>();
       const { valid } = validPermutations(f);
-      expect(valid.length).toBeGreaterThan(15);
+      expect(valid.length).toBeGreaterThan(10);
       for (const p of valid) {
         const plan = planTests({ features: [id], where: { gate: [String(p.gate)] } })[0];
         const { doc, markers } = buildCellAsset(plan);

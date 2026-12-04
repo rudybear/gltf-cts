@@ -56,7 +56,7 @@ export function holePoints(): { s: number; t: number }[] {
 }
 const samplesOf = (p: Params) => (p.slot === "alpha" ? [...BASISU_SAMPLES, ...holePoints()] : BASISU_SAMPLES);
 
-export type ViewerId = "correct" | "ignores-extension" | "flips-v" | "ignores-alpha";
+export type ViewerId = "correct" | "ktx2-mimetype-rejected" | "ignores-extension" | "flips-v" | "ignores-alpha";
 
 /** What a viewer sees at the marker's sample points. */
 export function colours(p: Params, viewer: ViewerId): Colour[] {
@@ -65,7 +65,7 @@ export function colours(p: Params, viewer: ViewerId): Colour[] {
   const fb = fallbackImage();
   const grey: Colour = "other"; // untextured material / backplate: neither green nor red
   return samplesOf(p).map((pt) => {
-    if (viewer === "ignores-extension") {
+    if (viewer === "ignores-extension" || viewer === "ktx2-mimetype-rejected") {
       // fallback form: the PNG X (opaque, drawn in the slot); required form: no source at all
       if (p.form === "required") return grey;
       return classifyColour(fb.get(Math.min(127, Math.floor(pt.s * BASISU_SIZE)), Math.min(127, Math.floor(pt.t * BASISU_SIZE)))) as Colour;
@@ -81,7 +81,8 @@ function bakeRewrite(id: ViewerId) {
   return (json: GltfJson, p: Params): void => {
     const mat = materialNamed(json, "basisu")!;
     const info = mat.pbrMetallicRoughness?.baseColorTexture ?? mat.emissiveTexture;
-    if (id === "ignores-extension") {
+    if (id === "ktx2-mimetype-rejected" && p.form !== "fallback") return; // required form: no fallback to fall back to
+    if (id === "ignores-extension" || id === "ktx2-mimetype-rejected") {
       delete json.textures[info.index].extensions;
       json.extensionsUsed = (json.extensionsUsed ?? []).filter((e: string) => e !== EXT);
       if (!json.extensionsUsed.length) delete json.extensionsUsed;
@@ -94,7 +95,6 @@ function bakeRewrite(id: ViewerId) {
       delete mat.alphaMode;
       delete mat.alphaCutoff;
     }
-    void p;
   };
 }
 
@@ -102,11 +102,13 @@ const effective = (id: ViewerId) => (p: Params): boolean => {
   if (id === "ignores-alpha" && p.slot !== "alpha") return false;
   // vertical flip is invisible in the alpha design (ink and holes both show green)
   if (id === "flips-v" && p.slot === "alpha") return false;
+  if (id === "ktx2-mimetype-rejected" && p.form !== "fallback") return false;
   return colours(p, id).some((c) => c !== "green");
 };
 
 const mutantSpec: { id: ViewerId; description: string; covers: string[] }[] = [
   { id: "ignores-extension", description: "Viewer does not implement KHR_texture_basisu: the core texture.source (PNG red X) is used; without a fallback the texture has no image (untextured material)", covers: ["KHR_texture_basisu/source", "KHR_texture_basisu/behaviour.extension-source-preferred", "KHR_texture_basisu/behaviour.no-fallback-requires-required"] },
+  { id: "ktx2-mimetype-rejected", description: "A viewer that implements the extension but validates image.mimeType against the core enum (image/jpeg, image/png) rejects the image/ktx2 source: the texture falls back to the core texture.source (the PNG red X)", covers: ["KHR_texture_basisu/behaviour.ktx2-mimetype-allowed"] },
   { id: "flips-v", description: "The KTX2 image is uploaded vertically flipped (a GL loader that forgets that KTX2 / glTF images are top-left origin, KTXorientation rd)", covers: ["KHR_texture_basisu/behaviour.swizzle-orientation-constraints"] },
   { id: "ignores-alpha", description: "The decoded alpha channel (ETC1S AAA slice / UASTC RGBA) is dropped: the texture is treated as opaque", covers: ["KHR_texture_basisu/behaviour.ktx-header-etc1s-uastc"] }
 ];
@@ -151,12 +153,12 @@ export const basisuModule: FeatureModule = registerFeature({
     "KHR_texture_basisu/behaviour.no-fallback-requires-required": { form: ["required"] },
     "KHR_texture_basisu/behaviour.mip-pyramid-when-minified": { mips: ["full"], sampler: ["linearMip"] },
     "KHR_texture_basisu/behaviour.swizzle-orientation-constraints": { slot: ["baseColor", "emissive"] },
-    "KHR_texture_basisu/behaviour.ktx2-mimetype-allowed": "implicit"
+    "KHR_texture_basisu/behaviour.ktx2-mimetype-allowed": { form: ["fallback"] }
   },
   coverNotes: {
     "KHR_texture_basisu/behaviour.no-fallback-requires-required": "all three renderers implement the extension, so the required form is judged by the decoded content (green check), not by refusal; without support the quad is untextured (not green)",
     "KHR_texture_basisu/behaviour.mip-pyramid-when-minified": "the quad is magnified on screen, so only level 0 is sampled: only a decoder that fails on the mip chain is caught",
-    "KHR_texture_basisu/behaviour.ktx2-mimetype-allowed": "every asset references the KTX2 as image/ktx2 (GLB bufferView with mimeType, embedded data URI, glTF .ktx2 file)"
+    "KHR_texture_basisu/behaviour.ktx2-mimetype-allowed": "every asset references the KTX2 as image/ktx2 (README l.32, l.71); mutant ktx2-mimetype-rejected models a strict core reader that only accepts image/jpeg and image/png for `image.mimeType` and drops the KTX2 source: the PNG fallback X shows"
   },
   mutants,
   build(p, cell) {

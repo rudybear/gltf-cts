@@ -107,12 +107,11 @@ export const xmpModule: FeatureModule = registerFeature({
   oracle: "occlude",
   sheet: false,
   covers: [`${EXT}/packets`, `${EXT}/packets.@context`, `${EXT}/packet`, `${EXT}/behaviour.no-rendering-effect`],
-  coverWhere: { [`${EXT}/packets`]: "implicit", [`${EXT}/packets.@context`]: "implicit", [`${EXT}/packet`]: "implicit", [`${EXT}/behaviour.no-rendering-effect`]: "implicit" },
   coverNotes: {
-    [`${EXT}/packets`]: "metadata is not observable: every asset carries it, the only check is 'loads and the picture is unchanged' (mutants rejects-asset / reads-decoy-as-content)",
-    [`${EXT}/packets.@context`]: "same: every packet carries an `@context` dictionary (one prefix, two, several namespaces, the language-alternative terms); a viewer that chokes on it is the rejects-asset mutant, nothing isolates the dictionary itself",
+    [`${EXT}/packets`]: "metadata is not observable, so the only red states are viewer failures: occlude oracle 'loads and the picture is unchanged' with the mutant rejects-asset (a viewer that refuses / drops the scene because of the root packets array; nothing is drawn)",
+    [`${EXT}/packets.@context`]: "same: every packet carries an `@context` dictionary (one prefix, two, several namespaces, the language-alternative terms); a viewer that chokes on it is the rejects-asset mutant (it cannot be told apart from a failure on any other packet content: the failure mode is: the dictionary breaks loading)",
     [`${EXT}/packet`]: "same: seven host kinds, no behaviour to observe",
-    [`${EXT}/behaviour.no-rendering-effect`]: "README l.40: metadata has no normative effect on rendering"
+    [`${EXT}/behaviour.no-rendering-effect`]: "README l.40: metadata has no normative effect on rendering: the packets carry decoy instructions, mutant reads-decoy-as-content acts on them (the check plate disappears)"
   },
   extensionsUsed: [EXT],
   build(_p, cell) {
@@ -141,17 +140,17 @@ export const xmpModule: FeatureModule = registerFeature({
     });
   },
   mutants: [
-    mutant({
+    { ...mutant({
       id: "rejects-asset",
       description: "Viewer refuses the asset (or drops the scene) because the root carries KHR_xmp_json_ld / a packet it does not understand: nothing is drawn",
       effective: () => true,
       rewrite: (j) => { j.scenes[j.scene ?? 0].nodes = []; }
-    }),
-    mutant({
+    }), covers: [`${EXT}/packets`, `${EXT}/packets.@context`, `${EXT}/packet`] },
+    { ...mutant({
       id: "reads-decoy-as-content",
       description: "Viewer interprets the metadata text as instructions (the decoy 'hide the check plate' / 'show the red X'): the check plate is removed",
       effective: () => true,
       rewrite: (j) => { for (const n of j.nodes) if (n.name === "check.plate") delete n.mesh; }
-    })
+    }), covers: [`${EXT}/behaviour.no-rendering-effect`, `${EXT}/packet`] }
   ]
 });

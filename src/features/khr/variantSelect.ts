@@ -80,8 +80,10 @@ function build(p: Params, cell: CellBuilder): void {
 }
 
 const prims = (j: GltfJson): GltfJson[] => (j.meshes as GltfJson[]).flatMap((m) => m.primitives).filter((pr: GltfJson) => pr.extensions?.[EXT]?.mappings);
-type Viewer = "variant-index-off-by-one" | "mapping-ignored" | "first-variant-of-mapping-only" | "first-primitive-only" | "unmapped-applies-first-mapping" | "root-variants-rotated";
+type Viewer = "previous-variant-stays-active" | "variant-index-off-by-one" | "mapping-ignored" | "first-variant-of-mapping-only" | "first-primitive-only" | "unmapped-applies-first-mapping" | "root-variants-rotated";
 const wire: Record<Viewer, (j: GltfJson) => void> = {
+  // the decoy mapping (variant 0) also matches the selected variant 1 (variant 0 + 1 both active), before AND after the check mapping
+  "previous-variant-stays-active": (j) => { for (const pr of prims(j)) { const ms = pr.extensions[EXT].mappings; ms[0].variants = [0, 1]; ms.push({ material: ms[0].material, variants: [1] }); } },
   "variant-index-off-by-one": (j) => { for (const pr of prims(j)) for (const m of pr.extensions[EXT].mappings) m.variants = m.variants.map((v: number) => (v + 1) % VARIANTS.length); },
   "mapping-ignored": (j) => { for (const pr of prims(j)) delete pr.extensions[EXT]; },
   "first-variant-of-mapping-only": (j) => { for (const pr of prims(j)) for (const m of pr.extensions[EXT].mappings) m.variants = [m.variants[0]]; },
@@ -92,6 +94,7 @@ const wire: Record<Viewer, (j: GltfJson) => void> = {
 };
 /** Cases (and selection kinds) where the broken viewer differs from the correct one. */
 const effective: Record<Viewer, (p: Params) => boolean> = {
+  "previous-variant-stays-active": (p) => p.case === "decoy",
   "variant-index-off-by-one": (p) => p.case !== "unmapped",
   "mapping-ignored": (p) => p.case !== "unmapped",
   "first-variant-of-mapping-only": (p) => p.case === "shared",
@@ -101,6 +104,7 @@ const effective: Record<Viewer, (p: Params) => boolean> = {
 };
 const V = "KHR_materials_variants/";
 const SPEC: { id: Viewer; description: string; covers: string[] }[] = [
+  { id: "previous-variant-stays-active", description: "Selecting a variant does not deactivate the previous one: variants 0 and 1 are both active, so the decoy mapping of variant 0 also applies (and wins by its position)", covers: [`${V}behaviour.single-active-variant`] },
   { id: "variant-index-off-by-one", description: "The selected variant resolves to the wrong index (variant + 1): the mapping lookup misses or finds another mapping", covers: [`${V}mappings.variants`, `${V}behaviour.active-variant-applies-mapped-material`] },
   { id: "mapping-ignored", description: "The viewer ignores the mappings: the primitive's own material always shows", covers: [`${V}mappings.material`, `${V}behaviour.active-variant-applies-mapped-material`] },
   { id: "first-variant-of-mapping-only", description: "A mapping matches only the first index of its `variants` list: a mapping shared by several variants is missed for the others", covers: [`${V}mappings.variants`, `${V}behaviour.mapping-multiple-variants-one-material`] },
@@ -134,11 +138,11 @@ export const variantSelectModule: FeatureModule = registerFeature({
     "KHR_materials_variants/behaviour.per-primitive-independent": { case: ["bothMapped"] },
     "KHR_materials_variants/behaviour.unmapped-variant-fallback": { case: ["unmapped"] },
     "KHR_materials_variants/behaviour.variants-defined-at-root": { by: ["name"] },
-    "KHR_materials_variants/behaviour.single-active-variant": "implicit"
+    "KHR_materials_variants/behaviour.single-active-variant": { case: ["decoy"] }
   },
   coverNotes: {
     "KHR_materials_variants/variants": "the harness selects the variant by name through the root list (RenderRequest.variant); three.js applies it through a harness-side reference (GLTFLoader has no variants support)",
-    "KHR_materials_variants/behaviour.single-active-variant": "weak: the harness activates exactly one variant; no mutant models a viewer with two active variants, whose result for overlapping mappings is undefined by the spec"
+    "KHR_materials_variants/behaviour.single-active-variant": "case=decoy: variant 0 maps to a red decoy listed BEFORE the check mapping of the selected variant 1; mutant previous-variant-stays-active models a viewer whose earlier selection is not deactivated (variant 0 is still active next to 1: the decoy is listed first and last, so first-wins and last-wins viewers both show it)"
   },
   mutants,
   build
