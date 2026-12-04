@@ -138,7 +138,7 @@ export const BEHAVIOURS: SpecItem[] = [
   b("image-media-type-sniffed", "Textures/Images/Samplers", "SHOULD (l.2438): when the media type is needed and not given by mimeType, it is derived from the first bytes of the resource (PNG signature, JPEG FF D8 FF), not from a data URI header or a file extension", "Images"),
   b("wrap-negative-coordinates", "Textures/Images/Samplers", "Wrap modes at NEGATIVE texture coordinates: REPEAT maps -0.4 to 0.6, MIRRORED_REPEAT treats it as 0.4, CLAMP_TO_EDGE clamps to the first texel (l.2594-2611)", "Samplers (Wrapping)"),
   b("npot-texture-wrap", "Textures/Images/Samplers", "Non-power-of-two textures keep their wrap modes (repeat, mirrored repeat) and mipmaps: a viewer that resizes them must not change the sampled content (l.2636-2647)", "Samplers (Non-power-of-two Textures)"),
-  b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
+  b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions"),
   // --- data level (audit B1: G01-G14, G53, G80; Sample-Assets #306, #311, #76) ---
   b("json-integer-forms", "Accessors & Buffers", "Integer properties may be written as decimals with a zero fractional part or with exponents (4.0, 4e0, 0.4e1)", "JSON encoding (l.477)"),
   b("json-duplicate-keys-last-wins", "Extensions/Extras", "Duplicate JSON keys: clients SHOULD let the later value win", "JSON encoding (l.475)"),
