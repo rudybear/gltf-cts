@@ -5,15 +5,17 @@
  */
 import { stageProbe } from "../probes/stage";
 import type { Probe, ProbeStage } from "../probes";
-import type { Writer } from "./types";
+import { NO_AXES, type Writer, type WriterAxes } from "./types";
 import { setByPointer } from "./util";
 
 export const staticWriter: Writer = {
   id: "static",
   label: "static (authored)",
   summary: "The target value V authored directly in the asset: the baseline of every property (one static render).",
+  triggers: ["none"],
+  values: ["typical"],
   extensions: [],
-  valid: (p: Probe) => (p.readOnly ? "read-only property" : true),
+  valid: (p: Probe, a: WriterAxes = NO_AXES) => (a.trigger !== "none" || a.value !== "typical" ? "no graph: trigger none, value typical only" : p.readOnly ? "read-only property" : true),
   build: (st: ProbeStage, probe: Probe) => stageProbe(st, probe, probe.V),
   mutants: [{
     id: "property-ignored",

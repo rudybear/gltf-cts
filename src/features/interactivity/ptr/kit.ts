@@ -59,8 +59,9 @@ export function capture(c: SubCtx, name: string, expr: Src): Src {
 /**
  * The write-and-verify flow of a mutable property whose write is visible: pre-checks (`pre`, captured), write `pass`, read back, undo to `rest`
  * when the read-back fails. Returns the pass expression (pre && read-back); call `c.finish(pass, rows, null)` (the reveal is the write itself).
+ * `value`: the socket the write takes its value from (default: the constant `pass`; the read-back always compares with `pass`).
  */
-export function writeFlow(c: SubCtx, o: { pointer: string; sig: Sig; rest: V; pass: V; params?: Record<string, Src>; pre?: Src[]; checkRest?: boolean }): { pass: Src; rows: Src[] } {
+export function writeFlow(c: SubCtx, o: { pointer: string; sig: Sig; rest: V; pass: V; params?: Record<string, Src>; pre?: Src[]; checkRest?: boolean; value?: Src }): { pass: Src; rows: Src[] } {
   const g = c.g;
   const params = o.params ?? {};
   const g0 = pget(g, o.pointer, o.sig, params);
@@ -68,7 +69,7 @@ export function writeFlow(c: SubCtx, o: { pointer: string; sig: Sig; rest: V; pa
   const preV = capture(c, `TestResult_Pre_${c.id}`, g.and(preRows));
   const br = g.node("flow/branch", { values: { condition: preV } });
   c.step(br, "in", null);
-  const set = pset(g, o.pointer, o.sig, g.konst(o.sig, o.pass), params);
+  const set = pset(g, o.pointer, o.sig, o.value ?? g.konst(o.sig, o.pass), params);
   g.link(br, "true", set);
   const g1 = pget(g, o.pointer, o.sig, params);
   const post = g.and([g1.ok, close(g, o.sig, g1.v, o.pass)]);

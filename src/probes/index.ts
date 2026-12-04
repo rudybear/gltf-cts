@@ -11,9 +11,11 @@ import { anisotropyGates, anisotropyRotationGates, iridescenceCrossGates, irides
 import { lightGates } from "./lights";
 import { sheenGates } from "./sheen";
 import { diffuseTransmissionGates, volumeGates } from "./volume";
+import { invalidTargets } from "./invalid";
 import type { Lighting, Probe } from "./types";
 
 export { PROBE_GAPS } from "./gaps";
+export { invalidTargets } from "./invalid";
 export * from "./types";
 export { clearcoatGates, clearcoatScaleGates, iorGates, pbrPeak, specularGates } from "./peak";
 export { pbrEmissive, pbrFactors, pbrFurnace, pbrNormal, ttEmissive, ttFurnace, ttNormal } from "./core";
@@ -51,7 +53,7 @@ export function probes(): Probe[] {
 }
 /** Probes by family (see FAMILIES). */
 export const probeFamilies = (): Record<string, Probe[]> => Object.fromEntries(Object.entries(FAMILIES).map(([k, f]) => [k, f()]));
-export const probeById = (id: string): Probe | undefined => probes().find((p) => p.id === id);
+export const probeById = (id: string): Probe | undefined => probes().find((p) => p.id === id) ?? invalidTargets().find((p) => p.id === id);
 /** The Object Model pointer of a probe's template for the given indices (`/materials/{}/x` -> `/materials/2/x`). */
 export const pointerOf = (tmpl: string, ...index: number[]): string => { let k = 0; return tmpl.replace(/\{\}/g, () => String(index[k++])); };
 /** The lighting the module of `defs` is staged with (every probe of a module shares it). */

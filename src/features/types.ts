@@ -137,7 +137,7 @@ export interface FeatureModule {
    * KHR_interactivity assets: the render harness starts the graph, advances time in fixed ticks up to `duration` seconds
    * (default tick rate 60 Hz), then captures. Also recorded in the manifest.
    */
-  interactivity?(p: Params, view?: { bounds: Box }): InteractivitySpec;
+  interactivity?(p: Params, view?: { bounds: Box }): InteractivitySpec | undefined;
   /** Extra files next to the asset (relative to the output root), e.g. the corpus-style test-Json of interactivity assets. */
   extraFiles?(p: Params, name: string, doc: Doc): Record<string, Uint8Array>;
   /**

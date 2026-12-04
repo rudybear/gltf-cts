@@ -34,17 +34,17 @@ import { addInput, addPointerChannel, getAnimation } from "../features/anim/comm
 import { slerp } from "../oracle/animation";
 import { omEntry, type Probe, type ProbeStage, type V } from "../probes";
 import { stageProbe, type Staged } from "../probes/stage";
-import type { CellRecord, Json, Writer, WriterMutant } from "./types";
+import { NO_AXES, type CellRecord, type Json, type Writer, type WriterAxes, type WriterMutant } from "./types";
 import { channelPointer, channelsOf, flat, mapAccessor, POINTER_EXT } from "./util";
 
 /** The capture time of every animation writer (seconds). */
 export const CAPTURE_TIME = 1;
 const NEAR = 1.0001; // the last key of step / linear: the capture sees u = (T - 0.5) / (NEAR - 0.5) = 0.9998
 
-type Mode = "STEP" | "LINEAR" | "CUBICSPLINE";
+export type Mode = "STEP" | "LINEAR" | "CUBICSPLINE";
 const TYPE: Record<number, string> = { 1: "SCALAR", 2: "VEC2", 3: "VEC3", 4: "VEC4" };
 
-interface Keys {
+export interface Keys {
   times: number[];
   /** Per key: the value (flat components), and for CUBICSPLINE the in / out tangents. */
   values: number[][];
@@ -68,8 +68,8 @@ export function keysOf(id: "step" | "linear" | "cubic" | "slerp", W: number[], V
 
 const dimsOf = (probe: Probe): number => (probe.sig === "float[]" ? (probe.V as number[]).length : flat(probe.V).length);
 
-/** Add the pointer channel of `keys` to the asset's animation 0. */
-function addChannel(st: ProbeStage, probe: Probe, pointer: string, mode: Mode, keys: Keys): void {
+/** Add the pointer channel of `keys` to the asset's animation `animIndex` (default 0: every cell of an animation sheet shares one animation). */
+export function addChannel(st: ProbeStage, probe: Probe, pointer: string, mode: Mode, keys: Keys, animIndex = 0): void {
   const doc = st.doc;
   const n = dimsOf(probe);
   const cubic = mode === "CUBICSPLINE";
@@ -80,7 +80,7 @@ function addChannel(st: ProbeStage, probe: Probe, pointer: string, mode: Mode, k
   const output = doc.addAccessor({
     bufferView: doc.addView(bool ? Uint8Array.from(out) : f32(out)), componentType: bool ? CT.u8 : CT.f32, count: probe.sig === "float[]" ? out.length : rows, type: probe.sig === "float[]" ? "SCALAR" : TYPE[n]
   });
-  const anim = getAnimation(doc, 0);
+  const anim = getAnimation(doc, animIndex);
   anim.samplers.push({ input: addInput(doc, keys.times), output, interpolation: mode });
   addPointerChannel(anim, anim.samplers.length - 1, pointer);
   st.uses(POINTER_EXT);
@@ -95,7 +95,7 @@ function build(id: "step" | "linear" | "cubic" | "slerp", mode: Mode) {
 }
 
 /** Why a KHR_animation_pointer writer cannot drive the probe, or true. */
-function drivable(probe: Probe): true | string {
+export function drivable(probe: Probe): true | string {
   const om = omEntry(probe.tmpl);
   if (!om) return "not an Object Model template";
   if (probe.readOnly || om.readOnly) return "read-only property";
@@ -221,7 +221,8 @@ function animWriter(id: "step" | "linear" | "cubic" | "slerp", mode: Mode, summa
   const mutants = mutantsOf(mode, swap);
   return {
     id: `anim.${id}`, label: `animation pointer ${mode === "CUBICSPLINE" ? "cubic spline" : id === "slerp" ? "slerp (LINEAR on rotation)" : mode}`, summary, time: CAPTURE_TIME, extensions: [POINTER_EXT],
-    valid: (p) => { const d = drivable(p); return d !== true ? d : valid(p); },
+    triggers: ["none"], values: ["typical"],
+    valid: (p, a: WriterAxes = NO_AXES) => { if (a.trigger !== "none" || a.value !== "typical") return "no graph: trigger none, value typical only"; const d = drivable(p); return d !== true ? d : valid(p); },
     build: build(id, mode),
     mutants: id === "slerp" ? mutants.filter((m) => m.id !== "sibling-slot" && m.id !== "extension-pointer-ignored") : mutants
   };
