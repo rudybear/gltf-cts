@@ -122,11 +122,15 @@ function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR, tolerance = 
       // done: remember when, then evaluate
       const sDone = setVar(g, doneAt, ts);
       g.link(interp, "done", sDone);
-      // the verdict is taken after a fixed time, not on `done` (an engine that never activates done must still end red)
-      const start = g.node("event/onStart");
-      const wait = g.node("flow/setDelay", { values: { duration: g.f(dur + 0.4) } });
-      g.link(start, "out", wait);
-      c.setTails([{ node: wait, socket: "done" }]);
+      // the verdict is taken after a fixed time, not on `done` (an engine that never activates done must still end red); the time is the
+      // graph's own tick clock (onTick timeSinceStart), the clock the interpolation runs on: a flow/setDelay can run on a different clock
+      // (the Sample Renderer's is a wall-clock setTimeout) and judge before a long interpolation has finished
+      const judged = g.variable("bool", false);
+      const late = g.node("flow/branch", { values: { condition: g.and([g.not(g.get(judged)), g.val("math/ge", { a: ts, b: g.f(dur + 0.4) })]) } });
+      g.link(inc, "out", late);
+      const markJudged = setVar(g, judged, g.b(true));
+      g.link(late, "true", markJudged);
+      c.setTails([{ node: markJudged, socket: "out" }]);
       const fin = pget(g, S.ptr, fx.sig);
       const rows = [
         g.not(g.get(errFired)), g.val("math/le", { a: g.get(maxErr), b: g.f(tolerance) }),
