@@ -174,11 +174,16 @@ function meshIndex(scene: SceneBuilder, q: MatQuadSpec, material: number): numbe
   return idx;
 }
 
+/** A material quad node at z = layer * LAYER_DZ that is NOT attached to the cell: the caller parents it (under a node a probe animates, say). Returns the node index. */
+export function materialQuadNode(scene: SceneBuilder, q: MatQuadSpec): number {
+  const material = materialIndex(scene, q.material);
+  const mesh = meshIndex(scene, q, material);
+  return scene.node({ name: q.name, mesh, translation: [q.center[0], q.center[1], q.layer * LAYER_DZ] });
+}
+
 /** Add a material quad to the cell at z = layer * LAYER_DZ; returns the node index. */
 export function addMaterialQuad(cell: CellBuilder, q: MatQuadSpec): number {
-  const material = materialIndex(cell.scene, q.material);
-  const mesh = meshIndex(cell.scene, q, material);
-  const node = cell.scene.node({ name: q.name, mesh, translation: [q.center[0], q.center[1], q.layer * LAYER_DZ] });
+  const node = materialQuadNode(cell.scene, q);
   cell.addNode(node);
   return node;
 }

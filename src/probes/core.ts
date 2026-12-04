@@ -10,6 +10,7 @@
  *    metallicFactor          the same probe, metallicFactor 0 (transmits, RED) -> 1 (metal, GREEN).
  *    occlusionTexture/strength  base RED (1,0,0), emissive green 0.3, a black occlusion texel: strength 0 -> unoccluded (red + green = orange, RED class),
  *                            strength 1 -> the base's indirect light is occluded and only the (unoccluded) emissive green remains: GREEN.
+ *  CORE FACTORS (furnace): baseColorFactor, emissiveFactor, alphaCutoff: see pbrFactors below.
  *  EMISSIVE (asset staging, no light at all)
  *    emissiveTexture TT      slotCommon "emissive" probe: right texel (0, 215, 80), left (230, 30, 30).
  *    emissiveStrength        emissive (0, 0.03, 0): strength 1 -> sRGB 49 (not green), strength 8 -> sRGB 138 (green).
@@ -89,3 +90,30 @@ export const pbrNormal = (): Probe[] => staged("asset", [
   }
 ]);
 
+
+/* ---------- CORE FACTORS (furnace, one plate each) ----------
+ *  baseColorFactor   matte plate (furnace: albedo-exact): (0.8, 0, 0, 1) is RED, (0, 0.8, 0.1, 1) GREEN.
+ *  emissiveFactor    black base, no light: the emission alone, (0.8, 0, 0) RED -> (0, 0.8, 0.1) GREEN.
+ *  alphaCutoff       alphaMode MASK, base (0, 0.8, 0.1) with alpha 0.5, a red backdrop behind the plate: cutoff 0.75 discards the plate (the RED backdrop shows),
+ *                    cutoff 0.25 keeps it (GREEN) (spec: alpha >= cutoff is rendered, < cutoff discarded, Specification.adoc "Alpha Coverage").
+ */
+export const pbrFactors = (): Probe[] => staged("furnace", [
+  {
+    id: M("pbrMetallicRoughness/baseColorFactor"), tmpl: M("pbrMetallicRoughness/baseColorFactor"), label: ["baseColorFactor", "red -> green (furnace)"],
+    spec: note(M("pbrMetallicRoughness/baseColorFactor"), "A matte plate in the uniform white environment shows its albedo: baseColorFactor (0.8, 0, 0, 1) is red, (0, 0.8, 0.1, 1) green."),
+    material: (name, v) => ({ name, baseColorFactor: v as [number, number, number, number], metallicFactor: 0, roughnessFactor: 1 }),
+    path: ["pbrMetallicRoughness", "baseColorFactor"], sig: "float4", V: [0, 0.8, 0.1, 1], W: [0.8, 0, 0, 1], uses: []
+  },
+  {
+    id: M("emissiveFactor"), tmpl: M("emissiveFactor"), label: ["emissiveFactor", "red -> green"],
+    spec: note(M("emissiveFactor"), "A black matte plate whose only light is its emission: emissiveFactor (0.8, 0, 0) is red, (0, 0.8, 0.1) green."),
+    material: (name, v) => ({ name, baseColorFactor: [0, 0, 0, 1], metallicFactor: 0, roughnessFactor: 1, emissiveFactor: v as [number, number, number] }),
+    path: ["emissiveFactor"], sig: "float3", V: [0, 0.8, 0.1], W: [0.8, 0, 0], uses: []
+  },
+  {
+    id: M("alphaCutoff"), tmpl: M("alphaCutoff"), label: ["alphaCutoff", "0.75 -> 0.25 (MASK)"],
+    spec: note(M("alphaCutoff"), "alphaMode MASK, a green plate of alpha 0.5 over a red backdrop: cutoff 0.75 discards the plate (the red backdrop shows), cutoff 0.25 keeps it (green)."),
+    material: (name, v) => ({ name, baseColorFactor: [0, 0.8, 0.1, 0.5], metallicFactor: 0, roughnessFactor: 1, alphaMode: "MASK", alphaCutoff: v as number }),
+    path: ["alphaCutoff"], sig: "float", V: 0.25, W: 0.75, uses: [], backdrop: red()
+  }
+]);

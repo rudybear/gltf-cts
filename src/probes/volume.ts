@@ -49,3 +49,23 @@ export const volumeGates = (): Probe[] => staged("furnace", [
   }, px(0, 0, 0), px(0, 255, 0))
 ]);
 
+
+/* ---------- DIFFUSE TRANSMISSION texture transforms (furnace, no backdrop) ----------
+ * A rough RED base with diffuseTransmissionFactor 1 and a GREEN diffuseTransmissionColorFactor: in the uniform environment the plate is green when the diffuse
+ * transmission is fully on and red when it is off (furnaceGates `dt-on` / `dt-tex-a`). The texture decides: alpha (the factor's multiplier) 0 -> 1 for the
+ * intensity texture, a red -> green texel of the colour texture (colour factor white) for the colour texture.
+ */
+const DT = E("diffuse_transmission");
+const dtMat = (name: string, props: Record<string, unknown>): MatSpec => ({ name, baseColorFactor: [1, 0, 0, 1], metallicFactor: 0, roughnessFactor: 1, extensions: { [DT]: props } });
+export const diffuseTransmissionGates = (): Probe[] => staged("furnace", [
+  ...ttGates({
+    tmpl: M(`extensions/${DT}/diffuseTransmissionTexture`), jsonPath: ["extensions", DT, "diffuseTransmissionTexture"], label: "diffuseTransmissionTex", uses: [DT],
+    material: (name, t) => dtMat(name, { diffuseTransmissionFactor: 1, diffuseTransmissionColorFactor: [0, 1, 0], diffuseTransmissionTexture: extTex(t) }),
+    what: "Rough red base, diffuseTransmissionFactor 1, green transmission colour: the right texel A 255 is full diffuse transmission (green plate), the left texel A 0 none (red base)."
+  }, px(0, 0, 0, 0), px(0, 0, 0, 255)),
+  ...ttGates({
+    tmpl: M(`extensions/${DT}/diffuseTransmissionColorTexture`), jsonPath: ["extensions", DT, "diffuseTransmissionColorTexture"], label: "dtColorTexture", uses: [DT],
+    material: (name, t) => dtMat(name, { diffuseTransmissionFactor: 1, diffuseTransmissionColorFactor: [1, 1, 1], diffuseTransmissionColorTexture: extTex(t) }),
+    what: "Rough red base, diffuseTransmissionFactor 1, white colour factor: the transmitted colour is the texel, the right texel (0, 255, 0) a green plate, the left texel (255, 0, 0) a red one."
+  }, px(255, 0, 0), px(0, 255, 0))
+]);

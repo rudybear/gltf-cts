@@ -3,25 +3,32 @@
  * KHR_interactivity pointer/set, ...) and the coverage test read it; the families below are the single source of the probe data.
  */
 import { clearcoatGates, clearcoatScaleGates, iorGates, pbrPeak, specularGates } from "./peak";
-import { pbrEmissive, pbrFurnace, pbrNormal, ttEmissive, ttFurnace, ttNormal } from "./core";
+import { pbrEmissive, pbrFactors, pbrFurnace, pbrNormal, ttEmissive, ttFurnace, ttNormal } from "./core";
+import { cameraGates } from "./cameras";
+import { nodeGates } from "./nodes";
+import { retroreflectionGates } from "./retro";
 import { anisotropyGates, anisotropyRotationGates, iridescenceCrossGates, iridescencePresentGates } from "./lit";
 import { lightGates } from "./lights";
 import { sheenGates } from "./sheen";
-import { volumeGates } from "./volume";
+import { diffuseTransmissionGates, volumeGates } from "./volume";
 import type { Lighting, Probe } from "./types";
 
 export { PROBE_GAPS } from "./gaps";
 export * from "./types";
 export { clearcoatGates, clearcoatScaleGates, iorGates, pbrPeak, specularGates } from "./peak";
-export { pbrEmissive, pbrFurnace, pbrNormal, ttEmissive, ttFurnace, ttNormal } from "./core";
+export { pbrEmissive, pbrFactors, pbrFurnace, pbrNormal, ttEmissive, ttFurnace, ttNormal } from "./core";
+export { cameraGates } from "./cameras";
+export { nodeGates } from "./nodes";
+export { retroreflectionGates } from "./retro";
+export { OBJECT_MODEL, mutableTemplates, omEntry, type OmEntry, type OmType } from "./objectModel";
 export { anisotropyGates, anisotropyRotationGates, iridescenceCrossGates, iridescencePresentGates } from "./lit";
 export { lightGates } from "./lights";
 export { sheenGates } from "./sheen";
-export { volumeGates } from "./volume";
+export { diffuseTransmissionGates, volumeGates } from "./volume";
 
 /** The probe families, by name: the grouping the coverage report and the feature modules use. */
 const FAMILIES: Record<string, () => Probe[]> = {
-  "material.core": () => [...pbrFurnace(), ...pbrEmissive(), ...pbrNormal(), ...pbrPeak()],
+  "material.core": () => [...pbrFurnace(), ...pbrEmissive(), ...pbrNormal(), ...pbrPeak(), ...pbrFactors()],
   "material.textureTransform": () => [...ttFurnace(), ...ttEmissive(), ...ttNormal()],
   "ext.clearcoat": () => [...clearcoatGates(), ...clearcoatScaleGates()],
   "ext.iridescence": () => [...iridescencePresentGates(), ...iridescenceCrossGates()],
@@ -30,6 +37,10 @@ const FAMILIES: Record<string, () => Probe[]> = {
   "ext.ior": iorGates,
   "ext.anisotropy": () => [...anisotropyGates(), ...anisotropyRotationGates()],
   "ext.volume": volumeGates,
+  "ext.diffuseTransmission": diffuseTransmissionGates,
+  "ext.retroreflection": retroreflectionGates,
+  "nodes": nodeGates,
+  "cameras": cameraGates,
   "lights": lightGates
 };
 

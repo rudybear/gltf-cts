@@ -27,6 +27,8 @@ export interface GridModuleSpec {
   lighting?: FeatureModule["lighting"];
   /** Camera tests: render through an asset camera (see FeatureModule.camera). */
   camera?: FeatureModule["camera"];
+  /** Post-build edit of the asset (see FeatureModule.finalize). */
+  finalize?: FeatureModule["finalize"];
   /** Per coverage id: why no graph rewrite can isolate it (shown in the coverage matrix). */
   coverNotes?: Record<string, string>;
   /**
@@ -152,6 +154,7 @@ export function defineGridModule(s: GridModuleSpec): FeatureModule {
     extensionsUsed: ["KHR_interactivity", ...(s.extraExtensions ?? [])],
     ...(s.groups ? { lighting: (p: Params) => setLighting[Number(p.set) - 1] } : s.lighting ? { lighting: s.lighting } : {}),
     ...(s.camera ? { camera: s.camera } : {}),
+    ...(s.finalize ? { finalize: s.finalize } : {}),
     cellSize: (p) => gridSize(setCells(p).length),
     pixelWidth: 1500,
     interactivity: (p, view) => {

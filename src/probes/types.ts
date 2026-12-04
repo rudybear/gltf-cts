@@ -7,12 +7,14 @@
  * no graph and no animation (that is the writer's job).
  */
 import type { MatSpec } from "../cell/materialQuad";
-import type { SamplePoint } from "../oracle/types";
+import type { Box, SamplePoint, ScreenBox } from "../oracle/types";
 import type { StageApi } from "../features/interactivity/asset";
 import type { Sig } from "../features/interactivity/graph";
 import type { V } from "../features/interactivity/ptr/kit";
 
 export type { Sig, V };
+/** The signature of a probe value: an Object Model type the graph can write, or `float[]` (node weights: animation only, KHR_interactivity cannot read or write arrays). */
+export type ProbeSig = Sig | "float[]";
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Plate side of a probe (world units). */
@@ -28,8 +30,19 @@ export const GATE_POINTS: SamplePoint[] = [{ s: 0.2, t: 0.2 }, { s: 0.8, t: 0.2 
 /** The module lighting a probe needs: the uniform white environment (albedo-exact), or the asset's own lights (none, or the scenery of the probe). */
 export type Lighting = "furnace" | "asset";
 
-/** What a probe's scenery may touch of the stage it is placed in. */
-export type ProbeStage = Pick<StageApi, "doc" | "addNode" | "uses">;
+/** What a probe's scenery and `place` may touch of the stage it is placed in (the tile centre is the probe's position). */
+export type ProbeStage = Pick<StageApi, "doc" | "addNode" | "uses" | "cell" | "scene" | "center" | "index">;
+
+/** Where `Probe.place` put the probe's objects. */
+export interface Placement {
+  /** Object Model pointer of the property in this asset (the template filled with the indices of the objects `place` added). */
+  pointer: string;
+  /**
+   * Markers when they are not the plate at the tile centre: screen rectangles with sample points (probes viewed through their own camera). A `forbidRed`
+   * marker passes while nothing red shows in it (a red object that the property under test must clip) and is caught by red, no green is required.
+   */
+  markers?: { screenBox?: ScreenBox; samplePoints?: SamplePoint[]; box?: Box; forbidRed?: true }[];
+}
 
 export interface Probe {
   /** Unique id: the Object Model template (the catalogue id of the property). */
@@ -40,13 +53,18 @@ export interface Probe {
   /** Spec references. */
   spec: string;
   lighting: Lighting;
-  /** The probe's material authored with the property value `v` (v = W, the decoy, in the asset). */
-  material(name: string, v: V): MatSpec;
+  /** The probe's material authored with the property value `v` (v = W, the decoy, in the asset). Absent for probes with `place`. */
+  material?(name: string, v: V): MatSpec;
+  /**
+   * Probes of objects that are not a material plate (nodes, morph weights, cameras): add the probe's objects authored with the decoy `w` at the tile of
+   * `st` and return the concrete pointer. A writer reads the probe through this instead of `material` / `light`.
+   */
+  place?(st: ProbeStage, w: V): Placement;
   /** Extra edits of the material JSON of the probe (texture transforms). */
   post?(m: Json, v: V): void;
   /** JSON path of the property inside the material (or inside the light). */
   path: string[];
-  sig: Sig;
+  sig: ProbeSig;
   /** Target value (makes the probe green) and decoy (authored, not green). */
   V: V;
   W: V;
@@ -71,4 +89,8 @@ export interface Probe {
   animatable?: boolean;
   /** The property changes the whole view (camera yfov, active camera): the probe cannot share a sheet with other probes. */
   solo?: boolean;
+  /** Viewport (pixels) of the render through the asset's camera 0: set on the probes whose `place` adds a camera (they are `solo`). */
+  view?: { width: number; height: number };
+  /** Shading normal of the plate (all four vertices), for probes whose effect needs a bent normal (retroreflection). */
+  normal?: [number, number, number];
 }

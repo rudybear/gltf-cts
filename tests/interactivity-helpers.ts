@@ -1,3 +1,4 @@
+import { registerObjectModelTemplates } from "@gltfi/kernel";
 import { InteractivityRuntime } from "@gltfi/runtime";
 import { validateExtension } from "@gltfi/verify";
 import { buildCellAsset, planTests, type Params } from "../src";
@@ -7,6 +8,16 @@ import type { InputEvent } from "../src/features/types";
 import { fitCamera, imageSize } from "../src/oracle/frontview";
 import type { Box } from "../src/oracle/types";
 import { planInput } from "../harness/steps";
+import { OBJECT_MODEL } from "../src/probes/objectModel";
+
+/**
+ * The reference interpreter's built-in Object Model table (@gltfi/kernel) is ObjectModel.adoc: it lacks the KHR_texture_transform pointers of the textureInfo properties that
+ * only the extension READMEs declare (KHR_materials_diffuse_transmission, KHR_materials_retroreflection), although ObjectModel.adoc l.295 says the extension applies to every
+ * textureInfo. They are in our Object Model table (src/probes/objectModel.ts, `via: "README"`) and registered here through the kernel's extension mechanism.
+ */
+const README_ROWS = OBJECT_MODEL.filter((e) => e.via === "README").map((e) => ({ template: e.tmpl, type: e.type as never, access: e.readOnly ? "ro" as const : "rw" as const, extension: e.family }));
+for (const ext of new Set(README_ROWS.map((r) => r.extension))) registerObjectModelTemplates(README_ROWS.filter((r) => r.extension === ext), { extension: ext }); // @gltfi/verify's validateGraphPointers
+// @gltfi/runtime bundles its own kernel: its gate takes the rows through the `objectModelExtensions` option (see runHeadless)
 
 export interface HeadlessResult {
   /** Pointer -> last value written by the graph (e.g. /nodes/5/translation). */
@@ -58,7 +69,7 @@ export function runHeadless(json: Record<string, any>, duration: number, hz = 60
   const ext = json.extensions.KHR_interactivity;
   // strict (the interactivity.graph assets): the whole extension is validated first (spec "Validation": an invalid default graph rejects it) and nothing runs when it is rejected
   if (strict && !(validateExtension(ext) as { ok: boolean }).ok) return { writes: new Map(), vars: new Map(), byIndex: [] };
-  const rt = new InteractivityRuntime(ext.graphs[ext.graph ?? 0], json, bin ?? null, { validate: false });
+  const rt = new InteractivityRuntime(ext.graphs[ext.graph ?? 0], json, bin ?? null, { validate: false, objectModelExtensions: README_ROWS });
   const writes: HeadlessResult["writes"] = new Map();
   rt.bindAdapter({ applyPointer: (p, v) => writes.set(p, v) });
   rt.start();

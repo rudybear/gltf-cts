@@ -546,6 +546,21 @@
       "mutant": "dt-factor-one",
       "expect": "missed",
       "reason": "three.js has no KHR_materials_diffuse_transmission (see gate=dt-on): the plate shows its green base whatever the factor says, which is what the real asset expects."
+    },
+    {
+      "test": "Interactivity_Ptr_CameraGates_*",
+      "expect": "red",
+      "reason": "three.js r187 + @gltfi/three-adapter: a KHR_interactivity write to a camera property never reaches the camera that renders. ThreeSceneAdapter.applyPointer (node_modules/@gltfi/three-adapter/dist/adapter.js) forwards every write to applyPointer of dist/pointer-router.js (l.953-962), which tries ROUTER_TABLE and, when no row matches, only calls diagnostics.recordUnknownPointer(pointer, value); the router has no row for /cameras/{}/perspective/* or /cameras/{}/orthographic/* (no 'camera' anywhere in the file). The runtime's own Object Model state accepts the write (the graph reads V back, so the cell's graph passes) but the PerspectiveCamera / OrthographicCamera object that GLTFLoader.loadCamera created and the harness renders through (assetCamera) keeps the authored decoy. Every cell of the asset shows the decoy camera (the red backdrop around the plate, the red plate in front, or for zfar the red backdrop). Our assets are fine: the Sample Renderer and Babylon.js render them green."
+    },
+    {
+      "test": "Interactivity_Ptr_TextureTransform_03",
+      "expect": "red",
+      "reason": "Diffuse transmission texture transforms: three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its red base colour whatever the written transform says (same cause as the khr.diffuseTransmission and ext.furnaceGates dt-* entries)."
+    },
+    {
+      "test": "Interactivity_Ptr_TextureTransform_04",
+      "expect": "red",
+      "reason": "Retroreflection texture transforms: three.js GLTFLoader has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe (see the ext.retroGates entries), so the extension is ignored and every plate keeps its red bed under the green headlight."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -1199,6 +1214,28 @@
       "test": "Interactivity_Ptr_Animation_02",
       "expect": "red",
       "reason": "Babylon.js 9.38.1: cell 'KHR_animation_pointer state before get and set' (a KHR_animation_pointer channel drives a material's roughnessFactor 0 -> 1 over 1 s; at 0.3 s the graph reads it, writes 0.77 with pointer/set and reads it back, and at 0.45 s the animation drives the property again; Specification l.3891) stays red, while three.js and the reference interpreter pass all rows. Same family as the animation/start cells of Interactivity_Ptr_Animation_01 (FlowGraph animation blocks vs the harness fake clock); which row fails (animation state at get time, write read-back or re-drive) is not isolated."
+    },
+    {
+      "test": "Interactivity_Ptr_NodeGates_02",
+      "expect": "red",
+      "reason": "KHR_node_visibility `visible` of a node that is initially hidden: event/onStart runs before the extension applies the asset's visible:false (docs/interactivity-notes.md 'Babylon.js findings' B: glTFLoader.pure.js l.545 sorts extensions with (a.order || Number.MAX_VALUE), KHR_node_visibility declares no `order`, so its onReady() runs after KHR_interactivity.onReady() whose autoStart already started the graph), so the cell's pre-check read of `visible` returns true instead of the authored false and the write is skipped (same cause as the Interactivity_Ptr_Nodes_01 entry). The probe's plate is a CHILD of the node that carries the extension: once the pre-check is fixed the write would also hit the finding of the khr.animationPointer.visibility target=parent entry (the objectModelMapping setter sets isVisible only on the node's own primitive meshes), which this cell cannot show separately."
+    },
+    {
+      "test": "Interactivity_Ptr_TextureTransform_04",
+      "expect": "red",
+      "reason": "Retroreflection texture transforms: Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) have no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe, so the extension is ignored and every plate keeps its red bed under the green headlight (same cause as the ext.retroGates entries)."
+    },
+    {
+      "test": "Interactivity_Ptr_CameraGates_02",
+      "mutant": "set-ignored@all-02",
+      "expect": "missed",
+      "reason": "perspective/aspectRatio: Babylon.js never reads camera.aspectRatio (glTFLoader.pure.js l.1354-1356 sets fov, minZ and maxZ of the camera, nothing for the aspect; the projection always uses the render size's ratio), which Specification.adoc l.3070 allows (a camera aspect that differs from the viewport's may be adapted in any way). So the decoy aspectRatio 3 renders exactly like the written aspectRatio 1 (the viewport's): the set-ignored and get-invalid mutants are not distinguishable. The real render passes because the plate fills the frame whether or not the write was applied. Same finding as the camera.perspective aspect-fixed-1 / aspect-inverted entries."
+    },
+    {
+      "test": "Interactivity_Ptr_CameraGates_02",
+      "mutant": "get-invalid@all-02",
+      "expect": "missed",
+      "reason": "perspective/aspectRatio: Babylon.js never reads camera.aspectRatio (glTFLoader.pure.js l.1354-1356 sets fov, minZ and maxZ of the camera, nothing for the aspect; the projection always uses the render size's ratio), which Specification.adoc l.3070 allows (a camera aspect that differs from the viewport's may be adapted in any way). So the decoy aspectRatio 3 renders exactly like the written aspectRatio 1 (the viewport's): the set-ignored and get-invalid mutants are not distinguishable. The real render passes because the plate fills the frame whether or not the write was applied. Same finding as the camera.perspective aspect-fixed-1 / aspect-inverted entries."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1659,6 +1696,21 @@
       "test": "Interactivity_Ptr_Animation_02",
       "expect": "red",
       "reason": "Sample Renderer 1.2.0: cell 'KHR_animation_pointer state before get and set' stays red, like every animation/start cell of Interactivity_Ptr_Animation_01 (the state pointers and animated values do not follow animation/start); three.js and the reference interpreter pass. Not isolated."
+    },
+    {
+      "test": "Interactivity_Ptr_NodeGates_02",
+      "expect": "red",
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_node_visibility `visible` pointer of a node whose CHILD has a lower array index is never registered at the node's own path, so pointer/get answers isValid false and the write is skipped (the probe's plate is a child of the node that carries the extension; the plate comes first in nodes[]). Root cause: recurseAllAnimatedProperties (l.13901-13922) walks every GltfObject key with a `visited` set (l.13903, key walk l.13913); a gltfNode has the back reference `parentNode` (l.14033, a GltfObject), so the walk of the child reaches its parent through `parentNode` first and registers the parent's pointers as /nodes/<child>/parentNode/extensions/KHR_node_visibility/visible (observed by logging registerKnownPointers: `/nodes/18/parentNode/extensions/KHR_node_visibility/visible`); `visited` then suppresses /nodes/<parent>/... The translation / rotation / scale pointers of that parent still work because the pointer trie (JsonPtrTrie.addPath l.909, resolve l.1000-1011) shares the sub-path under one index node for all nodes, but the extension path has no twin when only the parent carries KHR_node_visibility. The same asset with the extension on a node that has no lower-indexed child (a plate directly under the anchor) writes through (pointer/set reaches traversePath, the plate shows)."
+    },
+    {
+      "test": "Interactivity_Ptr_TextureTransform_03",
+      "expect": "red",
+      "reason": "Cells: diffuseTransmissionTexture and diffuseTransmissionColorTexture offset / rotation / scale (the six cells of the asset). Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_texture_transform pointers of a textureInfo that belongs to a material EXTENSION are registered under a wrong path, so pointer/get answers isValid false and the cell's write is skipped (the asset authored with the target value is green: only the pointer registration is wrong). Root cause: the Object Model pointer table is built by recurseAllAnimatedProperties (l.13901-13922), which walks every GltfObject key of an object with a `visited` set (l.13903, key walk l.13913) before it descends into `extensions` (l.13918). gltfMaterial keeps a `textures` array (l.69021) holding EVERY textureInfo of the material, extension-owned ones included (l.69115-69180: normal, occlusion, emissive, baseColor, metallicRoughness, then the extension textures), and it is walked before `extensions`: the textureInfo of e.g. KHR_materials_diffuse_transmission.diffuseTransmissionTexture is registered as /materials/N/textures/I/extensions/KHR_texture_transform/offset (observed by logging registerKnownPointers: `/materials/2/textures/0/extensions/KHR_texture_transform/offset`) and `visited` then suppresses the real path /materials/N/extensions/KHR_materials_*/xTexture/extensions/KHR_texture_transform/offset. The five core slots are also reached through their own keys before `textures`, so they pass. Same cause as the clearcoat / sheen / specular / volume / iridescence / anisotropy Interactivity_Ptr_* entries above, which were not isolated."
+    },
+    {
+      "test": "Interactivity_Ptr_TextureTransform_04",
+      "expect": "red",
+      "reason": "Cells: retroreflectionTexture offset / rotation / scale. The Sample Renderer implements KHR_materials_retroreflection (l.68172), the cause is the pointer registration. Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_texture_transform pointers of a textureInfo that belongs to a material EXTENSION are registered under a wrong path, so pointer/get answers isValid false and the cell's write is skipped (the asset authored with the target value is green: only the pointer registration is wrong). Root cause: the Object Model pointer table is built by recurseAllAnimatedProperties (l.13901-13922), which walks every GltfObject key of an object with a `visited` set (l.13903, key walk l.13913) before it descends into `extensions` (l.13918). gltfMaterial keeps a `textures` array (l.69021) holding EVERY textureInfo of the material, extension-owned ones included (l.69115-69180: normal, occlusion, emissive, baseColor, metallicRoughness, then the extension textures), and it is walked before `extensions`: the textureInfo of e.g. KHR_materials_diffuse_transmission.diffuseTransmissionTexture is registered as /materials/N/textures/I/extensions/KHR_texture_transform/offset (observed by logging registerKnownPointers: `/materials/2/textures/0/extensions/KHR_texture_transform/offset`) and `visited` then suppresses the real path /materials/N/extensions/KHR_materials_*/xTexture/extensions/KHR_texture_transform/offset. The five core slots are also reached through their own keys before `textures`, so they pass. Same cause as the clearcoat / sheen / specular / volume / iridescence / anisotropy Interactivity_Ptr_* entries above, which were not isolated."
     }
   ]
 }

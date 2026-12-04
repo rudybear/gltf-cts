@@ -18,8 +18,8 @@ import { animationCells } from "./animation";
 import { interpCells, slerpCells } from "./interp";
 import { pairCell, type PairDef } from "./pairs";
 import { volumePairs } from "./pairTables";
-import { gateCell } from "./gates";
-import { anisotropyGates, anisotropyRotationGates, clearcoatGates, clearcoatScaleGates, iorGates, iridescenceCrossGates, iridescencePresentGates, lightGates, lightingOf, pbrEmissive, pbrFurnace, pbrNormal, pbrPeak, sheenGates, specularGates, ttEmissive, ttFurnace, ttNormal, volumeGates, type Probe } from "../../../probes";
+import { dropViewDecor, gateCell, writable } from "./gates";
+import { anisotropyGates, anisotropyRotationGates, cameraGates, clearcoatGates, clearcoatScaleGates, diffuseTransmissionGates, iorGates, iridescenceCrossGates, iridescencePresentGates, lightGates, lightingOf, nodeGates, pbrEmissive, pbrFactors, pbrFurnace, pbrNormal, pbrPeak, retroreflectionGates, sheenGates, specularGates, ttEmissive, ttFurnace, ttNormal, volumeGates, type Probe } from "../../../probes";
 import { P } from "./kit";
 
 export const interactivityPtrNodes = defineGridModule({
@@ -53,21 +53,23 @@ const noGate = (defs: () => PairDef[], why: string): Record<string, string> => O
 const pairModule = (id: string, group: string, summary: string, defs: () => PairDef[], lighting: "env" | "furnace" | "lit" | undefined, extra: string[], why?: string) =>
   defineGridModule({ id, group, summary, cells: () => defs().map(pairCell), lighting, extraExtensions: extra, ...(why ? { coverNotes: noGate(defs, why) } : {}) });
 /** A grid group of probes, staged with the lighting the probes declare. */
-const gateGroup = (defs: () => Probe[]) => ({ cells: () => defs().map(gateCell), lighting: lightingOf(defs()) });
+const gateGroup = (defs: () => Probe[]) => ({ cells: () => defs().filter(writable).map(gateCell), lighting: lightingOf(defs()) });
 const WHY_DISPERSION = "dispersion only adds colour fringes at the silhouette of a refracting volume: no uniform region of the probe changes between a green and a not-green class";
 export const interactivityPtrPbr = defineGridModule({
   id: "interactivity.ptr.pbr", group: "Interactivity_Ptr_Pbr",
   summary: "Core PBR material pointers written through interactivity, each a self-verifying probe (reveal): metallicFactor (transmissive plate over a red backdrop), occlusionTexture/strength (furnace), KHR_materials_emissive_strength (furnace) and normalTexture/scale (directional light). The probe is authored with a decoy, the graph writes the target, the probe turns green only when the engine renders the write.",
-  cells: () => [...pbrFurnace(), ...pbrEmissive(), ...pbrNormal(), ...pbrPeak()].map(gateCell),
-  groups: [gateGroup(() => [...pbrFurnace(), ...pbrEmissive()]), gateGroup(pbrNormal), gateGroup(pbrPeak)],
+  cells: () => [...pbrFurnace(), ...pbrEmissive(), ...pbrNormal(), ...pbrPeak(), ...pbrFactors()].map(gateCell),
+  // the core factors (baseColorFactor, emissiveFactor, alphaCutoff) are the last group: the sets of the older groups keep their numbers
+  groups: [gateGroup(() => [...pbrFurnace(), ...pbrEmissive()]), gateGroup(pbrNormal), gateGroup(pbrPeak), gateGroup(pbrFactors)],
   extraExtensions: ["KHR_materials_transmission", "KHR_materials_emissive_strength", "KHR_lights_punctual"]
 });
 export const interactivityPtrTextureTransform = defineGridModule({
   id: "interactivity.ptr.tt", group: "Interactivity_Ptr_TextureTransform",
   summary: "KHR_texture_transform offset / rotation / scale of the core texture slots written with pointer/set; every slot is a self-verifying probe (reveal): the two-texel image shows the BAD texel until the written transform moves the lookup to the GOOD texel (green).",
-  cells: () => [...ttFurnace(), ...ttEmissive(), ...ttNormal()].map(gateCell),
-  groups: [gateGroup(() => [...ttFurnace(), ...ttEmissive()]), gateGroup(ttNormal)],
-  extraExtensions: ["KHR_texture_transform", "KHR_materials_transmission", "KHR_lights_punctual"]
+  cells: () => [...ttFurnace(), ...ttEmissive(), ...ttNormal(), ...diffuseTransmissionGates(), ...retroreflectionGates()].map(gateCell),
+  // diffuse transmission and retroreflection textures (extensions of their own) come last: the older sets keep their numbers
+  groups: [gateGroup(() => [...ttFurnace(), ...ttEmissive()]), gateGroup(ttNormal), gateGroup(diffuseTransmissionGates), gateGroup(retroreflectionGates)],
+  extraExtensions: ["KHR_texture_transform", "KHR_materials_transmission", "KHR_lights_punctual", "KHR_materials_diffuse_transmission", "KHR_materials_retroreflection"]
 });
 export const interactivityPtrClearcoat = defineGridModule({
   id: "interactivity.ptr.clearcoat", group: "Interactivity_Ptr_Clearcoat",
@@ -127,6 +129,23 @@ export const interactivityPtrLights = defineGridModule({
   summary: "KHR_lights_punctual pointers (color, intensity, range, spot inner / outer cone angle): every probe plate is lit by its own light, green when the written value lights it (red tint when unlit, red when lit by the decoy colour).",
   cells: () => lightGates().map(gateCell), lighting: lightingOf(lightGates()),
   extraExtensions: ["KHR_lights_punctual"]
+});
+
+export const interactivityPtrNodeGates = defineGridModule({
+  id: "interactivity.ptr.nodeGates", group: "Interactivity_Ptr_NodeGates",
+  summary: "Node Object Model pointers written through interactivity, each a self-verifying probe (reveal): translation, rotation, scale, KHR_node_visibility visible and the morph weight weights/[i] move or reveal a green plate in front of a red backdrop; the plate is authored hidden (the decoy), the graph writes the value that shows it, and the plate turns green only when the engine applied the write.",
+  cells: () => nodeGates().filter(writable).map(gateCell),
+  // visibility is an asset of its own: an engine gap in KHR_node_visibility pointers (Sample Renderer, Babylon.js) must not hide the other node probes
+  groups: [gateGroup(() => nodeGates().filter((d) => !d.id.includes("KHR_node_visibility"))), gateGroup(() => nodeGates().filter((d) => d.id.includes("KHR_node_visibility")))],
+  extraExtensions: ["KHR_node_visibility"]
+});
+
+/** A camera probe changes the whole view: one asset per probe, rendered through glTF camera 0 (see probes/cameras.ts). */
+export const interactivityPtrCameraGates = defineGridModule({
+  id: "interactivity.ptr.cameraGates", group: "Interactivity_Ptr_CameraGates",
+  summary: "Camera Object Model pointers written through interactivity and judged THROUGH the asset's camera 0 (manifest `assetCamera`, viewport 300 x 300): perspective yfov / znear / zfar and orthographic xmag / ymag / znear / zfar. A green plate fills the frame of the correct camera; the authored decoy camera is wider (a red backdrop shows around the plate), or its near plane lets a red plate in front of it through, or its far plane clips the plate. One asset per property.",
+  cells: () => cameraGates().map(gateCell), camera: () => ({ assetCamera: 0, viewport: cameraGates()[0].view! }), finalize: (_p, doc) => dropViewDecor(doc),
+  groups: cameraGates().map((d) => gateGroup(() => [d]))
 });
 
 export const interactivityPtrOwn = defineGridModule({
