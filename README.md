@@ -94,6 +94,16 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 
 That is 93.9% of the 326 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
 
+**A mutant counts as red only with rendered evidence.** A JSON / GLB `rewrite` or `evalOptions` is no proof that the broken render shows a red X (a dim
+tint below the red threshold, or a comparePair difference, is only "not green"). `src/coverage/red-evidence.json` lists the rendered mutants that never
+showed red in any engine (a marker of a self-verifying oracle with fRed at the red threshold, or a mutant caught without markers; see
+`harness/redEvidence.ts`); coverage treats them like `notRed: true` (which stays available for explicit declarations), so an item whose only mutants
+are listed is "weak". Mutants that no engine rendered (evaluator-only) keep the old rule. `pnpm render:merge` (CI) re-derives the evidence and prints
+`RED-EVIDENCE` lines: a mutant coverage counts as red that rendered but never showed red fails the job (new overclaim; give it `notRed` or fix the
+mutant, then regenerate), a listed mutant that now renders red is only reported. The guard is not enforced when fewer than all three engines are in
+the merged reports (a partial local run). Regenerate the list from a full render run (merged or per-shard report dirs):
+`pnpm red-evidence reports/render --source "CI run N" --date YYYY-MM-DD`.
+
 The harness has a **lit staging** (`lighting: "lit"` on a module: fixed directional light plus dim ambient, same in three.js / Babylon.js / the Sample Renderer) for shading comparePairs, an **asset-lights staging** (`lighting: "asset"`: no harness light at all, ambient and image-based light 0 in all three engines, so only the lights the asset declares via KHR_lights_punctual shine; a viewer that ignores them renders black) and a **mustRefuse** oracle (a valid asset that requires an unknown extension must not load: pass on a load error or nothing drawn, fail when the red X renders). Container tests render the GLB itself. The page also joins the CI render report
 (`render/report.json`, any renderer) to show pass counts per item and renderer.
 

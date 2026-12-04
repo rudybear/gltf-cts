@@ -7,7 +7,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { manifestFor } from "../src/core";
+import { countsAsRed } from "../src/coverage";
+import redList from "../src/coverage/red-evidence.json";
+import { listFeatures } from "../src/features/registry";
 import { chooseGoldens, writeGoldens } from "./goldens";
+import { computeEvidence, evidenceKey } from "./redEvidence";
 import { goldenSummary, isFailure, reportHtml, reportJson, reportMd, summarise, type RendererSummary, type Result } from "./report";
 
 const ORDER = ["three", "sample", "babylon"];
@@ -23,6 +27,28 @@ export function mergeReports(parts: { results: Result[]; summary: Record<string,
   const results = [...byKey.values()];
   const names = [...new Set(results.map((r) => r.renderer))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   return { results, summaries: Object.fromEntries(names.map((n) => [n, summarise(results, n, infos[n] ?? n)])) };
+}
+
+/**
+ * Red-evidence guard. Overclaims: a mutant coverage counts as red-showing that rendered in this run but never showed red in any
+ * engine (new: add `notRed` to it, or regenerate src/coverage/red-evidence.json). Stale entries: listed mutants that now render red (info).
+ * Mutants not rendered in this run (skipped everywhere / partial run) are ignored; with fewer than all CI engines the overclaims are reported
+ * but not enforced, since the red may be shown by an engine that did not run.
+ */
+export function redEvidenceGuard(results: Result[], engines = ORDER): { lines: string[]; failures: number } {
+  const ev = computeEvidence(results);
+  const lines: string[] = [], over: string[] = [];
+  const listed = redList.neverRed as Record<string, string[]>;
+  for (const f of listFeatures())
+    for (const m of f.mutants ?? []) {
+      const k = evidenceKey(f.id, m.id);
+      if (!ev.rendered.has(k)) continue;
+      if (countsAsRed(f.id, m) && !ev.red.has(k)) over.push(`${f.id} ${m.id}: counted red by coverage but never rendered red in any engine`);
+      else if (listed[f.id]?.includes(m.id) && ev.red.has(k)) lines.push(`RED-EVIDENCE info ${f.id} ${m.id}: now renders red, can be removed from red-evidence.json`);
+    }
+  const full = engines.every((e) => ev.renderers.includes(e));
+  for (const o of over) lines.push(`RED-EVIDENCE ${full ? "OVERCLAIM" : "overclaim (not enforced: partial engines " + ev.renderers.join("/") + ")"} ${o}`);
+  return { lines, failures: full ? over.length : 0 };
 }
 
 function walk(dir: string, base = dir): string[] {
@@ -71,8 +97,11 @@ export function main(argv: string[]): number {
   for (const r of bad.slice(0, 40)) console.log(`UNEXPECTED ${r.renderer} ${r.test} ${r.mutant ?? "(real)"}: ${r.status} ${r.note ?? ""}`);
   const retried = results.filter((r) => r.retries);
   if (retried.length) console.log(`${retried.length} render(s) needed a renderer restart: ${retried.slice(0, 10).map((r) => `${r.renderer}/${r.test}`).join(", ")}`);
+  const guard = redEvidenceGuard(results);
+  for (const l of guard.lines) console.log(l);
+  if (guard.failures) console.log(`${guard.failures} mutant(s) overclaim red; regenerate src/coverage/red-evidence.json (pnpm red-evidence) or declare notRed`);
   console.log(`merged ${results.length} results from ${dirs.length} report(s); ${bad.length} unexpected failure(s)`);
-  return bad.length ? 1 : 0;
+  return bad.length || guard.failures ? 1 : 0;
 }
 
 if (import.meta.url === new URL(`file://${process.argv[1]}`).href) process.exit(main(process.argv.slice(2)));
