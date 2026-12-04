@@ -125,15 +125,15 @@ export const iridescencePresentGates = (): GateDef[] => {
 /** A red and a green light, no bed: the film thickness decides which light's reflectance wins. */
 export const iridescenceCrossGates = (): GateDef[] => {
   const t = (prop: string) => M(`extensions/${IR}/${prop}`);
-  const g = (prop: string, label: string[], props: (v: V) => Record<string, unknown>, what: string): GateDef => ({
-    id: t(prop), tmpl: [t(prop)], label,
+  const g = (prop: string, label: string[], props: (v: V) => Record<string, unknown>, what: string, textured = false): GateDef => ({
+    id: t(prop), tmpl: [t(prop)], label, textured,
     spec: note(t(prop), `Black glossy plate under a red and a green light on the mirror direction: a film of ior 5 reflects the green light 4.8 times better than the red at 130 nm (green plate) and the red 3.1 times better at 100 nm (red plate). ${what}`),
     material: (name, v) => irMat(name, NO_BED, props(v)), path: ["extensions", IR, prop], sig: "float", V: T_G, W: T_R, uses: [IR, LIGHTS], scenery: crossScenery
   });
   const THICK_G0 = extTex({ img: { name: "gate_ir_thick_g0", image: texels(px(255, 0, 255), px(255, 0, 255)) }, sampler: NEAREST_CLAMP });
   return [
     g("iridescenceThicknessMaximum", ["thickness max", "100 -> 130 nm"], (v) => ({ ...FILM, iridescenceThicknessMinimum: T_R, iridescenceThicknessMaximum: v }), "Without a thickness texture the film is the maximum thick: 100 nm (red) -> 130 nm (green)."),
-    g("iridescenceThicknessMinimum", ["thickness min", "100 -> 130 nm"], (v) => ({ ...FILM, iridescenceThicknessMinimum: v, iridescenceThicknessMaximum: 400, iridescenceThicknessTexture: THICK_G0 }), "A thickness texture of G 0 makes the thickness the minimum (the maximum is 400 nm): 100 nm (red) -> 130 nm (green)."),
+    g("iridescenceThicknessMinimum", ["thickness min", "100 -> 130 nm"], (v) => ({ ...FILM, iridescenceThicknessMinimum: v, iridescenceThicknessMaximum: 400, iridescenceThicknessTexture: THICK_G0 }), "A thickness texture of G 0 makes the thickness the minimum (the maximum is 400 nm): 100 nm (red) -> 130 nm (green).", true),
     ...ttGates({
       tmpl: t("iridescenceThicknessTexture"), jsonPath: ["extensions", IR, "iridescenceThicknessTexture"], label: "thicknessTexture", uses: [IR, LIGHTS], scenery: crossScenery,
       material: (name, tx) => irMat(name, NO_BED, { ...FILM, iridescenceThicknessMinimum: T_R, iridescenceThicknessMaximum: T_G, iridescenceThicknessTexture: extTex(tx) }),
