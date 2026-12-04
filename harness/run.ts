@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { generateSuite, manifestFor, queryFromParams } from "../src/core";
+import { buildCellAsset, generateSuite, manifestFor, planTests, queryFromParams } from "../src/core";
 import { type ManifestEntry } from "../src/emit";
 import { getFeature } from "../src/features/registry";
 import { assetStats, redFraction, judgeMutant, judgeReal, markerCatches, isAsserted, type MarkerStats, type Pixels } from "./classify";
@@ -19,8 +19,14 @@ import { loadExpected, findExpected } from "./expected";
 import { applyMutant, applyMutantGlb, injectCamera, injectCameraGlb } from "./mutate";
 import { goldenSummary, isFailure, reportHtml, reportJson, reportMd, slim, summarise, type Result, type Status } from "./report";
 import { chooseGoldens, writeGoldens } from "./goldens";
-import { startPageServer } from "./server";
+import { startPageServer, type PageServer } from "./server";
 import { THRESHOLDS } from "./thresholds";
+
+/**
+ * Per-run context of the external-file and raw-JSON tests: the page server that serves a test's directory (`FeatureModule.external`), the output tree, and
+ * the text serializers of tests whose JSON text carries raw forms (`FeatureModule.rawJson`: `4.0`, duplicate keys).
+ */
+const ctx: { server?: PageServer; files?: Map<string, Uint8Array>; raw: Map<string, (j: object) => string> } = { raw: new Map() };
 
 type RendererId = "three" | "sample" | "babylon";
 const ALL: RendererId[] = ["three", "sample", "babylon"];
@@ -87,8 +93,9 @@ export async function main(argv: string[]): Promise<number> {
   const goldens = flags.get("goldens") ? path.resolve(flags.get("goldens")!) : undefined;
   const features = flags.get("feature");
   const where = flags.get("where");
-  const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded", "glb"] : k === "where" && where ? [where] : []));
+  const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded", "glb", "gltf"] : k === "where" && where ? [where] : []));
   const suite = generateSuite(q);
+  ctx.files = suite.files;
   const shard = parseShard(flags.get("shard"));
   if (shard === null) {
     console.error(`bad --shard "${flags.get("shard")}" (expected i/n, 1 <= i <= n)`);
@@ -100,6 +107,7 @@ export async function main(argv: string[]): Promise<number> {
   fs.mkdirSync(outDir, { recursive: true });
 
   const server = await startPageServer();
+  ctx.server = server;
   const browser = await launch();
   const results: Result[] = [];
   const infos: Record<string, string> = {};
@@ -109,14 +117,24 @@ export async function main(argv: string[]): Promise<number> {
       const t0 = Date.now();
       const page = await openRenderer(browser, server.url, rid);
       for (const t of suite.tests) {
-        const glbTest = t.container === "glb";
-        const file = glbTest ? t.files["glTF-Binary"] : t.files["glTF-Embedded"];
+        // the rendition the harness loads: the GLB (container tests), the main file of the external-file directory, or the self-contained embedded glTF
+        const mainFmt = t.external ?? (t.container === "glb" ? "glTF-Binary" : "glTF-Embedded");
+        const glbTest = mainFmt === "glTF-Binary";
+        const file = t.files[mainFmt];
         if (!file) {
-          results.push({ renderer: rid, test: t.name, feature: t.featureId, layout: t.layout, status: "skipped", note: `no ${glbTest ? "glTF-Binary" : "glTF-Embedded"} variant` });
+          results.push({ renderer: rid, test: t.name, feature: t.featureId, layout: t.layout, status: "skipped", note: `no ${mainFmt} variant` });
           continue;
         }
         const bytes = suite.files.get(file)!;
-        const json = glbTest ? undefined : JSON.parse(new TextDecoder().decode(bytes));
+        let json = glbTest ? undefined : JSON.parse(new TextDecoder().decode(bytes));
+        if (t.rawJson && !glbTest) {
+          // the file's text has raw forms JSON.parse would lose: regenerate the document's JSON (before the text rewrite) and keep its serializer
+          const plan = planTests({ features: [t.featureId] }).find((p) => p.name === t.name)!;
+          const doc = buildCellAsset(plan).doc;
+          doc.finish("glTF-Embedded", t.name);
+          json = doc.lastJson;
+          ctx.raw.set(t.name, (j) => new TextDecoder().decode(doc.serialize(j, true)));
+        }
         const feature = getFeature(t.featureId)!;
         const jobs: { mutant?: string; json: object | undefined; glb?: Uint8Array; note?: string }[] = [glbTest ? { json: undefined, glb: bytes } : { json }];
         for (const m of t.mutants) {
@@ -216,15 +234,29 @@ async function renderOne(
   const zTop = Math.max(0, t.bounds.max[2], ...t.markers.flatMap((m) => [m.box.max[2], ...(m.timed ?? []).map((f) => f.box.max[2])]));
   const isGlb = input instanceof Uint8Array;
   const lighting = t.lighting ? { lighting: t.lighting } : {};
-  let payload: { gltf: string; glb?: string };
+  let payload: { gltf: string; glb?: string; url?: string };
+  let mount: { release(): void } | undefined;
   if (isGlb) payload = { gltf: "", glb: Buffer.from(rid === "sample" && !viaAsset ? injectCameraGlb(input, cam, zTop) : input).toString("base64") };
   else {
     const doc = structuredClone(input);
     if (rid === "sample" && !viaAsset) injectCamera(doc, cam, zTop);
-    payload = { gltf: JSON.stringify(doc) };
+    payload = { gltf: (ctx.raw.get(t.name) ?? JSON.stringify)(doc) };
+  }
+  if (t.external) {
+    // the whole directory of the external-file rendition is served; the main file is this job's (mutated / camera-injected) bytes
+    const mainPath = t.files[t.external]!;
+    const dir = mainPath.slice(0, mainPath.lastIndexOf("/") + 1);
+    const served = new Map<string, Uint8Array>();
+    for (const [rel, b] of ctx.files!) if (rel.startsWith(dir)) served.set(rel.slice(dir.length), b);
+    const mainName = mainPath.slice(dir.length);
+    served.set(mainName, isGlb ? Buffer.from(payload.glb!, "base64") : new TextEncoder().encode(payload.gltf));
+    const m = ctx.server!.mount(served);
+    mount = m;
+    payload = { gltf: "", url: m.url + encodeURIComponent(mainName) };
   }
   try {
     const out = await page.render({ ...payload, width: size.width, height: size.height, camera: cam, ...lighting, ...(t.interactivity ? { interactivity: { duration: t.interactivity.duration, tickHz: t.interactivity.tickHz }, ...(t.interactivity.input?.length ? { input: t.interactivity.input } : {}) } : {}), ...(t.variant !== undefined ? { variant: t.variant } : {}), ...(viaAsset ? { assetCamera: t.assetCamera } : {}), ...(time !== undefined ? { time } : {}) }, { retry: !base.mutant });
+    mount?.release();
     infos[rid] = out.info;
     base.retries = out.retries || undefined;
     const px: Pixels = { width: size.width, height: size.height, data: out.rgba };
@@ -247,6 +279,7 @@ async function renderOne(
     }
     return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status: v, markers: stats.map(slim), note } };
   } catch (e) {
+    mount?.release();
     if ((e as { fatal?: boolean }).fatal) throw e;
     page.drainLog();
     base.retries = (e as { retries?: number }).retries || undefined;

@@ -9,10 +9,16 @@ import { createRequire } from "node:module";
 import { build } from "vite";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const MIME: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".css": "text/css" };
+const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".gltf": "model/gltf+json", ".glb": "model/gltf-binary", ".bin": "application/octet-stream", ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".css": "text/css" };
 
 export interface PageServer {
   url: string;
+  /**
+   * Serve `files` (paths relative to the mounted directory, exactly as in the output tree; may contain sub-directories and literal `%` characters) under a fresh
+   * `/res/<n>/` prefix. A request path is percent-decoded ONCE (like any static file server), then looked up in `files`: `a%20b.png` finds `a b.png`, and
+   * `a%2520b.png` finds the file literally called `a%20b.png` (the decoy of a loader that does not decode). Returns the directory URL (trailing slash).
+   */
+  mount(files: Map<string, Uint8Array>): { url: string; release(): void };
   close(): Promise<void>;
 }
 
@@ -42,7 +48,19 @@ export async function startPageServer(): Promise<PageServer> {
     "/babylon-draco/": path.join(babylonAssets, "Draco"),
     "/babylon-meshopt/": path.join(babylonAssets, "meshopt")
   };
+  const mounts = new Map<number, Map<string, Uint8Array>>();
+  let mountId = 0;
   const server = http.createServer((req, res) => {
+    const rawPath = (req.url ?? "/").split("?")[0];
+    if (rawPath.startsWith("/res/")) {
+      const [, , id, ...segs] = rawPath.split("/");
+      let rel: string;
+      try { rel = segs.map((x) => decodeURIComponent(x)).join("/"); } catch { res.writeHead(400).end(); return; }
+      const bytes = mounts.get(Number(id))?.get(rel);
+      if (!bytes) res.writeHead(404).end();
+      else res.writeHead(200, { "content-type": MIME[path.extname(rel).toLowerCase()] ?? "application/octet-stream" }).end(bytes);
+      return;
+    }
     const u = decodeURIComponent((req.url ?? "/").split("?")[0]);
     const comp = Object.entries(compressionDirs).find(([prefix]) => u.startsWith(prefix));
     if (comp) {
@@ -62,6 +80,11 @@ export async function startPageServer(): Promise<PageServer> {
   const port = (server.address() as AddressInfo).port;
   return {
     url: `http://127.0.0.1:${port}`,
+    mount(files) {
+      const id = ++mountId;
+      mounts.set(id, files);
+      return { url: `http://127.0.0.1:${port}/res/${id}/`, release: () => void mounts.delete(id) };
+    },
     close: () => new Promise<void>((r) => server.close(() => { fs.rmSync(dir, { recursive: true, force: true }); r(); }))
   };
 }

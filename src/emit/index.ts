@@ -36,6 +36,10 @@ export interface ManifestEntry {
   lighting?: "lit" | "asset" | "env" | "furnace";
   /** "glb": the oracle depends on the container bytes, so the render harness loads the glTF-Binary file (and mutants rewrite its bytes). */
   container?: "glb";
+  /** The render harness loads the main file of this format by URL from a server that serves the test directory (external files: uri forms, GLB with external resources). */
+  external?: "glTF" | "glTF-Binary";
+  /** The JSON text carries raw forms JSON.stringify cannot write (`4.0`, duplicate keys): the harness regenerates it from the document. */
+  rawJson?: boolean;
   markers: MarkerMeta[];
   mutants: ManifestMutant[];
   /** Camera tests: the glTF camera (index into `cameras`) the viewer must render through (viewers do not choose it for you). */

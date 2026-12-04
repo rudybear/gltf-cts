@@ -154,6 +154,8 @@ const lightingExtra = (f: FeatureModule, ps: Params[]): Partial<ManifestEntry> =
   return {
     ...(first && ps.every((p) => lightingOf(f, p) === first) ? { lighting: first } : {}),
     ...(f.container ? { container: f.container } : {}),
+    ...(f.external ? { external: f.external } : {}),
+    ...(f.rawJson ? { rawJson: true } : {}),
     ...(f.extensionsUsed?.length ? { extensionsUsed: [...f.extensionsUsed] } : {}),
     ...(f.extensionsRequired?.length ? { extensionsRequired: [...f.extensionsRequired] } : {})
   };

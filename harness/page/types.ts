@@ -35,6 +35,11 @@ export interface RenderRequest {
   /** "lit": fixed directional light + dim ambient (see LIT in harness/page/lighting.ts) instead of flat ambient; "env": procedural image-based lighting (src/oracle/env.ts) only. Absent: flat. */
   lighting?: "lit" | "asset" | "env" | "furnace";
   // "asset": NO harness light (no sun, ambient intensity 0, no IBL): the only light is what the asset declares via KHR_lights_punctual.
+  /**
+   * External-file assets (FeatureModule.external): URL of the main .gltf / .glb on the harness server. The page loads the asset from this URL, so every relative
+   * uri is resolved by the engine's own loader against it; `gltf` / `glb` are then ignored.
+   */
+  url?: string;
   /** Base64 GLB bytes. When present the page loads these instead of `gltf` (container-level tests); `gltf` is then ignored. */
   glb?: string;
   /** KHR_materials_variants: select this variant (index into the root `variants` list, or its name) after loading. Absent: no variant is selected. */

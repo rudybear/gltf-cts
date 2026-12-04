@@ -16,7 +16,7 @@ beforeAll(async () => {
   await buildSite(out);
   server = http.createServer(createHandler());
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-}, 120_000);
+}, 300_000);
 afterAll(async () => {
   await new Promise((r) => server.close(r));
   fs.rmSync(out, { recursive: true, force: true });
@@ -46,5 +46,5 @@ describe("static site build", () => {
     for (const [file, url] of [["features.json", "/api/features"], ["manifest.json", "/api/manifest.json"], ["test-index.json", "/api/test-index.json"], ["coverage.json", "/api/coverage.json"]])
       expect(Buffer.compare(new Uint8Array(fs.readFileSync(path.join(out, "api", file))), await get(url)), file).toBe(0);
     expect(Buffer.compare(featuresJson(), fs.readFileSync(path.join(out, "api/features.json")))).toBe(0);
-  });
+  }, 300_000); // the handler generates the whole suite for the manifest and coverage endpoints
 });

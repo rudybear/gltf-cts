@@ -139,6 +139,26 @@ export const BEHAVIOURS: SpecItem[] = [
   b("wrap-negative-coordinates", "Textures/Images/Samplers", "Wrap modes at NEGATIVE texture coordinates: REPEAT maps -0.4 to 0.6, MIRRORED_REPEAT treats it as 0.4, CLAMP_TO_EDGE clamps to the first texel (l.2594-2611)", "Samplers (Wrapping)"),
   b("npot-texture-wrap", "Textures/Images/Samplers", "Non-power-of-two textures keep their wrap modes (repeat, mirrored repeat) and mipmaps: a viewer that resizes them must not change the sampled content (l.2636-2647)", "Samplers (Non-power-of-two Textures)"),
   b("unknown-extensions-ignored", "Extensions/Extras", "Unknown optional extensions are ignored; unsupported extensionsRequired refuses the asset", "Specifying extensions")
+  // --- data level (audit B1: G01-G14, G53, G80; Sample-Assets #306, #311, #76) ---
+  b("json-integer-forms", "Accessors & Buffers", "Integer properties may be written as decimals with a zero fractional part or with exponents (4.0, 4e0, 0.4e1)", "JSON encoding (l.477)"),
+  b("json-duplicate-keys-last-wins", "Extensions/Extras", "Duplicate JSON keys: clients SHOULD let the later value win", "JSON encoding (l.475)"),
+  b("unknown-properties-ignored", "Extensions/Extras", "Unknown properties on glTF objects do not invalidate an asset and are ignored", "JSON encoding (l.499)"),
+  b("version-forward-compat", "Extensions/Extras", "A higher minor version of the same major version still loads (unknown features ignored)", "Versioning (l.400-402)"),
+  b("data-url-scheme-case", "Accessors & Buffers", "The data: URL scheme is case-insensitive (DATA:, dAtA:) (RFC 2397 / RFC 3986 3.1; Sample-Assets #306)", "Data URLs (l.530-545)"),
+  b("data-url-percent-encoded", "Accessors & Buffers", "A data URL without ;base64 carries a percent-encoded payload (Sample-Assets #306)", "Data URLs (l.530-545)"),
+  b("data-url-media-type", "Accessors & Buffers", "A buffer data URL's media type may be application/octet-stream or application/gltf-buffer; media types are case-insensitive", "buffers (l.1031)"),
+  b("uri-percent-decoding", "Accessors & Buffers", "Percent-encoded characters of a relative uri are decoded (upper and lower case hex, reserved characters) (l.561-615; Sample-Assets #283)", "Relative paths (l.561-615)"),
+  b("uri-non-ascii", "Accessors & Buffers", "Non-ASCII file names resolve both as raw IRI references and percent-encoded UTF-8 (l.575-581)", "Relative paths (l.561-615)"),
+  b("uri-path-segments", "Accessors & Buffers", "Relative uris with sub-directories, ./ and ../ segments resolve against the .gltf's location", "Relative paths (l.561-615)"),
+  b("glb-external-resources", "Accessors & Buffers", "A GLB may reference external buffers (other than the GLB-stored buffer 0) and images, or have no BIN chunk when buffer 0 has a uri (Sample-Assets #76)", "GLB-stored buffer (l.1040-1063)"),
+  b("glb-chunk-slack", "Accessors & Buffers", "A BIN chunk may be larger than the buffer's byteLength and other chunk types may follow it; only [0, byteLength) belongs to the buffer", "Binary glTF (l.1029, l.3833-3877)"),
+  b("buffer-views-overlap", "Accessors & Buffers", "bufferViews may overlap (shared vertices between two views; Sample-Assets #311)", "buffer views (l.1126-1140)"),
+  b("stride-gaps-and-minimal-view", "Accessors & Buffers", "byteStride may exceed the element size up to 252 and the view needs only stride * (count - 1) + elementSize bytes", "buffer views (l.1126-1132, l.1338, l.1357)"),
+  b("accessor-without-storage-zero", "Accessors & Buffers", "An accessor with neither bufferView nor sparse is all zeros (skin JOINTS_0, a morph target delta)", "Accessors (l.1146-1148, l.1573)"),
+  b("high-indices", "Accessors & Buffers", "UNSIGNED_INT index values above 65535 address the vertices above 65535", "Indices (l.1743-1747)"),
+  b("normalized-decode-exact", "Accessors & Buffers", "Normalized decoding is max(c / 127, -1) / max(c / 32767, -1): -128 and -127 both give -1.0; the divisors are 127 / 32767 / 255 / 65535", "Accessors: normalized (l.1218-1232)"),
+  b("unknown-image-format-ignored", "Textures/Images/Samplers", "An unused image of an unknown format MAY be present in an asset and does not stop it from loading", "Images (l.2395)"),
+  b("version-min-refused", "Extensions/Extras", "An asset whose minVersion is above the client's supported version must not load", "Asset (l.674-681)")
 ];
 
 /** Areas whose items are in the plan's follow-ups, not done yet. Cameras and Animations have left this list. */

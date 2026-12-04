@@ -113,6 +113,17 @@ export interface FeatureModule {
    * container (chunk layout, padding). Mutants of such a module use `rewriteGlb`.
    */
   container?: "glb";
+  /**
+   * The asset has external files (uri / percent-encoded / sub-directory / GLB with external resources): the render harness serves the whole
+   * directory of this format over http and loads the main file by URL (the other renditions are self-contained and would not test the uri).
+   * Formats other than this one should be listed in `unsupportedFormats`.
+   */
+  external?: "glTF" | "glTF-Binary";
+  /**
+   * The emitted JSON text is not what JSON.stringify writes (integers as `4.0`, duplicate keys: `Doc.textRewrite`). The harness then regenerates the text of the
+   * rendered asset from the document (after a mutant's rewrite or the injected camera) instead of re-serializing parsed JSON, which would lose the raw forms.
+   */
+  rawJson?: boolean;
   /** Backplate size of the cell (default 1 x 1): grid-style assets (interactivity) use a larger plate. */
   cellSize?(p: Params): [number, number];
   /** Render width in pixels of the single-cell asset (default 400). */

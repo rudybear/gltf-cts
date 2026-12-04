@@ -727,3 +727,14 @@ in report.json); corrupt mutants that fail to load are never retried. The HTML r
 ## KHR_materials_variants selection (`ext.variantSelect`)
 
 `FeatureModule.variant(p)` puts the variant to select (root list index or name) into the manifest (`variant`); `RenderRequest.variant` makes the harness page select it after loading. Engines: Babylon.js `KHR_materials_variants.SelectVariant` (by name; `GetAvailableVariants` lists only variants some mapping names, so the page resolves indices from the asset's root list), Khronos Sample Renderer `state.variant` (by name). three.js GLTFLoader r180 has **no variants support**: the page applies the mappings itself (as three-gltf-extensions' plugin does), so three.js is a harness-provided reference here, not a conformance data point. The primitive's own material is a red X; the selected variant's mapping points at the green check. Mutants: variant-index-off-by-one, mapping-ignored.
+
+## Data-level modules (audit B1: JSON forms, URIs, containers, accessors)
+
+`json.integers` (4.0 / 4e0 / 0.4e1), `json.duplicateKeys`, `json.extras` (extras of every JSON type and unknown properties on every object kind), `asset.version` / `asset.minVersion` (the latter `mustRefuse`),
+`uri.dataUrl` (scheme case, percent-encoded payload, media types; Sample-Assets #306), `uri.relative` (percent-encoded / non-ASCII / sub-directory / `./` / `../` file names with literal-name decoy files),
+`container.glbExternal` (#76) and `container.glbSlack`, `buffer.overlap` (#311), `buffer.stride`, `accessor.noStorage`, `accessor.highIndex`, `accessor.normalizedDecode`, `image.unknownFormat`, `ext.unknownHosts`.
+
+- **Raw JSON text**: `Doc.textRewrite` post-processes the serialized JSON (token level, any formatting); `FeatureModule.rawJson` makes the harness regenerate the text from the document after a mutant / camera injection (`Doc.lastJson`, `Doc.serialize`).
+- **External files**: `FeatureModule.external` ("glTF" or "glTF-Binary") makes the harness serve the test directory over http (`PageServer.mount`, request path decoded once) and every engine loads the main file by URL (`RenderRequest.url`), so its own uri resolution is tested. Decoys are files named like the undecoded uri (`tex%20ture.png`, requested as `tex%2520ture.png`). The harness now generates the glTF folder rendition too.
+- **Hosting limits**: GitHub Pages / the `serve` handler serve these names correctly (tests/dataLevel.test.ts); a static host that decodes the path twice would serve the decoy for the real request, and file systems that normalize Unicode (NFD on macOS) can rename the non-ASCII files (generated in NFC). Names avoid `?`, `\`, `:` for Windows checkouts.
+- Not covered: version 3.0 (the validator errors, not a valid 2.x asset); a texture referencing an unknown-format image (invalid by spec).
