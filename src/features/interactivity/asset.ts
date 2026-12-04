@@ -131,7 +131,7 @@ export interface StageApi {
   /** Add a node json (`nodes[]`) and parent it under the cell root (visible in the scene) or leave it outside every scene. */
   addNode(json: Record<string, unknown>, inScene?: boolean): number;
   /** Judge hint for the headless interpreter: the pointer whose final write means "this cell reached its visible state", and (optionally) that value. */
-  sim: { cell: string; pointer?: string; value?: unknown };
+  sim: { cell: string; pointer?: string; value?: unknown; strict?: boolean };
   /** Extension names the cell's objects use (merged into extensionsUsed). */
   uses(...ext: string[]): void;
 }

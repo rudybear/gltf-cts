@@ -92,3 +92,22 @@ export const interactivitySemanticsEdge = defineGridModule({
   mutants: (c) => semanticsMutants(c),
   cells: () => semanticsCells(true)
 });
+
+import { auditAnimCells, auditAnimMutants } from "./auditAnim";
+export const interactivityAuditAnim = defineGridModule({
+  id: "interactivity.audit.anim", group: "Interactivity_AuditAnim",
+  summary: "KHR_interactivity animation audit rows (docs/gap-audit.md B11): animation/start with a start time beyond the animation length, a negative start time and endTime -Infinity (modulo-T timeline), animation/stopAt of an animation that is not playing and with a stop time beyond the end time.",
+  mutants: (c) => auditAnimMutants(c),
+  cells: () => auditAnimCells(),
+  extraExtensions: []
+});
+
+import "./customType";
+
+import { auditCells, auditMutants } from "./auditCases";
+export const interactivityAudit = defineGridModule({
+  id: "interactivity.audit", group: "Interactivity_Audit",
+  summary: "KHR_interactivity audit rows (docs/gap-audit.md B11): invalid / omitted configuration of flow/switch, flow/for, flow/waitAll and flow/multiGate, evaluation order (variable/set swap, flow/for endIndex, flow/doN n), flow/throttle lastRemainingTime, delay ordering and overflow, custom event queues and receivers, variable/interpolate types / zero duration / overshoot, effective-pointer identity and the dynamic delay limit.",
+  mutants: (c) => auditMutants(c),
+  cells: () => auditCells()
+});

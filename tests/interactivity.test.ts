@@ -18,7 +18,9 @@ export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {
   "unsupported operation is a no-op": "@gltfi/runtime runs `out` for an operation it does not support (executeNodeFlow default branch); spec l.339-346: the output flows of an unsupported operation are never activated",
   "length pointers of absent arrays": "@gltfi/runtime reports isValid = false for /skins.length and /animations.length of an asset without skins / animations; ObjectModel.adoc l.260: the length is zero",
   "node with a static matrix": "@gltfi/runtime reads /nodes/{}/translation of a node that only has `matrix` as (0, 0, 0); ObjectModel.adoc l.198, l.205: the translation is the first three values of the matrix's last column",
-  "pointer template escapes in socket ids": "@gltfi/runtime resolves a template parameter with the raw (not decoded) socket id: `[my~1index]` looks for an input `my~1index` although the id is `my/index` (spec l.3893-4021, ~1 -> / and ~0 -> ~)"
+  "pointer template escapes in socket ids": "@gltfi/runtime resolves a template parameter with the raw (not decoded) socket id: `[my~1index]` looks for an input `my~1index` although the id is `my/index` (spec l.3893-4021, ~1 -> / and ~0 -> ~)",
+  // found by interactivity.audit (docs/gap-audit.md B11); the five entries above are unchanged
+  "variable/set simultaneous assignment": "@gltfi/runtime variable/set evaluates and assigns one variable after the other (index.js `case \"variable/set\"`: getInput then runtime.variables[i] = ... inside the loop), so a swap a = b, b = a in ONE node reads the already assigned a; spec l.3754-3760: evaluate ALL input values, then assign",
 };
 
 describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi/runtime)", () => {
@@ -42,7 +44,7 @@ describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi
 /** Mutants that reproduce the reference interpreter's own (documented) deviation: in the headless run they change nothing there. */
 const MIRRORS_INTERPRETER = new Set<string>();
 /** Mutants whose rewritten graph is invalid for a spec-exact reader by construction (an engine that takes `my~1index` as the socket id). */
-const INVALID_BY_DESIGN = new Set(["template-socket-id-not-decoded"]);
+const INVALID_BY_DESIGN = new Set(["template-socket-id-not-decoded", "custom-type-rejects-graph"]);
 
 describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", () => {
   for (const f of interactivityFeatures()) {

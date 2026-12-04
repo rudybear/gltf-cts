@@ -3,8 +3,9 @@ import { defineGridModule as defineGrid, chunk } from "../module";
 import type { GridModuleSpec } from "../module";
 import { MAX_CELLS } from "../asset";
 import { ptrMutants } from "./mutants";
-const sets = (cells: () => CellDef[]): string[] => chunk(cells(), MAX_CELLS).map((_, i) => String(i + 1).padStart(2, "0"));
-const defineGridModule = (s: GridModuleSpec) => defineGrid({ ...s, mutants: (setCells) => ptrMutants(setCells, sets(s.cells)) });
+const sets = (s: GridModuleSpec): string[] =>
+  (s.groups ? s.groups.flatMap((g) => chunk(g.cells(), MAX_CELLS)) : chunk(s.cells(), MAX_CELLS)).map((_, i) => String(i + 1).padStart(2, "0"));
+const defineGridModule = (s: GridModuleSpec) => defineGrid({ ...s, mutants: (setCells) => ptrMutants(setCells, sets(s)) });
 import type { CellDef } from "../asset";
 import { nodeCells } from "./nodes";
 import { structCells } from "./struct";
@@ -15,7 +16,10 @@ import { cameraCells } from "./cameras";
 import { animationCells } from "./animation";
 import { interpCells } from "./interp";
 import { pairCell, type PairDef } from "./pairs";
-import { clearcoatPairs, coreTtPairs, iridescencePairs, lightPairs, miscPairs, pbrPairs, sheenPairs, specularPairs, volumePairs } from "./pairTables";
+import { clearcoatPairs, iridescencePairs, lightPairs, miscPairs, sheenPairs, specularPairs, volumePairs } from "./pairTables";
+import { gateCell } from "./gates";
+import { P } from "./kit";
+import { clearcoatGates, clearcoatScaleGates, iorGates, lightGates, sheenGates, pbrEmissive, pbrFurnace, pbrNormal, pbrPeak, specularGates, ttEmissive, ttFurnace, ttNormal, volumeGates } from "./gateTables";
 
 export const interactivityPtrNodes = defineGridModule({
   id: "interactivity.ptr.nodes", group: "Interactivity_Ptr_Nodes",
@@ -43,17 +47,69 @@ export const interactivityPtrMaterials = defineGridModule({
   cells: materialCells
 });
 
-const pairModule = (id: string, group: string, summary: string, defs: () => PairDef[], lighting: "env" | "furnace" | "lit" | undefined, extra: string[]) =>
-  defineGridModule({ id, group, summary, cells: () => defs().map(pairCell), lighting, extraExtensions: extra });
-export const interactivityPtrPbr = pairModule("interactivity.ptr.pbr", "Interactivity_Ptr_Pbr", "Core PBR material pointers written through interactivity and judged by the env-lit pair staging: metallicFactor, roughnessFactor, normalTexture/scale, occlusionTexture/strength, KHR_materials_emissive_strength.", pbrPairs, "env", ["KHR_materials_emissive_strength"]);
-export const interactivityPtrTextureTransform = pairModule("interactivity.ptr.tt", "Interactivity_Ptr_TextureTransform", "KHR_texture_transform offset / rotation / scale of the five core texture slots, written with pointer/set; a two-texel image shows whether the engine applied the transform.", coreTtPairs, "env", ["KHR_texture_transform"]);
-export const interactivityPtrClearcoat = pairModule("interactivity.ptr.clearcoat", "Interactivity_Ptr_Clearcoat", "KHR_materials_clearcoat pointers (factor, roughness, normal scale, texture transforms) under the softbox environment.", clearcoatPairs, "env", ["KHR_materials_clearcoat", "KHR_texture_transform"]);
-export const interactivityPtrIridescence = pairModule("interactivity.ptr.iridescence", "Interactivity_Ptr_Iridescence", "KHR_materials_iridescence pointers (factor, ior, thickness min / max, texture transforms).", iridescencePairs, "env", ["KHR_materials_iridescence", "KHR_texture_transform"]);
-export const interactivityPtrSheen = pairModule("interactivity.ptr.sheen", "Interactivity_Ptr_Sheen", "KHR_materials_sheen pointers (colour, roughness, texture transforms).", sheenPairs, "env", ["KHR_materials_sheen", "KHR_texture_transform"]);
-export const interactivityPtrSpecular = pairModule("interactivity.ptr.specular", "Interactivity_Ptr_Specular", "KHR_materials_specular pointers (factor, colour, texture transforms).", specularPairs, "env", ["KHR_materials_specular", "KHR_texture_transform"]);
-export const interactivityPtrMisc = pairModule("interactivity.ptr.misc", "Interactivity_Ptr_Misc", "KHR_materials_ior and KHR_materials_anisotropy pointers.", miscPairs, "env", ["KHR_materials_ior", "KHR_materials_anisotropy", "KHR_texture_transform"]);
-export const interactivityPtrVolume = pairModule("interactivity.ptr.volume", "Interactivity_Ptr_Volume", "KHR_materials_transmission, KHR_materials_volume and KHR_materials_dispersion pointers (uniform furnace environment, backdrop behind the swatches).", volumePairs, "furnace", ["KHR_materials_transmission", "KHR_materials_volume", "KHR_materials_dispersion", "KHR_materials_ior", "KHR_texture_transform"]);
-export const interactivityPtrLights = pairModule("interactivity.ptr.lights", "Interactivity_Ptr_Lights", "KHR_lights_punctual pointers (color, intensity, range, spot inner / outer cone angle): each plate is lit by its own light, the pair must look the same after the write.", lightPairs, "lit", ["KHR_lights_punctual"]);
+/** Why a property has no self-verifying gate (shown in the coverage matrix for the pair cells that remain). */
+const noGate = (defs: () => PairDef[], why: string): Record<string, string> => Object.fromEntries(defs().flatMap((d) => d.tmpl.map((t) => [P(t), why])));
+const pairModule = (id: string, group: string, summary: string, defs: () => PairDef[], lighting: "env" | "furnace" | "lit" | undefined, extra: string[], why?: string) =>
+  defineGridModule({ id, group, summary, cells: () => defs().map(pairCell), lighting, extraExtensions: extra, ...(why ? { coverNotes: noGate(defs, why) } : {}) });
+const WHY_IRIDESCENCE = "no engine-independent binary visible effect: the thin-film reflectance at normal incidence varies by at most 11x (about 5x once band-limited to the three colour channels) while the gamma-encoded green / red classification needs a swing of about 30x between the two states";
+const WHY_ANISOTROPY = "no engine-independent binary visible effect: strength changes the specular peak by at most 1/alpha and the direction (rotation, texture) only moves the highlight, which needs an off-axis light and a lobe narrow enough that engines that take the view vector from the camera position disagree";
+const WHY_DISPERSION = "dispersion only adds colour fringes at the silhouette of a refracting volume: no uniform region of the probe changes between a green and a not-green class";
+export const interactivityPtrPbr = defineGridModule({
+  id: "interactivity.ptr.pbr", group: "Interactivity_Ptr_Pbr",
+  summary: "Core PBR material pointers written through interactivity, each a self-verifying probe (reveal): metallicFactor (transmissive plate over a red backdrop), occlusionTexture/strength (furnace), KHR_materials_emissive_strength (furnace) and normalTexture/scale (directional light). The probe is authored with a decoy, the graph writes the target, the probe turns green only when the engine renders the write.",
+  cells: () => [...pbrFurnace(), ...pbrEmissive(), ...pbrNormal(), ...pbrPeak()].map(gateCell),
+  groups: [{ cells: () => [...pbrFurnace(), ...pbrEmissive()].map(gateCell), lighting: "furnace" }, { cells: () => pbrNormal().map(gateCell), lighting: "asset" }, { cells: () => pbrPeak().map(gateCell), lighting: "asset" }],
+  extraExtensions: ["KHR_materials_transmission", "KHR_materials_emissive_strength", "KHR_lights_punctual"]
+});
+export const interactivityPtrTextureTransform = defineGridModule({
+  id: "interactivity.ptr.tt", group: "Interactivity_Ptr_TextureTransform",
+  summary: "KHR_texture_transform offset / rotation / scale of the core texture slots written with pointer/set; every slot is a self-verifying probe (reveal): the two-texel image shows the BAD texel until the written transform moves the lookup to the GOOD texel (green).",
+  cells: () => [...ttFurnace(), ...ttEmissive(), ...ttNormal()].map(gateCell),
+  groups: [{ cells: () => [...ttFurnace(), ...ttEmissive()].map(gateCell), lighting: "furnace" }, { cells: () => ttNormal().map(gateCell), lighting: "asset" }],
+  extraExtensions: ["KHR_texture_transform", "KHR_materials_transmission", "KHR_lights_punctual"]
+});
+export const interactivityPtrClearcoat = defineGridModule({
+  id: "interactivity.ptr.clearcoat", group: "Interactivity_Ptr_Clearcoat",
+  summary: "KHR_materials_clearcoat pointers (factor, roughness, textures and their texture transforms): self-verifying probes. A black dielectric plate with a dark-red tint under a green directional light shows the coat's specular peak (green) only when the written value makes the coat smooth and present.",
+  cells: () => [...clearcoatGates(), ...clearcoatScaleGates()].map(gateCell),
+  groups: [{ cells: () => clearcoatGates().map(gateCell), lighting: "asset" }, { cells: () => clearcoatScaleGates().map(gateCell), lighting: "asset" }],
+  extraExtensions: ["KHR_materials_clearcoat", "KHR_texture_transform", "KHR_lights_punctual"]
+});
+export const interactivityPtrIridescence = pairModule("interactivity.ptr.iridescence", "Interactivity_Ptr_Iridescence", "KHR_materials_iridescence pointers (factor, ior, thickness min / max, texture transforms).", iridescencePairs, "env", ["KHR_materials_iridescence", "KHR_texture_transform"], WHY_IRIDESCENCE);
+export const interactivityPtrSheen = defineGridModule({
+  id: "interactivity.ptr.sheen", group: "Interactivity_Ptr_Sheen",
+  summary: "KHR_materials_sheen pointers (colour, roughness, textures and their texture transforms): self-verifying probes under a white directional light at 75 degrees (a green sheen shows green on the dark-red tint, a red sheen or none shows red).",
+  cells: () => sheenGates().map(gateCell), lighting: "asset",
+  extraExtensions: ["KHR_materials_sheen", "KHR_texture_transform", "KHR_lights_punctual"]
+});
+export const interactivityPtrSpecular = defineGridModule({
+  id: "interactivity.ptr.specular", group: "Interactivity_Ptr_Specular",
+  summary: "KHR_materials_specular pointers (factor, colour, textures and their texture transforms): self-verifying probes under a green directional light (the specular peak shows only when the written value keeps the specular F0).",
+  cells: () => specularGates().map(gateCell), lighting: "asset",
+  extraExtensions: ["KHR_materials_specular", "KHR_texture_transform", "KHR_lights_punctual"]
+});
+export const interactivityPtrMisc = defineGridModule({
+  id: "interactivity.ptr.misc", group: "Interactivity_Ptr_Misc",
+  summary: "KHR_materials_ior (self-verifying specular-peak probe: ior 1 has F0 0, 1.5 shows the green peak) and KHR_materials_anisotropy pointers (pair comparison under the softbox environment).",
+  cells: () => [...iorGates().map(gateCell), ...miscPairs().filter((d) => !d.id.includes("ior")).map(pairCell)],
+  groups: [{ cells: () => iorGates().map(gateCell), lighting: "asset" }, { cells: () => miscPairs().filter((d) => !d.id.includes("ior")).map(pairCell), lighting: "env" }],
+  extraExtensions: ["KHR_materials_ior", "KHR_materials_anisotropy", "KHR_texture_transform", "KHR_lights_punctual"],
+  coverNotes: noGate(() => miscPairs().filter((d) => !d.id.includes("ior")), WHY_ANISOTROPY)
+});
+export const interactivityPtrVolume = defineGridModule({
+  id: "interactivity.ptr.volume", group: "Interactivity_Ptr_Volume",
+  summary: "KHR_materials_transmission and KHR_materials_volume pointers (transmission factor / texture, thickness, attenuation distance / colour, thickness texture): self-verifying probes under the uniform furnace environment over an opaque backdrop.",
+  cells: () => volumeGates().map(gateCell),
+  lighting: "furnace",
+  extraExtensions: ["KHR_materials_transmission", "KHR_materials_volume", "KHR_texture_transform"]
+});
+export const interactivityPtrDispersion = pairModule("interactivity.ptr.dispersion", "Interactivity_Ptr_Dispersion", "KHR_materials_dispersion pointer (pair comparison: no binary visible effect, see docs/interactivity-notes.md).", () => volumePairs().filter((d) => d.id.includes("dispersion")), "furnace", ["KHR_materials_transmission", "KHR_materials_volume", "KHR_materials_ior", "KHR_materials_dispersion"], WHY_DISPERSION);
+export const interactivityPtrLights = defineGridModule({
+  id: "interactivity.ptr.lights", group: "Interactivity_Ptr_Lights",
+  summary: "KHR_lights_punctual pointers (color, intensity, range, spot inner / outer cone angle): every probe plate is lit by its own light, green when the written value lights it (red tint when unlit, red when lit by the decoy colour).",
+  cells: () => lightGates().map(gateCell), lighting: "asset",
+  extraExtensions: ["KHR_lights_punctual"]
+});
 
 export const interactivityPtrOwn = defineGridModule({
   id: "interactivity.ptr.own", group: "Interactivity_Ptr_Own",

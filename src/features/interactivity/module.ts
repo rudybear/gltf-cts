@@ -29,6 +29,11 @@ export interface GridModuleSpec {
   camera?: FeatureModule["camera"];
   /** Per coverage id: why no graph rewrite can isolate it (shown in the coverage matrix). */
   coverNotes?: Record<string, string>;
+  /**
+   * Cell groups with their own render staging: every group is chunked on its own (a set never mixes two groups) and `lighting` of a set is
+   * the lighting of its group. When given, `cells` is ignored and `lighting` must not be set.
+   */
+  groups?: { cells: () => CellDef[]; lighting?: "lit" | "asset" | "env" | "furnace" }[];
 }
 
 export const chunk = <T,>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
@@ -124,8 +129,11 @@ export const droppedCovers = new Set<string>();
 export const GRID_CELLS = new Map<string, (p: Params) => CellDef[]>();
 
 export function defineGridModule(s: GridModuleSpec): FeatureModule {
-  const all = s.cells().map((c) => ({ ...c, covers: [...c.covers, ...behavioursOf(c.id)].filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
-  const sets = chunk(all, MAX_CELLS);
+  const withBehaviours = (cs: CellDef[]) => cs.map((c) => ({ ...c, covers: [...c.covers, ...behavioursOf(c.id)].filter((id) => (KNOWN.has(id) ? true : (droppedCovers.add(id), false))) }));
+  const groupCells = s.groups ? s.groups.map((g) => withBehaviours(g.cells())) : [withBehaviours(s.cells())];
+  const all = groupCells.flat();
+  const sets = groupCells.flatMap((g) => chunk(g, MAX_CELLS));
+  const setLighting = s.groups ? groupCells.flatMap((g, gi) => chunk(g, MAX_CELLS).map(() => s.groups![gi].lighting)) : [];
   const setCells = (p: Params): CellDef[] => sets[Number(p.set) - 1];
   GRID_CELLS.set(s.id, setCells);
   const covers = [...new Set(all.flatMap((c) => c.covers))];
@@ -142,7 +150,7 @@ export function defineGridModule(s: GridModuleSpec): FeatureModule {
     coverWhere,
     ...(s.coverNotes ? { coverNotes: s.coverNotes } : {}),
     extensionsUsed: ["KHR_interactivity", ...(s.extraExtensions ?? [])],
-    ...(s.lighting ? { lighting: s.lighting } : {}),
+    ...(s.groups ? { lighting: (p: Params) => setLighting[Number(p.set) - 1] } : s.lighting ? { lighting: s.lighting } : {}),
     ...(s.camera ? { camera: s.camera } : {}),
     cellSize: (p) => gridSize(setCells(p).length),
     pixelWidth: 1500,
