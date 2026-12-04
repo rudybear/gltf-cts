@@ -5,11 +5,11 @@
  *   weights-u8 / weights-u16  l.1675-1677, l.2065  WEIGHTS_0 may be unorm8 or unorm16 (`normalized: true`). The weights are exact in both encodings
  *                             (0.2 = 51/255 = 13107/65535, 0.8 = 204/255 = 52428/65535, sum exactly 1). A viewer that ignores `normalized` reads 51 / 204 and
  *                             flings the plate away.
- *   set2-f32 / set2-u8 / set2-u16  l.2028-2062, l.2095  up to EIGHT influences per vertex: JOINTS_1 / WEIGHTS_1 carry half of every vertex's influences.
+ *   set2-MAY-f32 / set2-MAY-u8 / set2-MAY-u16  l.2028-2062, l.2095  up to EIGHT influences per vertex: JOINTS_1 / WEIGHTS_1 carry half of every vertex's influences.
  *                             MAY: "client implementations MAY support only a single set of up to four weights and joints; however, not supporting all weight
  *                             and joint sets present in the file may have an impact on the asset's appearance". A failure of these cells is a capability
  *                             finding against a MAY, NOT a conformance error: the behaviour is declared as such.
- *   set2-mixed                the same with WEIGHTS_0 unorm8 and WEIGHTS_1 float: after dropping `normalized` the raw integers (102, 51) are no longer proportional to
+ *   set2-MAY-mixed                the same with WEIGHTS_0 unorm8 and WEIGHTS_1 float: after dropping `normalized` the raw integers (102, 51) are no longer proportional to
  *                             the float weights (0.2, 0.2), so even an engine that renormalises each vertex's weights shows the error
  *   zero-weight-middle        l.2040, l.2062  components with weight 0 do not contribute whatever their joint index, and they may sit BETWEEN non-zero ones:
  *                             a decoy joint with a huge transform (translation 30, scale 3) is referenced only with weight 0.
@@ -40,11 +40,11 @@ const DECOY: Local = { t: [30, 30, 0], s: [3, 3, 1] };
 /** Poses of the set-2 cells: joints 0 / 1 (set 0) stay near their bind pose, joints 2 / 3 (set 1) move a lot, so that losing set 1 shifts the plate by far more than the X margin even when weights are renormalised. */
 const POSE_S2: Local[] = [{ t: [0.26, 0.15, 0] }, { t: [-0.19, 0.1, 0] }, { t: [0.4, -0.02, 0], r: qz(40) }, { t: [-0.5, -0.25, 0], r: qz(-35) }];
 
-export const CASES = ["weights-u8", "weights-u16", "set2-f32", "set2-u8", "set2-u16", "set2-mixed", "zero-weight-middle", "ibm-extra"] as const;
+export const CASES = ["weights-u8", "weights-u16", "set2-MAY-f32", "set2-MAY-u8", "set2-MAY-u16", "set2-MAY-mixed", "zero-weight-middle", "ibm-extra"] as const;
 type Case = (typeof CASES)[number];
 const caseOf = (p: Params) => String(p.case) as Case;
 const isSet2 = (c: Case) => c.startsWith("set2");
-const wType = (c: Case): "f32" | "u8" | "u16" => (c.endsWith("u8") || c === "set2-mixed" ? "u8" : c.endsWith("u16") ? "u16" : "f32");
+const wType = (c: Case): "f32" | "u8" | "u16" => (c.endsWith("u8") || c === "set2-MAY-mixed" ? "u8" : c.endsWith("u16") ? "u16" : "f32");
 
 /** Per vertex (BL, BR, TR, TL): eight (joint, weight) slots; slots 4-7 are JOINTS_1 / WEIGHTS_1. */
 interface Infl { j: number[]; w: number[] }
@@ -109,7 +109,7 @@ function build(p: Params, cell: CellBuilder): void {
   attributes.WEIGHTS_0 = weightAccessor(cell, weightsOf(0), isSet2(c) || c.startsWith("weights") ? wType(c) : "f32");
   if (isSet2(c)) {
     attributes.JOINTS_1 = doc.addAccessor({ bufferView: doc.addView(u8(jointsOf(4)), { target: 34962 }), componentType: CT.u8, count: 4, type: "VEC4" });
-    attributes.WEIGHTS_1 = weightAccessor(cell, weightsOf(4), c === "set2-mixed" ? "f32" : wType(c));
+    attributes.WEIGHTS_1 = weightAccessor(cell, weightsOf(4), c === "set2-MAY-mixed" ? "f32" : wType(c));
   }
   const mesh = doc.push("meshes", { name: "check.plate", primitives: [{ attributes, indices: doc.addIndices16([0, 1, 2, 0, 2, 3]), material: atlasMaterial(cell, ATLAS_TL), mode: 4 }] });
   cell.addRoot(doc.push("nodes", { name: "check.skinned", mesh, skin }));
@@ -159,11 +159,11 @@ export const skinWeights: FeatureModule = registerFeature({
     "behaviour.skinning-joint-matrices", "behaviour.skin-weights-normalized", "behaviour.skin-second-joint-set-may", "behaviour.skin-zero-weight-components", "behaviour.skin-ibm-extra-elements"
   ],
   coverWhere: {
-    "accessor.componentType=5121": { case: ["weights-u8", "set2-u8", "set2-mixed"] },
-    "accessor.componentType=5123": { case: ["weights-u16", "set2-u16"] },
-    "accessor.normalized": { case: ["weights-u8", "weights-u16", "set2-u8", "set2-u16", "set2-mixed"] },
-    "behaviour.skin-weights-normalized": { case: ["weights-u8", "weights-u16", "set2-u8", "set2-u16", "set2-mixed"] },
-    "behaviour.skin-second-joint-set-may": { case: ["set2-f32", "set2-u8", "set2-u16", "set2-mixed"] },
+    "accessor.componentType=5121": { case: ["weights-u8", "set2-MAY-u8", "set2-MAY-mixed"] },
+    "accessor.componentType=5123": { case: ["weights-u16", "set2-MAY-u16"] },
+    "accessor.normalized": { case: ["weights-u8", "weights-u16", "set2-MAY-u8", "set2-MAY-u16", "set2-MAY-mixed"] },
+    "behaviour.skin-weights-normalized": { case: ["weights-u8", "weights-u16", "set2-MAY-u8", "set2-MAY-u16", "set2-MAY-mixed"] },
+    "behaviour.skin-second-joint-set-may": { case: ["set2-MAY-f32", "set2-MAY-u8", "set2-MAY-u16", "set2-MAY-mixed"] },
     "behaviour.skin-zero-weight-components": { case: ["zero-weight-middle"] },
     "behaviour.skin-ibm-extra-elements": { case: ["ibm-extra"] }
   },
@@ -174,18 +174,18 @@ export const skinWeights: FeatureModule = registerFeature({
   mutants: [
     gmutant({
       id: "weights-normalized-ignored", description: "Viewer ignores `normalized` on WEIGHTS_n and reads the raw integers (51 and 204 instead of 0.2 and 0.8)",
-      effective: is("weights-u8", "weights-u16", "set2-u8", "set2-u16"),
+      effective: is("weights-u8", "weights-u16", "set2-MAY-u8", "set2-MAY-u16"),
       rewrite: (j, p) => {
-        if (!is("weights-u8", "weights-u16", "set2-u8", "set2-u16")(p)) return;
+        if (!is("weights-u8", "weights-u16", "set2-MAY-u8", "set2-MAY-u16")(p)) return;
         for (const k of ["WEIGHTS_0", "WEIGHTS_1"]) if (prim(j).attributes[k] !== undefined) delete j.accessors[prim(j).attributes[k]].normalized;
       }
     }),
     gmutant({
       id: "mixed-normalized-ignored-renormalised", description: "Viewer ignores `normalized` on the unorm8 WEIGHTS_0 and then renormalises every vertex's eight weights to sum 1 (as engines that fix their weights up do): the float set 1 is out of proportion",
-      effective: is("set2-mixed"),
+      effective: is("set2-MAY-mixed"),
       rewrite: (j, p) => {
-        if (!is("set2-mixed")(p)) return;
-        const raw = influences("set2-mixed").map((v) => [v.w.slice(0, 4).map((x) => Math.round(x * 255)), v.w.slice(4, 8)]);
+        if (!is("set2-MAY-mixed")(p)) return;
+        const raw = influences("set2-MAY-mixed").map((v) => [v.w.slice(0, 4).map((x) => Math.round(x * 255)), v.w.slice(4, 8)]);
         const sum = (r: number[][]) => r[0].reduce((a, b) => a + b, 0) + r[1].reduce((a, b) => a + b, 0);
         const rows = (k: 0 | 1) => raw.flatMap((r) => r[k].map((x) => x / sum(r)));
         for (const [name, k] of [["WEIGHTS_0", 0], ["WEIGHTS_1", 1]] as const) {
@@ -196,13 +196,13 @@ export const skinWeights: FeatureModule = registerFeature({
     }),
     gmutant({
       id: "second-joint-set-ignored", description: "Viewer supports only the first JOINTS_0 / WEIGHTS_0 set (allowed by a MAY): the second set's influences are lost",
-      effective: is("set2-f32", "set2-u8", "set2-u16", "set2-mixed"),
-      rewrite: (j, p) => is("set2-f32", "set2-u8", "set2-u16", "set2-mixed")(p) && (delete prim(j).attributes.JOINTS_1, delete prim(j).attributes.WEIGHTS_1)
+      effective: is("set2-MAY-f32", "set2-MAY-u8", "set2-MAY-u16", "set2-MAY-mixed"),
+      rewrite: (j, p) => is("set2-MAY-f32", "set2-MAY-u8", "set2-MAY-u16", "set2-MAY-mixed")(p) && (delete prim(j).attributes.JOINTS_1, delete prim(j).attributes.WEIGHTS_1)
     }),
     gmutant({
       id: "second-set-read-as-first", description: "Viewer applies JOINTS_1 / WEIGHTS_1 with the joints of set 0 (the two sets are not told apart)",
-      effective: is("set2-f32", "set2-u8", "set2-u16", "set2-mixed"),
-      rewrite: (j, p) => is("set2-f32", "set2-u8", "set2-u16", "set2-mixed")(p) && (prim(j).attributes.JOINTS_1 = prim(j).attributes.JOINTS_0)
+      effective: is("set2-MAY-f32", "set2-MAY-u8", "set2-MAY-u16", "set2-MAY-mixed"),
+      rewrite: (j, p) => is("set2-MAY-f32", "set2-MAY-u8", "set2-MAY-u16", "set2-MAY-mixed")(p) && (prim(j).attributes.JOINTS_1 = prim(j).attributes.JOINTS_0)
     }),
     gmutant({
       id: "stops-at-first-zero-weight", description: "Viewer stops reading a vertex's influences at the first zero weight (assumes they are sorted)",

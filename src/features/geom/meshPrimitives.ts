@@ -8,7 +8,7 @@
  *                                  that is missing, drawn with a neighbour's material, indices or colours shows the red X below it.
  *   shared-material   l.1590-1601  two primitives of one mesh SHARE one material but differ in attributes: the left half has COLOR_0 (white), the right half
  *                                  has none. Engines that key a shader variant to the material read the missing colour of the second primitive as black.
- *   no-position-first / -last  l.1816  SHOULD: a primitive WITHOUT POSITION is skipped (indexed or not). The mesh's other primitive must still draw. A viewer that
+ *   no-position-SHOULD-first / -last  l.1816  SHOULD: a primitive WITHOUT POSITION is skipped (indexed or not). The mesh's other primitive must still draw. A viewer that
  *                                  fails the whole mesh, or stops at the bad primitive, loses the check. (The spec says SHOULD skip: a viewer that supplies
  *                                  positions by other means is allowed; nothing here is a MUST beyond "the sibling primitive still draws".)
  *   vec3-alpha-<mode>-<type>  l.1837  a VEC3 COLOR_0 has alpha 1.0, also as unorm8 / unorm16, on a BLEND or MASK (cutoff 0.5) material: the plate stays an
@@ -90,7 +90,7 @@ const floatBytes = (rows: number[][]): Uint8Array => new Uint8Array(Float32Array
 
 /* ---------------------------------------------------------------- cases */
 export const CASES = [
-  "four-prims", "shared-material", "no-position-first", "no-position-last",
+  "four-prims", "shared-material", "no-position-SHOULD-first", "no-position-SHOULD-last",
   "vec3-alpha-BLEND-f32", "vec3-alpha-BLEND-u8", "vec3-alpha-BLEND-u16", "vec3-alpha-MASK-f32", "vec3-alpha-MASK-u8", "vec3-alpha-MASK-u16",
   "color1-decoy", "color1-neutral"
 ] as const;
@@ -152,7 +152,7 @@ function build(p: Params, cell: CellBuilder): void {
     };
     const b = bounds(good.positions);
     const goodPrim = { attributes: { POSITION: doc.addPositions(good.positions.flat(), b.min, b.max), TEXCOORD_0: doc.addTexCoords(good.uv.flat()) }, indices: doc.addIndices16(good.indices!), material: A, mode: 4 };
-    const prims = c === "no-position-first" ? [mk(bad), goodPrim] : [goodPrim, mk(bad)];
+    const prims = c === "no-position-SHOULD-first" ? [mk(bad), goodPrim] : [goodPrim, mk(bad)];
     const mesh = doc.push("meshes", { name: "check.plate", primitives: prims });
     cell.addChild(cell.scene.node({ name: "check.plate", mesh }));
     addCheckMarker(cell);
@@ -198,13 +198,13 @@ const mutants = [
   }),
   mutant({
     id: "only-first-primitive", description: "Viewer draws only the first primitive of a mesh",
-    effective: is("four-prims", "shared-material", "no-position-first"),
-    rewrite: (j, p) => is("four-prims", "shared-material", "no-position-first")(p) && j.meshes.filter((m: GltfJson) => m.name === "check.plate").forEach((m: GltfJson) => (m.primitives = [m.primitives[0]]))
+    effective: is("four-prims", "shared-material", "no-position-SHOULD-first"),
+    rewrite: (j, p) => is("four-prims", "shared-material", "no-position-SHOULD-first")(p) && j.meshes.filter((m: GltfJson) => m.name === "check.plate").forEach((m: GltfJson) => (m.primitives = [m.primitives[0]]))
   }),
   mutant({
     id: "only-last-primitive", description: "Viewer draws only the last primitive of a mesh",
-    effective: is("four-prims", "shared-material", "no-position-last"),
-    rewrite: (j, p) => is("four-prims", "shared-material", "no-position-last")(p) && j.meshes.filter((m: GltfJson) => m.name === "check.plate").forEach((m: GltfJson) => (m.primitives = [m.primitives[m.primitives.length - 1]]))
+    effective: is("four-prims", "shared-material", "no-position-SHOULD-last"),
+    rewrite: (j, p) => is("four-prims", "shared-material", "no-position-SHOULD-last")(p) && j.meshes.filter((m: GltfJson) => m.name === "check.plate").forEach((m: GltfJson) => (m.primitives = [m.primitives[m.primitives.length - 1]]))
   }),
   mutant({
     id: "indices-shared-across-primitives", description: "Viewer reads the first primitive's index buffer for the primitive that has none (a non-indexed primitive is drawn with a neighbour's indices)",
@@ -229,13 +229,13 @@ const mutants = [
   }),
   mutant({
     id: "mesh-dropped-for-bad-primitive", description: "Viewer drops the whole mesh when one primitive has no POSITION",
-    effective: is("no-position-first", "no-position-last"),
-    rewrite: (j, p) => is("no-position-first", "no-position-last")(p) && j.meshes.filter((m: GltfJson) => m.name === "check.plate").forEach((m: GltfJson) => (m.primitives = m.primitives.filter((pr: GltfJson) => pr.attributes.POSITION === undefined)))
+    effective: is("no-position-SHOULD-first", "no-position-SHOULD-last"),
+    rewrite: (j, p) => is("no-position-SHOULD-first", "no-position-SHOULD-last")(p) && j.meshes.filter((m: GltfJson) => m.name === "check.plate").forEach((m: GltfJson) => (m.primitives = m.primitives.filter((pr: GltfJson) => pr.attributes.POSITION === undefined)))
   }),
   mutant({
     id: "stops-at-primitive-without-position", description: "Viewer stops reading a mesh's primitives at the first one without POSITION",
-    effective: is("no-position-first"),
-    rewrite: (j, p) => is("no-position-first")(p) && j.meshes.filter((m: GltfJson) => m.name === "check.plate").forEach((m: GltfJson) => (m.primitives = m.primitives.filter((pr: GltfJson) => pr.attributes.POSITION === undefined)))
+    effective: is("no-position-SHOULD-first"),
+    rewrite: (j, p) => is("no-position-SHOULD-first")(p) && j.meshes.filter((m: GltfJson) => m.name === "check.plate").forEach((m: GltfJson) => (m.primitives = m.primitives.filter((pr: GltfJson) => pr.attributes.POSITION === undefined)))
   }),
   mutant({
     id: "vec3-colour-alpha-zero", description: "Viewer gives a VEC3 COLOR_0 an alpha of 0 (the spec: 1.0): the BLEND / MASK plate vanishes",
@@ -269,7 +269,7 @@ export const meshPrimitives: FeatureModule = registerFeature({
   coverWhere: {
     "mesh.primitive.material": { case: ["four-prims", "shared-material"] },
     "mesh.primitive.mode": { case: ["four-prims"] },
-    "mesh.primitive.indices": { case: ["four-prims", "shared-material", "no-position-first", "no-position-last"] },
+    "mesh.primitive.indices": { case: ["four-prims", "shared-material", "no-position-SHOULD-first", "no-position-SHOULD-last"] },
     "mesh.primitive.mode=TRIANGLE_STRIP": { case: ["four-prims"] },
     "mesh.primitive.attributes=COLOR_0": { case: ["four-prims", "shared-material", "color1-decoy", "color1-neutral", "vec3-alpha-BLEND-f32", "vec3-alpha-BLEND-u8", "vec3-alpha-BLEND-u16", "vec3-alpha-MASK-f32", "vec3-alpha-MASK-u8", "vec3-alpha-MASK-u16"] },
     "material.alphaMode=BLEND": { case: ["vec3-alpha-BLEND-f32", "vec3-alpha-BLEND-u8", "vec3-alpha-BLEND-u16"] },
@@ -278,7 +278,7 @@ export const meshPrimitives: FeatureModule = registerFeature({
     "accessor.componentType=5123": { case: ["vec3-alpha-BLEND-u16", "vec3-alpha-MASK-u16"] },
     "behaviour.mesh-multiple-primitives": { case: ["four-prims", "shared-material"] },
     "behaviour.shared-material-different-attributes": { case: ["shared-material"] },
-    "behaviour.primitive-without-position-skipped": { case: ["no-position-first", "no-position-last"] },
+    "behaviour.primitive-without-position-skipped": { case: ["no-position-SHOULD-first", "no-position-SHOULD-last"] },
     "behaviour.vec3-colour-alpha-one": { case: ["vec3-alpha-BLEND-f32", "vec3-alpha-BLEND-u8", "vec3-alpha-BLEND-u16", "vec3-alpha-MASK-f32", "vec3-alpha-MASK-u8", "vec3-alpha-MASK-u16"] },
     "behaviour.only-colour-0-multiplies": { case: ["color1-decoy", "color1-neutral"] }
   },

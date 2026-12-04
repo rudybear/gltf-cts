@@ -14,7 +14,7 @@
  *                                one has no area. Either way the decoy red X plate in front of the check must not show, and the sibling check plate must be
  *                                unaffected (no NaN / singular-matrix fallout). Nothing here requires the zero-scaled node to be skipped.
  *   zero-scale-inherited  l.993  zero scale on a parent, a large non-zero scale on the child holding the decoy: the product is still all-zero
- *   precision          l.982     SHOULD (not MUST): matrices are computed in double precision. Parent translation +1e7, child -1e7 + 0.3: a float32 chain
+ *   precision-SHOULD  l.982     SHOULD (not MUST): matrices are computed in double precision. Parent translation +1e7, child -1e7 + 0.3: a float32 chain
  *                                loses the 0.3 (float32 has a spacing of 1 at 1e7) and the plate lands 0.3 away from its X. A failure is a QUALITY finding
  *                                against a SHOULD, not a conformance error.
  *
@@ -33,9 +33,9 @@ const CHECK_RECT: [number, number] = [0.86, 0.56];
 const qz = (deg: number): V4 => [0, 0, Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360)];
 const clean3 = (v: number[]) => v.map(clean) as V3;
 
-export const CASES = ["orphan-leaf", "orphan-subtree", "shear", "mirror-pair", "mirror-triple", "zero-scale", "zero-scale-inherited", "precision"] as const;
+export const CASES = ["orphan-leaf", "orphan-subtree", "shear", "mirror-pair", "mirror-triple", "zero-scale", "zero-scale-inherited", "precision-SHOULD"] as const;
 type Case = (typeof CASES)[number];
-const isChain = (c: Case) => c === "shear" || c === "mirror-pair" || c === "mirror-triple" || c === "precision";
+const isChain = (c: Case) => c === "shear" || c === "mirror-pair" || c === "mirror-triple" || c === "precision-SHOULD";
 const caseOf = (p: Params) => String(p.case) as Case;
 
 const BIG = 1e7;
@@ -49,7 +49,7 @@ export function chainOf(c: Case): Local[] {
       return [{ t: [0.1, 0.05, 0.005], s: [-1, 1, 1] }, { t: [0, 0, 0.01], r: qz(20), s: [1, -1, 1] }];
     case "mirror-triple":
       return [{ t: [0.1, 0.05, 0.005], s: [-1, 1, 1] }, { r: qz(30), s: [1, -1, 1] }, { t: [0, 0, 0.01], s: [1, 1, -1] }];
-    case "precision":
+    case "precision-SHOULD":
       return [{ t: [BIG, 0, 0] }, { t: [-BIG + OFF, 0, 0] }];
     default:
       return [];
@@ -110,8 +110,8 @@ export const nodeHierarchy: FeatureModule = registerFeature({
   ],
   coverWhere: {
     "scene.nodes": { case: ["orphan-leaf", "orphan-subtree"] },
-    "node.children": { case: ["orphan-subtree", "shear", "mirror-pair", "mirror-triple", "zero-scale-inherited", "precision"] },
-    "node.translation": { case: ["shear", "mirror-pair", "mirror-triple", "precision"] },
+    "node.children": { case: ["orphan-subtree", "shear", "mirror-pair", "mirror-triple", "zero-scale-inherited", "precision-SHOULD"] },
+    "node.translation": { case: ["shear", "mirror-pair", "mirror-triple", "precision-SHOULD"] },
     "node.rotation": { case: ["shear", "mirror-pair", "mirror-triple"] },
     "node.scale": { case: ["shear", "mirror-pair", "mirror-triple", "zero-scale", "zero-scale-inherited"] },
     "node.mesh": "implicit",
@@ -120,7 +120,7 @@ export const nodeHierarchy: FeatureModule = registerFeature({
     "behaviour.negative-determinant-winding": { case: ["mirror-pair", "mirror-triple"] },
     "behaviour.negative-determinant-chain-product": { case: ["mirror-pair", "mirror-triple"] },
     "behaviour.zero-scale-node-draws-nothing": { case: ["zero-scale", "zero-scale-inherited"] },
-    "behaviour.transform-double-precision": { case: ["precision"] }
+    "behaviour.transform-double-precision": { case: ["precision-SHOULD"] }
   },
   coverNotes: {
     "behaviour.zero-scale-node-draws-nothing": "the spec lets a viewer skip zero-scaled nodes (MAY): the cell only requires that the decoy does not show and the sibling check is unaffected",
@@ -189,7 +189,7 @@ export const nodeHierarchy: FeatureModule = registerFeature({
     gmutant({
       id: "float32-composition",
       description: "Viewer stores the local transforms in single precision before composing them (SHOULD be double): the 0.3 below the float32 spacing of 1e7 is lost",
-      effective: (p) => caseOf(p) === "precision",
+      effective: (p) => caseOf(p) === "precision-SHOULD",
       rewrite: (j) => j.nodes.filter((n: any) => n.translation).forEach((n: any) => (n.translation = n.translation.map(Math.fround))) // eslint-disable-line @typescript-eslint/no-explicit-any
     })
   ]

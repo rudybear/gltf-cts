@@ -43,7 +43,7 @@ export function unlitColour(j: GltfJson): Colour {
 
 export const pointLineUnlit: FeatureModule = registerFeature({
   id: "mesh.pointLineUnlit",
-  group: "Mesh_PointLineUnlit",
+  group: "Mesh_PointLineUnlit_SHOULD",
   summary: "SHOULD: points and lines without NORMAL are unlit (base colour x COLOR_0 + emissive). A dense one-pixel glyph over a cell with no lights reads green when unlit, black when the viewer lights it.",
   axes: [
     { name: "mode", values: ["LINES", "POINTS"] },
@@ -52,18 +52,12 @@ export const pointLineUnlit: FeatureModule = registerFeature({
   oracle: "reveal",
   lighting: "asset",
   covers: [
-    "mesh.primitive.mode=POINTS", "mesh.primitive.mode=LINES", "material.emissiveFactor", "material.pbrMetallicRoughness.baseColorFactor", "mesh.primitive.attributes=COLOR_0",
     "behaviour.points-lines-unlit-without-normals"
   ],
-  coverWhere: {
-    "mesh.primitive.mode=POINTS": { mode: ["POINTS"] },
-    "mesh.primitive.mode=LINES": { mode: ["LINES"] },
-    "material.emissiveFactor": { source: ["emissive"] },
-    "material.pbrMetallicRoughness.baseColorFactor": { source: ["base"] },
-    "mesh.primitive.attributes=COLOR_0": { source: ["color0"] }
-  },
+  // weak by construction: the failure colour is black ("not green"), not red, and the primitive modes stay golden-only in mesh.primitiveMode
+  coverWhere: { "behaviour.points-lines-unlit-without-normals": "implicit" },
   coverNotes: {
-    "behaviour.points-lines-unlit-without-normals": "SHOULD (the spec RECOMMENDS it, l.2981-2986). A dense glyph is judged at sample points: a failing viewer shows black, there is no red failure colour, so the cell is not a strict oracle for the exact shading, only for 'lit or not lit'."
+    "behaviour.points-lines-unlit-without-normals": "SHOULD (the spec RECOMMENDS it, l.2981-2986). A dense glyph is judged at sample points: a failing viewer shows black, there is no red failure colour, so the cell is a weak oracle (reported as weak): it separates lit from unlit only."
   },
   build(p, cell) {
     const doc = cell.scene.doc;
