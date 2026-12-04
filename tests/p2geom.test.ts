@@ -194,3 +194,37 @@ describe("P2 geometry oracle: mesh.pointLineUnlit", () => {
     for (const m of f.mutants!) expect(bitten.get(m.id) ?? 0, m.id).toBeGreaterThan(0);
   });
 });
+
+/* ---------- ext.nodeVisibilitySkin: the spec's visibility is applied to the JSON first (the evaluator ignores KHR_node_visibility) ---------- */
+import { honourVisibility } from "../src/features/khr/nodeVisibilitySkin";
+
+describe("P2 geometry oracle: ext.nodeVisibilitySkin", () => {
+  const f = getFeature("ext.nodeVisibilitySkin")!;
+  const { valid } = validPermutations(f);
+  it("spec visibility: the skinned check covers the X, no decoy draws (also the one attached below a hidden joint)", () => {
+    for (const p of valid) {
+      const { json, markers } = assetJson(f, p);
+      const rects = xRects(json); // the X plate is not in a hidden subtree
+      const honoured = structuredClone(json);
+      honourVisibility(honoured);
+      expect(fails(honoured, markers, rects), JSON.stringify(p)).toEqual([]);
+      expect(redSeen(honoured, rects), JSON.stringify(p)).toBe(false);
+      // without honouring visibility the decoys draw over the check
+      expect(redSeen(json, rects) || fails(json, markers, rects).length > 0, `${JSON.stringify(p)} (decoys hidden only by the extension)`).toBe(true);
+    }
+  });
+  it("every mutant shows red exactly where it declares itself effective", () => {
+    const bitten = new Map<string, number>();
+    for (const m of f.mutants!) for (const p of valid) {
+      const { json, markers } = assetJson(f, p);
+      const rects = xRects(json);
+      const clone = structuredClone(json);
+      m.rewrite!(clone, p);
+      const effective = Object.keys(m.mutate(p)).some((k) => m.mutate(p)[k] !== p[k]);
+      const red = redSeen(clone, rects) || fails(clone, markers, rects).length > 0;
+      expect(red, `${m.id} ${JSON.stringify(p)}`).toBe(effective);
+      if (effective) bitten.set(m.id, (bitten.get(m.id) ?? 0) + 1);
+    }
+    for (const m of f.mutants!) expect(bitten.get(m.id) ?? 0, m.id).toBeGreaterThan(0);
+  });
+});

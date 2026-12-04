@@ -405,6 +405,11 @@
       "where": "source=emissive",
       "expect": "not-green",
       "reason": "SHOULD (spec l.2981-2986: points and lines without NORMAL SHOULD be rendered unlit, using the sum of the base colour and the emissive value), so this is a quality finding against a SHOULD, not a conformance error. three.js GLTFLoader (examples/jsm/loaders/GLTFLoader.js l.3526-3560, assignFinalMaterial) replaces the material of a Points / Line mesh by a PointsMaterial / LineBasicMaterial and copies only `color` and `map` from it: the emissive term is dropped, so the black-base-colour glyph with an emissive green draws black. The base colour and COLOR_0 cells of the same module pass (unlit LineBasicMaterial / PointsMaterial); Babylon.js and the Sample Renderer draw the emissive glyph."
+    },
+    {
+      "featureId": "ext.nodeVisibilitySkin",
+      "expect": "fail",
+      "reason": "three.js 0.180 GLTFLoader has no KHR_node_visibility support (no plugin in the loader, nothing in site/preview.ts), same as ext.nodeVisibility: every node is drawn, so the red X decoys of the hidden nodes (attached below the hidden joint, or the hidden skinned node) cover the check. Babylon.js and the Khronos Sample Renderer honour the extension and keep the skinned check plate that a hidden joint drives."
     }
   ],
   "Babylon.js 9.38.1": [
