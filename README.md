@@ -688,6 +688,36 @@ overrides it). Known weak spots: no mutant isolates a sheen colour texture read 
 `sheenRoughnessFactor`, or the anisotropy strength factor (the response is below the pair tolerance); the site viewers do not implement the
 `env` / `furnace` stagings yet (only the render harness does).
 
+### Self-verifying PBR gates (`ext.lightGates`, `ext.furnaceGates`; gap-audit G81-G84)
+
+The pair modules above prove decoding, not the BRDF. Two more modules turn the specular-lobe and transmission behaviours into gates (one plate, one `reveal` marker, green when the
+extension is read as specified, a RED mutant for every wrong reading). The trick, because an effect that only adds or removes light can only brighten or darken: cast it against a dim bed of
+the opposite colour, so its presence / absence flips green and red.
+
+* **`ext.lightGates`** (`Material_LightGates`, staging `asset`: no environment, the asset's own KHR_lights_punctual directional lights; the cell's backplate and label are made
+  KHR_materials_unlit so a coloured light cannot wash the frame red). PRESENT gate: red emissive bed + green light, the lobe under test adds green. ABSENT gate: green bed + red light, a lobe that
+  should not be there adds red. CROSS-FADE: a red and a green light, the property decides which lobe survives (specular colour; anisotropy direction: half vector tilted 20 degrees along the expected
+  direction for the green light and across it for the red one, so `anisotropyRotation` 45 degrees clockwise vs counter-clockwise, texture direction, texture blue strength all swap the winner;
+  iridescence thickness: a film of ior 5 turns F0 0.04 into 0.81 (green) at 130 nm and 1.06 (red) at 100 / 160 nm, computed with the spec's thin-film model in `tests/pbrGates.test.ts`).
+  Clearcoat: factor / default / texture R / texCoord / roughness factor x texture G / coat normal texture (light on the mirror direction of the tilted normal) / `scale` 0 / base normal map not reaching the coat.
+  Specular: factor, A, colour x texture (two gates, each ignoring one operand turns the plate red), F0 clamped before the weight (colour 1000 x 0.05), metals unaffected. IOR: default 1.5, 1 (no
+  reflection), 10, 0 (Fresnel 1). Sheen: grazing light, black-metal base (no base lobe), colour x texture, roughness x alpha, roughness 0, under a coat. 64 gates.
+* **`ext.furnaceGates`** (`Material_FurnaceGates`, staging `furnace`): base-colour tint of a transmissive plate, roughness blur (red stripe behind the plate), Beer-Lambert with finite distance / colour /
+  thickness, thickness texture G (a "window" gate whose absorber keeps 0.59 of G at exponent 0.07 and none at 1) and UV set, node scale on the mesh-space thickness (plate 0.43 / 16 on a node scaled 16),
+  base colour next to absorption, a volume WITHOUT transmission (pale-green opaque plate over a pure red backdrop: a plate that transmits turns red), diffuse transmission (red base + green transmitted
+  colour; factor, alpha, colour texture, UV sets) and transmission overriding it. 20 gates.
+
+Left weak on purpose (red is provably impossible or needs a measurement no engine reproduces): clearcoat `layered-over-base-and-emission` (the coat only dims the base by its ~4% Fresnel),
+`ior`/`volume` refraction (the unrefracted state needs a red backdrop that stays visible in the correct render, which the "no red in a passing render" rule forbids), dispersion (the R / B
+channels' screen-space offsets are engine-approximated, no geometry places a stripe between them for all engines; the green channel is not dispersed, so a green correct reading cannot be told
+from the plain one), transmission `ior-affects-fresnel-split` / `fraction-of-non-specular-light` / `specular-reflection-unchanged` and the specular / transmission combos (a reflection that
+adds the same white to every channel cannot turn a green plate red), `iridescence/uses-ior-and-specular` (a high-index film makes F nearly independent of the base F0: 0.81 vs 0.67),
+diffuse transmission `factor-fraction-of-nonspecular` / `volume-boundary-translucency`, volume `nonzero-thickness-volume-boundary`.
+
+Engine findings of these gates are in `expected-failures.json`: three.js ignores a provided TANGENT for `clearcoatNormalTexture` (and mirrors its green channel), renders NaN for a sheen roughness of 0
+from a texture, has no diffuse transmission; Babylon.js refracts the environment (not the scene) through a thick volume, does not clamp the specular F0 before the weight and sRGB-decodes the
+iridescence thickness texture.
+
 ## Site viewers (comparing engines)
 
 The site renders every asset in several viewers side by side (`site/viewers/`): the point of the suite is that one viewer

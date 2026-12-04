@@ -113,6 +113,10 @@ export function acceptedIssue(asset: string, issue: Issue): string | undefined {
     // Skin_Weights zero-weight-middle: components with ZERO weight carry the index of a decoy joint (non-zero index). The spec says unused components SHOULD be set to
     // zero (an authoring recommendation), but also that zero-weight components do not contribute whatever their joint index (l.2040, l.2062): the behaviour under test.
     if (issue.code === "ACCESSOR_JOINTS_USED_ZERO_WEIGHT" && /Skin_Weights/.test(asset)) return "zero-weight components pointing at a decoy joint are the behaviour under test (spec l.2040, l.2062)";
+    // Material_FurnaceGates gate vol-no-trans (its permutation index; tests/pbrGates.test.ts checks that it is this one): a volume WITHOUT a transmission extension is the behaviour under test
+    // (KHR_materials_volume README l.41, l.71: the volume only matters when another extension lets light into the surface, so the plate must stay opaque).
+    if (issue.code === "KHR_MATERIALS_VOLUME_NO_TRANSMISSION" && /Material_FurnaceGates_10/.test(asset))
+      return "a volume without transmission must have no effect (volume README l.41, l.71): the behaviour under test";
     return undefined;
   }
   return undefined;

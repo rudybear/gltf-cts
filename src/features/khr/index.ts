@@ -21,3 +21,5 @@ import "./materialGates";
 import "./materialCombos";
 import "./gaussianSplatting";
 import "./variantSelect";
+import "./lightGates";
+import "./furnaceGates";

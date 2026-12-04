@@ -457,6 +457,52 @@
       "featureId": "ext.nodeVisibilitySkin",
       "expect": "fail",
       "reason": "three.js 0.180 GLTFLoader has no KHR_node_visibility support (no plugin in the loader, nothing in site/preview.ts), same as ext.nodeVisibility: every node is drawn, so the red X decoys of the hidden nodes (attached below the hidden joint, or the hidden skinned node) cover the check. Babylon.js and the Khronos Sample Renderer honour the extension and keep the skinned check plate that a hidden joint drives."
+    },
+    {
+      "featureId": "ext.lightGates",
+      "where": "gate=cc-normal",
+      "expect": "red",
+      "reason": "three.js r180 ignores a provided TANGENT attribute for clearcoatNormalTexture and inverts its green channel. src/renderers/webgl/WebGLPrograms.js l.295 sets vertexTangents only for a normalMap or anisotropy (`!! geometry.attributes.tangent && ( HAS_NORMALMAP || HAS_ANISOTROPY )`), so ShaderChunk/normal_fragment_begin.glsl.js l.51-62 builds the coat frame (tbn2) from UV derivatives (getTangentFrame) instead of the vertex tangent; GLTFLoader.js l.3583-3587 flips clearcoatNormalScale.y to compensate for that derivative frame only when the primitive has NO tangent attribute (useDerivativeTangents, l.3520), so with a TANGENT present the coat normal's Y is mirrored. The coat reflection (light on the mirror direction of the expected normal, KHR_materials_clearcoat README l.78-82, tangent frame T, B = cross(N, T) * w) lands elsewhere and the plate keeps the red bed. Verified on our asset: Babylon.js and the Sample Renderer show the highlight, and in three.js the mutant cc-normal-green-flipped (green channel inverted in the image) shows it."
+    },
+    {
+      "featureId": "ext.lightGates",
+      "where": "gate=cc-normal",
+      "mutant": "cc-normal-green-flipped",
+      "expect": "missed",
+      "reason": "Same defect as the real render of gate=cc-normal: three.js mirrors the clearcoat normal's Y when the primitive carries a TANGENT (WebGLPrograms.js l.295, GLTFLoader.js l.3583-3587), so the green-inverted texture is the one that reads correctly there and the mutant stays green."
+    },
+    {
+      "featureId": "ext.lightGates",
+      "where": "gate=sh-rough-tex-a0",
+      "expect": "not-green",
+      "reason": "Sheen roughness exactly 0 (sheenRoughnessFactor 1 x sheenRoughnessTexture alpha 0, a valid value: KHR_materials_sheen README l.68, l.76) renders the whole plate BLACK, emissive included (NaN). ShaderChunk/lights_physical_fragment.glsl.js l.117 clamps the FACTOR to 0.07..1 and l.121 multiplies the texture alpha AFTER the clamp (`material.sheenRoughness *= texture2D( sheenRoughnessMap, ... ).a`), so a texel alpha of 0 gives roughness 0; lights_physical_pars_fragment.glsl.js l.316-324 (D_Charlie) then computes invAlpha = 1 / pow2(0) = inf and (2 + inf) * pow(sin2h, inf) = inf * 0 = NaN. The same texture with alpha 26 (gate sh-rough-tex-a-low, roughness 0.1) and a factor of 0 (sh-rough-factor0) render correctly. Babylon.js and the Sample Renderer pass."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=dt-on,dt-tex-a,dt-tex-uv1,dt-color-a,dt-color-b,dt-color-uv1",
+      "expect": "red",
+      "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and the plate keeps its red base colour instead of the green transmitted colour. Same cause as ext.materialGates gate=dtColor; the Sample Renderer and Babylon.js render these cells green."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=dt-off,dt-factor-tex",
+      "mutant": "dt-factor-one",
+      "expect": "missed",
+      "reason": "three.js has no KHR_materials_diffuse_transmission (see gate=dt-on): the plate shows its base colour whatever the extension says, which is what the real asset requires here (factor 0 / texture alpha 0), so the mutant that makes the diffuse transmission act (factor 0 read as 1) looks exactly like the real asset. Nothing to catch in an engine that does not implement the extension."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=dt-tex-a0",
+      "mutant": "dt-tex-ignored",
+      "expect": "missed",
+      "reason": "three.js has no KHR_materials_diffuse_transmission (see gate=dt-on): the plate shows its base colour whatever the extension says, which is what the real asset requires here (factor 0 / texture alpha 0), so the mutant that makes the diffuse transmission act (texture ignored) looks exactly like the real asset. Nothing to catch in an engine that does not implement the extension."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=dt-tex-a0",
+      "mutant": "dt-tex-reads-r",
+      "expect": "missed",
+      "reason": "three.js has no KHR_materials_diffuse_transmission (see gate=dt-on): the plate shows its base colour whatever the extension says, which is what the real asset requires here (factor 0 / texture alpha 0), so the mutant that makes the diffuse transmission act (texture alpha read from R) looks exactly like the real asset. Nothing to catch in an engine that does not implement the extension."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -975,6 +1021,43 @@
       "where": "case=weights-u8,weights-u16,set2-MAY-u8,set2-MAY-u16",
       "expect": "missed",
       "reason": "Red is impossible in this engine for this mutant, not a defect of it: with a single consistent set the mutant only scales every weight of a vertex by 255 (or 65535), i.e. the blended skin matrix by a constant, and Babylon.js keeps the homogeneous w of the skinned position (bonesVertex.js l.8-25 sums influence = bone * weight into a mat4 that multiplies the whole vec4 position), so the perspective divide cancels the common factor and the plate renders exactly as with correct weights. (Verified with a temporary mutant that halves the weights: also identical.) three.js drops w (`transformed = (bindMatrixInverse * skinned).xyz`, skinning_vertex.glsl.js l.12) and does show it. The mixed-encoding cell (set2-mixed) uses a non-uniform error that every engine shows. The mutated asset is also outside the spec's WEIGHTS types (non-normalized integers, l.1672-1677)."
+    },
+    {
+      "featureId": "ext.lightGates",
+      "where": "gate=sp-f0-clamp",
+      "expect": "red",
+      "reason": "Same defect as the khr.specular F0-clamp pair: Babylon.js 9.38 does not clamp the dielectric F0 (IOR F0 x specularColor) to 1 before multiplying by the specular weight (KHR_materials_specular README l.125, l.150: F0 = min(0.04 x specularColor, 1) x specular). Shaders ShadersInclude/pbrBlockReflectivity.js l.82-87 compute dielectricF0 = reflectivityColor.a * specularWeight and dielectricColorF0 = dielectricF0 * metallicReflectanceColor with no min(..., 1): specularColor 1000 x weight 0.05 gives F0 2 (a saturated red highlight) instead of 0.05 (almost none). three.js and the Sample Renderer clamp and pass."
+    },
+    {
+      "featureId": "ext.lightGates",
+      "where": "gate=ir-thick-tex,ir-thick-uv1",
+      "expect": "not-green",
+      "reason": "Same defect as khr.iridescence property=thickness: Babylon.js 9.38's KHR_materials_iridescence loader (KHR_materials_iridescence.pure.js l.51-60) loads iridescenceThicknessTexture without nonColorData, so the linear thickness texel G 0.5 (128) is sRGB-decoded to 0.22 and the film is 113 nm thick instead of 130 nm: the red light's lobe wins the cross-fade. Three.js and the Sample Renderer pass."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=tx-blur",
+      "expect": "not-green",
+      "reason": "Same as khr.transmission: Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface (no thickness): the rough clear plate renders opaque white (251, 251, 251) instead of the blurred green backdrop, with or without the red stripe."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=vol-thick-window,vol-thick-window-factor,vol-thick-scale",
+      "expect": "not-green",
+      "reason": "Babylon.js 9.38 refracts the ENVIRONMENT (the white furnace .hdr), not the backdrop quad, through a volume with thickness: the plate shows exactly white x attenuation, (255, 200, 255) = (1, 0.0005^0.07 = 0.59, 1) x white and, for vol-thick-scale, (52, 255, 255) = (0.03, 1, 1) x white (the Beer-Lambert magnitude, the textured thickness and the node-scaled mesh-space thickness are all right), regardless of the orange / green backdrop behind it. KHR_materials_volume.pure.js _loadVolumePropertiesAsync (l.51-66) switches the material to a volume (geometryThinWalled = false, configureVolume, transmissionColor / transmissionDepth / volumeThickness) and the opaque scene is never sampled through it. The assets are valid (three.js and the Sample Renderer show the backdrop and pass). The other volume gates (vol-beer, vol-thick-tex, vol-thick-uv1) pass in Babylon.js only because their attenuation colour (0.02, 1, 0.02) turns white into green too; their mutants are caught as 'white' (weak)."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=vol-no-trans",
+      "mutant": "vol-implies-transmission",
+      "expect": "missed",
+      "reason": "Same cause as gate=vol-thick-window: with transmission added, Babylon.js 9.38 shows the white environment through the volume (x base colour (0.4, 1, 0.4)) instead of the red backdrop, i.e. a pale green (170, 251, 170) that looks like the opaque pale-green plate of the real asset."
+    },
+    {
+      "featureId": "ext.furnaceGates",
+      "where": "gate=dt-over-trans",
+      "expect": "not-green",
+      "reason": "Same as ext.materialCombos transmission + diffuse transmission: KHR_materials_diffuse_transmission README l.338 says transmission overrides the diffuse one; Babylon.js 9.38's loader (KHR_materials_diffuse_transmission.pure.js _loadTranslucentPropertiesAsync l.48-54) enables subsurface translucency unconditionally, so both lobes run and the plate reads white-red (255, 251, 251) instead of the clear green backdrop."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [

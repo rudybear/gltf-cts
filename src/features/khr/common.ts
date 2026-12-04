@@ -81,7 +81,7 @@ const LAT = 24;
 const LON = 40;
 /** Sphere of radius R at the swatch position, with NORMAL, TANGENT (along +u, around the Y axis) and both UV sets (see the header). */
 /** Texture slots of a material's extensions: any, and the UV sets they read. */
-function texUse(v: unknown, acc: { any: boolean; uv1: boolean } = { any: false, uv1: false }): { any: boolean; uv1: boolean } {
+export function texUse(v: unknown, acc: { any: boolean; uv1: boolean } = { any: false, uv1: false }): { any: boolean; uv1: boolean } {
   if (typeof v !== "object" || v === null) return acc;
   if ("__tex" in v) {
     acc.any = true;
