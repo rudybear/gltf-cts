@@ -1,6 +1,6 @@
 # Plan: property × writer matrix (KHR_animation_pointer + KHR_interactivity over every Object Model property)
 
-Status: DRAFT for owner approval (2026-12-04)
+Status: DRAFT for owner approval (2026-12-04). P1, P2 and P3 are implemented (see "P3 as built" at the end).
 
 ## Why
 Both extensions write into the same set of properties, the glTF Object Model: every node TRS and weight, material factor, every
@@ -177,3 +177,17 @@ Each phase: Sonnet subagents implement, Fable reviews and integrates, push to ma
 - **Hosted examples per family:** default is one sheet per writer and family, with only `typical` values.
 - **CI budget:** pairwise on every push (about +10 min wall time with extra shards); full only nightly.
 - **onSelect trigger:** only on a small probe subset, because each scripted-input render is slow.
+
+
+## P3 as built (2026-12-04)
+- `src/writers/`: `Writer` (id, `valid(probe)`, `build(stage, probe)`, `time`, `mutants`), `static` and the KHR_animation_pointer writers. All animation writers share the capture time **t = 1 s**
+  (`times` of the manifest entry). Timing designs (math in the header of `src/writers/anim.ts`, sampled with the spec formulas in `tests/matrix.test.ts`):
+  - `anim.step`   keys 0: W, 0.5: V, 1.0001: W. STEP holds V at t = 1; STEP read as LINEAR is 0.9998 of the way back to W.
+  - `anim.linear` keys 0: W, 0.5: W, 1.0001: V. LINEAR reaches V to within 0.02 %; LINEAR read as STEP holds W. (Exact V at an interior time would need extrapolation beyond V.)
+  - `anim.cubic`  keys 0, 0.5, 1.5 all W, tangents (m, -m) with m = 4 (V - W) on [0.5, 1.5]: a Hermite bump of height exactly V - W at t = 1, never outside [W, V]; tangents ignored (LINEAR, STEP, zero tangents) give W.
+  - `anim.slerp`  node rotation, keys 0: W, 0.25: W, 1.25: slerp(W, V, 4/3): slerp at u = 0.75 is exactly V. A binary plate cannot tell slerp from nlerp (the lockstep module `animation.rotation` owns that).
+- `src/features/matrix/`: 14 `matrix.<family>` modules, axes `writer` and `sheet` (the cells of a sheet are the probes, listed in the manifest `cells`); packing by (lighting, shared scenery),
+  at most 30 cells per sheet, own-light probes 2 per sheet (Babylon's four-light limit minus the two harness lights), solo probes alone. The `probe` axis of the plan is the cell list of a sheet;
+  P4 adds `trigger` / `value` axes next to `writer`.
+- `FeatureModule.publish` / `examples`: matrix modules host the first sheet of every writer; `build-site`, the manifest, the test index, goldens (`render:merge --goldens`) and the site render report skip the rest; CI still renders all of it.
+- `expected-failures.json` rule entries: `{ "rule": { "feature": "matrix.*", "params": { "writer": "anim.*" }, "cells": "..." }, "expect": "fail", "reason": ... }`.

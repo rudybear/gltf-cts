@@ -33,6 +33,9 @@ export const SHEET_CELLS = 30;
  * in any order; with the harness lights disabled the first four are). The sheets stay inside that limit instead of reporting four cells of a sheet as engine failures.
  */
 export const LIGHT_PROBES_PER_SHEET = 2;
+// A probe with a bent shading normal (`Probe.normal`, retroreflection) is a sheet of its own: its lobe only peaks when the view vector is along the headlight, and the Sample
+// Renderer builds the view vector from the camera POSITION for the orthographic harness camera, so the outer columns of a grid are seen from up to ~17 degrees off (measured:
+// with the lobe roughness 0.5 the plate of a single-cell sheet is uniformly green, in a three-plate sheet the outer plates are not).
 const pad2 = (i: number) => String(i + 1).padStart(2, "0");
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
@@ -49,7 +52,7 @@ export function packSheets(probes: Probe[], writer: Writer): Sheet[] {
   const groups = new Map<string, Probe[]>();
   for (const p of valid) groups.set(key(p), [...(groups.get(key(p)) ?? []), p]);
   return [...groups.values()].flatMap((g) => {
-    const per = g.some((p) => p.light) ? LIGHT_PROBES_PER_SHEET : SHEET_CELLS;
+    const per = g.some((p) => p.light) ? LIGHT_PROBES_PER_SHEET : g.some((p) => p.normal) ? 1 : SHEET_CELLS;
     return Array.from({ length: Math.ceil(g.length / per) }, (_, i) => ({ probes: g.slice(i * per, (i + 1) * per), lighting: g[0].lighting }));
   });
 }

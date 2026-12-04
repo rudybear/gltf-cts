@@ -1,5 +1,5 @@
 {
-  "_doc": "Known renderer gaps: asset permutations where a renderer is expected to show a red X or fail to load although the asset is valid and the CPU oracle (src/oracle/sceneEval.ts) proves it correct. Keyed by renderer; `where` uses the --where syntax. Entries may also carry `mutant` (covers only that mutant's render), `test` (name glob) and, under a key matching neither renderer, apply to all renderers. Harness: harness/expected.ts.",
+  "_doc": "Known renderer gaps: asset permutations where a renderer is expected to show a red X or fail to load although the asset is valid and the CPU oracle (src/oracle/sceneEval.ts) proves it correct. Keyed by renderer; `where` uses the --where syntax. Entries may also carry `mutant` (covers only that mutant's render), `test` (name glob) and, under a key matching neither renderer, apply to all renderers. Harness: harness/expected.ts. RULE entries (`rule`: feature / params / cells globs, harness/expected.ts `ruleMatches`) cover many cells with one root cause, e.g. every KHR_animation_pointer writer sheet of the property x writer matrix (src/features/matrix); a sheet of many cells matches when its params match and, with `rule.cells`, one of its cells (probe ids) matches. A rule-covered test that passes is reported as xpass.",
   "three.js r187 GLTFLoader": [
     {
       "test": "Interactivity_Ptr_Clearcoat_02",
@@ -556,6 +556,47 @@
       "test": "Interactivity_Ptr_TextureTransform_04",
       "expect": "red",
       "reason": "Retroreflection texture transforms: three.js GLTFLoader has no KHR_materials_retroreflection handler and MeshPhysicalMaterial has no retroreflection lobe (see the ext.retroGates entries), so the extension is ignored and every plate keeps its red bed under the green headlight."
+    },
+    {
+      "rule": {
+        "feature": "matrix.*",
+        "params": {
+          "writer": "anim.*"
+        }
+      },
+      "expect": "fail",
+      "reason": "three.js r187 GLTFLoader has no KHR_animation_pointer support: loadAnimation skips every channel without target.node (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.4228 `if ( target.node === undefined ) continue;`; l.112 only links the third-party needle-tools plugin), so a pointer channel never animates and every plate of an anim.step / anim.linear / anim.cubic / anim.slerp sheet keeps its authored decoy W (red or not green). Every sheet of every animation writer fails alike while the static writer of the same probes passes (except the cells below), which proves the probes and the engine path; the mutants of these sheets are caught as everywhere."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.clearcoat",
+        "params": {
+          "writer": "static"
+        },
+        "cells": "*clearcoatNormalTexture/scale"
+      },
+      "expect": "fail",
+      "reason": "Same root cause as the Interactivity_Ptr_Clearcoat_02 entry: three.js reads the clear coat normal map with the opposite Y direction of the other two engines. The probe tilts the coat normal by +30 degrees towards a green light 60 degrees off the plate normal (tangent space (0, sin30, cos30)) and scale 1 must show the green specular peak; the static asset (scale 1 authored) shows it in Babylon.js and the Sample Renderer, not in three.js (GLTFLoader.js l.959 sets clearcoatNormalScale = (scale, scale), l.3646 flips clearcoatNormalScale.y only for derivative tangents; the plate carries a TANGENT attribute, so no flip applies). Not isolated further."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.diffuseTransmission",
+        "params": {
+          "writer": "static"
+        }
+      },
+      "expect": "fail",
+      "reason": "three.js r187 GLTFLoader has no handler for KHR_materials_diffuse_transmission (GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension and its textures (and their KHR_texture_transform) are ignored: every plate keeps its red base colour instead of the green transmitted colour (same cause as the khr.diffuseTransmission entry). The Sample Renderer and Babylon.js render these plates green."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.retroreflection",
+        "params": {
+          "writer": "static"
+        }
+      },
+      "expect": "fail",
+      "reason": "three.js r187 GLTFLoader has no KHR_materials_retroreflection handler (GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no retroreflection lobe, so the material renders as core metallic-roughness and the plate keeps the red bed instead of the retro highlight (same cause as the ext.retroGates entries)."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -1231,6 +1272,85 @@
       "mutant": "get-invalid@all-02",
       "expect": "missed",
       "reason": "perspective/aspectRatio: Babylon.js never reads camera.aspectRatio (glTFLoader.pure.js l.1354-1356 sets fov, minZ and maxZ of the camera, nothing for the aspect; the projection always uses the render size's ratio), which Specification.adoc l.3070 allows (a camera aspect that differs from the viewport's may be adapted in any way). So the decoy aspectRatio 3 renders exactly like the written aspectRatio 1 (the viewport's): the set-ignored and get-invalid mutants are not distinguishable. The real render passes because the plate fills the frame whether or not the write was applied. Same finding as the camera.perspective aspect-fixed-1 / aspect-inverted entries."
+    },
+    {
+      "rule": {
+        "feature": "matrix.node",
+        "params": {
+          "writer": "anim.*"
+        },
+        "cells": "*weights/[]"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: a KHR_animation_pointer channel on ONE morph weight (/nodes/N/weights/I, a float in the Object Model) is skipped: glTFLoaderAnimation.pure.js l.89 registers an animation interpolation only for /nodes/{}/weights (the whole array), so KHR_animation_pointer._loadAnimationChannelAsync throws 'Interpolation is missing' and the morph target never moves (same cause as the khr.animationPointer.objects weightElements entry). The whole-array probe (/nodes/{}/weights) and the other node probes of the sheet pass."
+    },
+    {
+      "rule": {
+        "feature": "matrix.node",
+        "params": {
+          "writer": "anim.step"
+        },
+        "cells": "*KHR_node_visibility/visible"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: the /nodes/N/extensions/KHR_node_visibility/visible pointer setter (glTF/2.0/Extensions/objectModelMapping.js l.234-235) sets isVisible only on the node's own primitive meshes (_primitiveBabylonMeshes), not on its descendants; the probe's plate is a CHILD of the mover node that carries the extension, so the animated visible:true never shows it (spec: visible covers the node and its descendants). Same cause as the khr.animationPointer.visibility target=parent entry; the static flag is applied to the subtree and passes."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.core",
+        "params": {
+          "writer": "anim.*"
+        },
+        "cells": "*alphaCutoff"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: an animated /materials/N/alphaCutoff pointer (glTF/2.0/Extensions/objectModelMapping.js l.399-409 maps it to PBRMaterial.alphaCutOff) never changes what is drawn: the plate stays discarded by the alpha test at the authored decoy cutoff, for STEP, LINEAR and CUBICSPLINE alike, while the static asset with the target cutoff authored passes. Same unisolated cause as the khr.animationPointer.material property=alphaCutoff entry: the animated value is evidently not reaching the alpha-test uniform."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.iridescence",
+        "params": {
+          "writer": "anim.*"
+        },
+        "cells": "*iridescenceFactor"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: the loader's PBR adapter sets `iridescence.isEnabled = value > 0` once at load time (glTF/2.0/pbrMaterialLoadingAdapter.js l.1325-1326, called from KHR_materials_iridescence.pure.js l.46) while the KHR_animation_pointer / Object Model path only drives `iridescence.intensity`: a material authored with the decoy iridescenceFactor 0 has the thin film disabled for good and the animated factor 1 never shows it (same cause as the Interactivity_Ptr_Iridescence_01 entry). The static asset with factor 1 authored passes."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.volume",
+        "cells": "*KHR_materials_transmission/transmissionFactor"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1 does not show the scene behind a THIN-WALLED transmissive surface: the probe is a clear plate with transmissionFactor 1 and no volume (no thickness), which renders opaque instead of revealing the backdrop (KHR_materials_volume.pure.js l.55 returns early for `!extension.thicknessFactor`, so the volume / refraction setup that makes Babylon transmit is never run). Same cause as the ext.materialGates gate=transmission entry; fails for every writer, including the static asset."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.volume",
+        "params": {
+          "writer": "anim.*"
+        },
+        "cells": "*KHR_materials_volume/thicknessFactor"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: the probe is authored with the decoy thicknessFactor 0 (thin-walled) and animated to 0.5; KHR_materials_volume.pure.js l.55 `!extension.thicknessFactor` makes the loader return before it builds the volume (no thickness / attenuation on the adapter), so the animated thickness never has an effect (same cause as the Interactivity_Ptr_Volume_01 entry). The static asset with thickness 0.5 authored passes."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.retroreflection"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1 loaders (glTF/2.0/Extensions) have no KHR_materials_retroreflection and PBRMaterial has no retroreflection lobe: the extension and its texture transforms are ignored, the material renders as core metallic-roughness and the plate keeps the red bed (same cause as the ext.retroGates entries). Every writer fails alike."
+    },
+    {
+      "rule": {
+        "feature": "matrix.cameras",
+        "cells": "*perspective/aspectRatio"
+      },
+      "mutant": "*",
+      "expect": "missed",
+      "reason": "perspective/aspectRatio: Babylon.js never reads camera.aspectRatio (glTFLoader.pure.js l.1354-1356 sets fov, minZ and maxZ of the camera, nothing for the aspect; the projection always uses the render size's ratio), which Specification.adoc l.3070 allows (a camera aspect that differs from the viewport's may be adapted by the viewer in any way or ignored). The decoy (aspect 3) therefore renders exactly like the target (aspect 1), so no mutant of this sheet can turn it red; the real render passes. Same cause as the Interactivity_Ptr_CameraGates_02 entries."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [

@@ -8,14 +8,17 @@ import { buildSite, siteManifest } from "../scripts/build-site";
 import { createHandler } from "../src/server/handler";
 import { featuresJson } from "../src";
 import { manifestFor } from "../src/core";
+import { manifestJson, testIndexJson } from "../src/emit";
 import { isPublished } from "../src/publish";
 
 let out: string;
 let server: http.Server;
+let published: ReturnType<typeof manifestFor>; // computed before the server starts: the synchronous generation would otherwise outlast the keep-alive of a fetch connection
 
 beforeAll(async () => {
   out = fs.mkdtempSync(path.join(os.tmpdir(), "gltf-cts-site-"));
   await buildSite(out);
+  published = manifestFor({}).filter(isPublished); // the server generates everything on demand, the site hosts the published tiers only
   server = http.createServer(createHandler());
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
 }, 300_000);
@@ -46,12 +49,13 @@ describe("static site build", () => {
     expect(fs.existsSync(path.join(out, "assets/Texture_Sampler/Texture_Sampler_03/glTF-Embedded"))).toBe(false);
   });
 
-  it("api json equals the server's endpoints", async () => {
+  it("api json equals the server's endpoints (manifest and test index: the published tests of them)", async () => {
     for (const [file, url] of [["features.json", "/api/features"], ["manifest.json", "/api/manifest.json"], ["test-index.json", "/api/test-index.json"], ["coverage.json", "/api/coverage.json"]]) {
       const served = await get(url);
       // the hosted manifest lists only the files the site serves (siteManifest drops glTF-Embedded where a GLB exists)
-      const want = file === "manifest.json" ? siteManifest(served) : served;
+      const want = file === "manifest.json" ? siteManifest(manifestJson(published)) : file === "test-index.json" ? testIndexJson(published) : served;
       expect(Buffer.compare(new Uint8Array(fs.readFileSync(path.join(out, "api", file))), want), file).toBe(0);
+      if (file === "manifest.json") expect(JSON.parse(new TextDecoder().decode(served)).tests.length).toBeGreaterThan(published.length); // the server still lists the whole matrix
     }
     expect(Buffer.compare(featuresJson(), fs.readFileSync(path.join(out, "api/features.json")))).toBe(0);
   }, 300_000); // the handler generates the whole suite for the manifest and coverage endpoints
@@ -81,7 +85,7 @@ describe("publishing tiers", () => {
     expect([...names].filter((n) => !matrixNames(manifest).has(n))).toEqual([]);
     const hosted = manifestFor({ features: ["matrix.material.clearcoat", "matrix.node"] }).filter((t) => matrixNames(manifest).has(t.name));
     expect(hosted.every(isPublished)).toBe(true);
-    expect(manifest.some((t) => t.featureId === "texture.sampler")).toBe(true);
+    expect(manifest.some((t) => !t.featureId.startsWith("matrix."))).toBe(true);
   });
 });
 

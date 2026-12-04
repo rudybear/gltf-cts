@@ -14,13 +14,13 @@ const RR = E("retroreflection");
 const TILT = (50 * Math.PI) / 180;
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
 const NORMAL: [number, number, number] = [r6(Math.sin(TILT) * 0.6), r6(Math.sin(TILT) * 0.8), r6(Math.cos(TILT))];
-const headlight = (st: ProbeStage): void => sharedLight(st, "rig.retro.green", { type: "directional", color: GREEN_LIGHT, intensity: 0.5 });
+const headlight = (st: ProbeStage): void => sharedLight(st, "rig.retro.green", { type: "directional", color: GREEN_LIGHT, intensity: 8 });
 
 export const retroreflectionGates = (): Probe[] => staged("asset", [
   ...ttGates({
     tmpl: M(`extensions/${RR}/retroreflectionTexture`), jsonPath: ["extensions", RR, "retroreflectionTexture"], label: "retroreflectionTex", uses: [RR, LIGHTS], scenery: headlight,
     material: (name, t) => ({
-      name, baseColorFactor: [0, 0, 0, 1], metallicFactor: 0, roughnessFactor: 0.25, emissiveFactor: [0.25, 0, 0],
+      name, baseColorFactor: [0, 0, 0, 1], metallicFactor: 0, roughnessFactor: 0.5, emissiveFactor: [0.25, 0, 0],
       extensions: { [RR]: { retroreflectionFactor: 1, retroreflectionTexture: extTex(t) } }
     }),
     what: "Black glossy plate with a bent shading normal over a dim red bed under a green headlight: the right texel R 255 is full retroreflection (the green peak), the left texel R 0 none (the red bed)."

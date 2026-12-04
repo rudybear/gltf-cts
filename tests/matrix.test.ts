@@ -53,7 +53,7 @@ describe("animation writer timing designs (sampled with the spec formulas at the
       expect(sample("LINEAR", k, T), p.id).toEqual(W);
       expect(sample("STEP", k, T), p.id).toEqual(W);
       // no overshoot: the curve stays between W and V everywhere
-      for (let t = 0; t <= 2; t += 0.05) sample("CUBICSPLINE", k, t).forEach((x, c) => {
+      for (let t = 0; t <= 1.5; t += 0.05) sample("CUBICSPLINE", k, t).forEach((x, c) => {
         const [lo, hi] = [Math.min(W[c], V[c]) - 1e-9, Math.max(W[c], V[c]) + 1e-9];
         expect(x >= lo && x <= hi, `${p.id} t=${t}`).toBe(true);
       });

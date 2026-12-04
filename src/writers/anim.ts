@@ -13,17 +13,18 @@
  *                 within 0.02 %. A viewer that treats LINEAR as STEP holds the key at 0.5 (W). (V is 0.02 % short because exact V at an interior time needs
  *                 either a key exactly at T, where STEP also shows V, or extrapolation beyond V, which leaves legal ranges. A first design with the last key at 1.005
  *                 (0.99 of V) failed the attenuationDistance probe (W 64 -> V 0.25: 1 % of that step is a distance of 0.9, not 0.25): the gap must be tiny.)
- *  anim.cubic     keys              0: W (out-tangent m),   2: W (in-tangent -m), with m = 2 (V - W) per second
- *                 CUBICSPLINE Hermite (Specification.adoc l.3478-3499) with both key values W is p(u) = W + t_d m u (1 - u) for the tangent pair (m, -m), t_d = 2:
- *                 a parabolic bump of height t_d m / 4 = V - W at u = 1/2, i.e. exactly V at T = 1 and between W and V everywhere (no overshoot). A viewer that
- *                 ignores the tangents (treats CUBICSPLINE as LINEAR or STEP, or reads the element triples as plain keys) shows W (both key values are W);
- *                 an engine that does not apply the Hermite basis, or uses the unscaled tangents (m instead of t_d m), shows V - W scaled by 1/2.
+ *  anim.cubic     keys              0: W (zero tangents),   0.5: W (out-tangent m),   1.5: W (in-tangent -m), with m = 4 (V - W) per second
+ *                 CUBICSPLINE Hermite (Specification.adoc l.3478-3499) on the segment [0.5, 1.5] (t_d = 1) with both key values W is p(u) = W + t_d m u (1 - u) for the
+ *                 tangent pair (m, -m): a parabolic bump of height t_d m / 4 = V - W at u = 1/2, i.e. exactly V at T = 1 and between W and V everywhere (no
+ *                 overshoot). A viewer that ignores the tangents (treats CUBICSPLINE as LINEAR or STEP, or reads the element triples as plain keys) shows W (every key
+ *                 value is W); one that uses a single tangent or the unscaled tangents shows half of V - W. The leading key at 0 keeps the capture inside the key range
+ *                 when a viewer takes the key times one key off (the `wrong-key` mutant), so no engine has to extrapolate.
  *                 Quaternions: the Hermite result is renormalised by the engine; W + f (V - W), f in [0, 1], lies on the chord W - V, so the normalised value at f = 1 is V.
- *  anim.slerp     keys              0: W,   1.25: X = slerp(W, V, 1.25)     (node rotation only)
- *                 LINEAR on a rotation is spherical interpolation (l.3412-3446): at T = 1, u = 0.8 and slerp(W, X, 0.8) = slerp(W, V, 1.25 * 0.8) = V exactly
+ *  anim.slerp     keys              0: W,   0.25: W,   1.25: X = slerp(W, V, 4/3)     (node rotation only)
+ *                 LINEAR on a rotation is spherical interpolation (l.3412-3446): at T = 1, u = 0.75 and slerp(W, X, 0.75) = slerp(W, V, 4/3 * 0.75) = V exactly
  *                 (the quaternion arc continues past V to X, still unit: no range problem). A viewer that holds the key (STEP) shows W. The arc W - V is 90 degrees,
- *                 so W - X is 112.5 degrees (dot 0.556 > 0: no shortest-path ambiguity). LIMIT, stated plainly: a binary plate cannot tell slerp from the normalised
- *                 lerp (nlerp: 98 instead of 90 degrees at u = 0.8, the plate still covers its sample points); the lockstep module animation.rotation owns that distinction.
+ *                 so W - X is 120 degrees (dot 0.5 > 0: no shortest-path ambiguity). LIMIT, stated plainly: a binary plate cannot tell slerp from the normalised
+ *                 lerp (nlerp: about 8 degrees off V, the plate still covers its sample points); the lockstep module animation.rotation owns that distinction.
  *
  * Every writer's output accessor is float32 (bool: unsigned byte), the input accessors are shared per key-time list.
  */
@@ -58,10 +59,10 @@ export function keysOf(id: "step" | "linear" | "cubic" | "slerp", W: number[], V
     case "step": return { times: [0, 0.5, NEAR], values: [W, V, W] };
     case "linear": return { times: [0, 0.5, NEAR], values: [W, W, V] };
     case "cubic": {
-      const m = V.map((v, i) => 2 * (v - W[i]));
-      return { times: [0, 2], values: [W, W], tanIn: [Z, m.map((x) => -x)], tanOut: [m, Z] };
+      const m = V.map((v, i) => 4 * (v - W[i]));
+      return { times: [0, 0.5, 1.5], values: [W, W, W], tanIn: [Z, Z, m.map((x) => -x)], tanOut: [Z, m, Z] };
     }
-    case "slerp": return { times: [0, 1.25], values: [W, slerp(W, V, 1.25)] };
+    case "slerp": return { times: [0, 0.25, 1.25], values: [W, W, slerp(W, V, 4 / 3)] };
   }
 }
 
@@ -229,9 +230,9 @@ function animWriter(id: "step" | "linear" | "cubic" | "slerp", mode: Mode, summa
 export const animStep = animWriter("step", "STEP", "KHR_animation_pointer channel, STEP: keys 0 W, 0.5 V, 1.0001 W, judged at t = 1 (V held; a LINEAR reading fades back to W)", () => true, "LINEAR");
 export const animLinear = animWriter("linear", "LINEAR", "KHR_animation_pointer channel, LINEAR: keys 0 W, 0.5 W, 1.0001 V, judged at t = 1 (0.9998 of the way to V; a STEP reading holds W)",
   (p) => (p.sig === "bool" ? "bool properties take STEP only (KHR_animation_pointer README l.102)" : true), "STEP");
-export const animCubic = animWriter("cubic", "CUBICSPLINE", "KHR_animation_pointer channel, CUBICSPLINE: keys 0 and 2 both W with tangents (m, -m), a Hermite bump that reaches exactly V at t = 1; any reading that ignores the tangents stays on W",
+export const animCubic = animWriter("cubic", "CUBICSPLINE", "KHR_animation_pointer channel, CUBICSPLINE: keys 0, 0.5, 1.5 all W with tangents (m, -m) on [0.5, 1.5], a Hermite bump that reaches exactly V at t = 1; any reading that ignores the tangents stays on W",
   (p) => (p.sig === "bool" ? "bool properties take STEP only (KHR_animation_pointer README l.102)" : true), "LINEAR");
-export const animSlerp = animWriter("slerp", "LINEAR", "KHR_animation_pointer channel on a node rotation, LINEAR (slerp): keys 0 W, 1.25 slerp(W, V, 1.25), judged at t = 1 (u = 0.8: exactly V on the arc)",
+export const animSlerp = animWriter("slerp", "LINEAR", "KHR_animation_pointer channel on a node rotation, LINEAR (slerp): keys 0 W, 0.25 W, 1.25 slerp(W, V, 4/3), judged at t = 1 (u = 0.75: exactly V on the arc)",
   (p) => (nodeRotation(p) ? true : "slerp applies to quaternion rotations (node rotation) only"), "STEP");
 
 export type { CellRecord, V };
