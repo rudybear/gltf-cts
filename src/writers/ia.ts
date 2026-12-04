@@ -10,7 +10,7 @@
  *                  onTick clock (timeSinceStart, NEVER flow/setDelay: the Sample Renderer's delay is wall-clock, see ptr/interp.ts): half way through the property is on the straight
  *                  line between W and V (within 0.2 of the step per component: a halved duration is 0.5 off, a stalled one stays), `done` comes at the duration, and after the
  *                  duration + 0.3 s the property reads V. A failed check writes W back. Triggers onStart / onTick. Value invalid: duration NaN is answered with `err` (l.4241-4242).
- *  ia.animStart    animation/start of a KHR_animation_pointer clip (one per cell) that writes V: STEP keys 0: W, 0.1: V, 0.4: W; the capture is 0.25 s after the trigger fires, V
+ *  ia.animStart    animation/start of a KHR_animation_pointer clip (one per cell) that writes V: STEP keys 0: W, 0.1: V, 0.4: W, 0.5: W; the capture is 0.25 s after the trigger fires, V
  *                  holds from 0.1 to 0.4. An engine that autoplays the clip from t = 0 shows W after the `delay` trigger (0.5 s), so that trigger proves the graph owns the clip.
  *                  Triggers onStart / delay. The two extensions together.
  *  ia.variable     the value is computed: W + (V - W) * 1 from variables that hold W and V - W (bool: W or V) -> variable/set -> variable/get -> pointer/set. Triggers onStart / receive.
@@ -36,7 +36,7 @@ export const INTERP_DUR = 0.5;
 /** Seconds the interpolation cell waits after the end of the interpolation before it takes its verdict. */
 const SETTLE = 0.3;
 /** Key times of the animStart clip: V holds on [0.1, 0.4); the capture is CAPTURE_AFTER seconds after the trigger. */
-const CLIP = { times: [0, 0.1, 0.4], capture: 0.25 };
+const CLIP = { times: [0, 0.1, 0.4, 0.5], capture: 0.25 };
 const WRONG_TYPE_VALUE = 0;
 const UNRESOLVABLE = "/myProperty";
 
@@ -80,7 +80,7 @@ const ia = (w: string, triggers: Trigger[], values: ValueClass[]) => (p: Probe, 
   if (!om) return "not an Object Model template";
   if (p.readOnly || om.readOnly) return "read-only property";
   if (a.trigger === "select" && !SELECT_SUBSET.has(p.id)) return "select trigger: small probe subset only (a scripted click per cell)";
-  if (a.value === "boundary" && !BOUNDARY[p.id]) return "no binary design at an edge value";
+  if (a.value === "boundary" && !(p.id in BOUNDARY)) return "no binary design at an edge value";
   return true;
 };
 const interpolatable = (p: Probe): boolean => ["float", "float2", "float3", "float4"].includes(p.sig as string);
@@ -199,16 +199,19 @@ function interpBody(probe: Probe, ptr: string, axes: WriterAxes) {
   };
 }
 
-/** The clip of an animStart cell: STEP keys 0: W, 0.1: V, 0.4: W on the cell's own animation. */
+/**
+ * The clip of an animStart cell: STEP keys 0: W, 0.1: V, 0.4: W, 0.5: W on the cell's own animation, played from 0 to 0.5. The last key repeats W so that an engine which does not apply the
+ * sample AT the end time (the three.js adapter and Babylon.js leave the last applied pose) still ends on the decoy when the clip has finished.
+ */
 function addClip(st: ProbeStage, probe: Probe, pointer: string, animation: number): void {
-  addChannel(st, probe, pointer, "STEP", { times: CLIP.times, values: [flat(probe.W), flat(probe.V), flat(probe.W)] }, animation);
+  addChannel(st, probe, pointer, "STEP", { times: CLIP.times, values: [flat(probe.W), flat(probe.V), flat(probe.W), flat(probe.W)] }, animation);
 }
 
 function animBody(probe: Probe, ptr: string, animation: number) {
   return ({ c, g, early }: CellCtx) => {
     const errV = g.variable("bool", false, `TestResult_Err_${c.id}`);
     const ref = pget(g, "/animations/[a]", "ref", { a: g.i(animation) });
-    const start = tagNode(g, g.node("animation/start", { values: { animation: ref.v, startTime: g.f(0), endTime: g.f(CLIP.times[2]), speed: g.f(1) } }), "start");
+    const start = tagNode(g, g.node("animation/start", { values: { animation: ref.v, startTime: g.f(0), endTime: g.f(CLIP.times[CLIP.times.length - 1]), speed: g.f(1) } }), "start");
     c.step(start, "in", "out");
     const mErr = g.node("variable/set", { config: { variables: [errV] }, values: { [String(errV)]: g.b(true) } });
     g.link(start, "err", mErr);
@@ -278,7 +281,7 @@ const triggerMutants: WriterMutant[] = [
     rewrite: (json, cells) => eachCell(json, cells, (g, _c, nodes) => {
       let d = g.declarations.findIndex((x: Json) => x.op === "flow/sequence");
       if (d < 0) d = g.declarations.push({ op: "flow/sequence" }) - 1;
-      for (const n of nodes) if (opOf(g, n) === "event/send") { n.declaration = d; n.flows = {}; delete n.values; delete n.configuration; }
+      for (const n of nodes) if (opOf(g, n) === "event/send") { n.declaration = d; delete n.flows; delete n.values; delete n.configuration; }
     })
   },
   {
@@ -400,7 +403,7 @@ const KINDS: Record<Kind, { triggers: Trigger[]; values: ValueClass[]; label: st
   },
   animStart: {
     triggers: ["onStart", "delay"], values: ["typical"], label: "interactivity animation/start", after: () => CLIP.capture, extensions: [POINTER],
-    summary: "KHR_interactivity animation/start of a KHR_animation_pointer STEP clip (0: W, 0.1: V, 0.4: W) on the trigger onStart / delay, captured 0.25 s later: the two extensions together",
+    summary: "KHR_interactivity animation/start of a KHR_animation_pointer STEP clip (0: W, 0.1: V, 0.4: W, 0.5: W) on the trigger onStart / delay, captured 0.25 s later: the two extensions together",
     mutants: animMutants
   },
   variable: {

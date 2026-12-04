@@ -117,7 +117,7 @@ describe("sheet packing", () => {
       }
   });
   it("every probe of the registry is in the sheets of the static writer exactly once", () => {
-    const ids = FAMILIES.flatMap((f) => packSheets(probeFamilies()[f.family], WRITERS[0]).flatMap((s) => s.probes.map((p) => p.id)));
+    const ids = FAMILIES.filter((f) => f.family !== "invalid").flatMap((f) => packSheets(probeFamilies()[f.family], WRITERS[0]).flatMap((s) => s.probes.map((p) => p.id)));
     expect(ids.sort()).toEqual(probes().map((p) => p.id).sort());
   });
 });
@@ -147,14 +147,14 @@ describe("matrix modules", () => {
   it("manifest: animation sheets are judged at the capture time, static sheets once; every mutant of the writer applies to a sheet that has a cell it changes", () => {
     const tests = manifestFor({ features: ["matrix.node"] });
     for (const t of tests) {
-      expect(t.times).toEqual(t.params.writer === "static" ? [] : [CAPTURE_TIME]);
+      expect(t.times).toEqual(t.params.writer === "static" || String(t.params.writer).startsWith("ia.") ? [] : [CAPTURE_TIME]);
       expect(t.cells!.length).toBeGreaterThan(0);
       expect(t.mutants.length).toBeGreaterThan(0);
       for (const m of t.mutants) expect(m.id.startsWith(String(t.params.writer).replace(".", "-"))).toBe(true);
     }
   });
   it("every mutant rewrite changes the asset it applies to", () => {
-    for (const id of ["matrix.node", "matrix.material.clearcoat"]) {
+    for (const id of ["matrix.node", "matrix.material.clearcoat", "matrix.material.core", "matrix.invalid"]) {
       const f = listFeatures().find((x) => x.id === id)!;
       for (const plan of planTests({ features: [id] })) {
         const { doc } = buildCellAsset(plan);
@@ -171,7 +171,7 @@ describe("matrix modules", () => {
   it("publishing: only the examples are published, the rest of the matrix is filtered out of a built suite", () => {
     const all = manifestFor({ features: ["matrix.material.clearcoat", "khr.lightsPunctual"] });
     const pub = all.filter(isPublished);
-    expect(pub.filter((t) => t.featureId === "matrix.material.clearcoat").map((t) => `${t.params.writer}/${t.params.sheet}`)).toEqual(["static/01", "anim.step/01", "anim.linear/01", "anim.cubic/01"]);
+    expect(pub.filter((t) => t.featureId === "matrix.material.clearcoat").map((t) => `${t.params.writer}/${t.params.sheet}`)).toEqual(["static/01", "anim.step/01", "anim.linear/01", "anim.cubic/01", "ia.set/01", "ia.interpolate/01", "ia.animStart/01", "ia.variable/01"]);
     expect(all.filter((t) => t.featureId === "matrix.material.clearcoat").length).toBeGreaterThan(4);
     expect(pub.filter((t) => t.featureId === "khr.lightsPunctual").length).toBe(all.filter((t) => t.featureId === "khr.lightsPunctual").length);
     const suite = publishedSuite({ files: new Map([["Positive/Matrix_Material_Clearcoat/Matrix_Material_Clearcoat_02/glTF/x.gltf", new Uint8Array(1)], ["Positive/Matrix_Material_Clearcoat/README.md", new Uint8Array(1)]]), tests: all });

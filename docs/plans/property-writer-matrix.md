@@ -1,6 +1,6 @@
 # Plan: property × writer matrix (KHR_animation_pointer + KHR_interactivity over every Object Model property)
 
-Status: DRAFT for owner approval (2026-12-04). P1, P2 and P3 are implemented (see "P3 as built" at the end).
+Status: DRAFT for owner approval (2026-12-04). P1, P2, P3 and P4 are implemented (see "P3 as built" and "P4 as built" at the end).
 
 ## Why
 Both extensions write into the same set of properties, the glTF Object Model: every node TRS and weight, material factor, every
@@ -191,3 +191,26 @@ Each phase: Sonnet subagents implement, Fable reviews and integrates, push to ma
   P4 adds `trigger` / `value` axes next to `writer`.
 - `FeatureModule.publish` / `examples`: matrix modules host the first sheet of every writer; `build-site`, the manifest, the test index, goldens (`render:merge --goldens`) and the site render report skip the rest; CI still renders all of it.
 - `expected-failures.json` rule entries: `{ "rule": { "feature": "matrix.*", "params": { "writer": "anim.*" }, "cells": "..." }, "expect": "fail", "reason": ... }`.
+
+
+## P4 as built (2026-12-04)
+- **Axes.** `matrix.*` cells now have `writer`, `trigger` (`none` for static / animation writers; `onStart`, `onTick`, `receive`, `delay`, `select` for the ia writers), `value` (`typical`, `boundary`, `invalid`) and `sheet`. `Writer.valid(probe, axes)` decides
+  validity; `matrix.node`, `matrix.material.core` and the new `matrix.invalid` run EVERY trigger / value class, the other families run each ia writer with its first trigger and the typical value (an interactivity sheet costs about ten static renders,
+  `harness/run.ts testCost`).
+- **Writers** (`src/writers/ia.ts`, graph per sheet in `src/writers/iaSheet.ts`; the probe is authored with W, the RENDER is the oracle, a failed in-graph check writes W back):
+  - `ia.set`: pointer/set V with the `writeFlow` idiom of the pointer gates (read W, write, read V back). Triggers: onStart, onTick (3rd tick), receive (custom event `cts.<cell>`, V is the payload), delay (30 ticks counted on onTick, never `flow/setDelay`),
+    select (event/onSelect of the cell's own button quad, one scripted click per cell, small probe subset `SELECT_SUBSET`). Tick triggers capture "still the decoy" half way to the trigger (`early` row): a write before the trigger fails the cell.
+  - `ia.interpolate`: pointer/interpolate W -> V, linear, 0.5 s, float / floatN / quaternion probes (spec l.4194-4196 rejects bool / int / ref). Judged on the graph's own `onTick` `timeSinceStart`: half way the property is on the line W - V (0.2 of the step),
+    `done` at the duration, V after duration + 0.3 s; a failed check writes W back. Triggers onStart, onTick.
+  - `ia.animStart`: animation/start of a KHR_animation_pointer STEP clip per cell (0: W, 0.1: V, 0.4: W, 0.5: W; the last key repeats W because the three.js adapter and Babylon.js do not apply the sample at the end time), captured 0.25 s after the trigger (V holds on [0.1, 0.4)); with the `delay` trigger (0.5 s) an engine that autoplays the clip shows W. Triggers onStart, delay.
+  - `ia.variable`: V computed as W + (V - W) * 1 from variables (bool: or), variable/set -> variable/get -> pointer/set. Triggers onStart, receive.
+- **Value classes.** `boundary` (ia.set, onStart): an edge value that is also green, only where a binary design exists (`BOUNDARY`: baseColorFactor (0,1,0,1), emissiveFactor (0,1,0), alphaCutoff 0). `invalid` (ia.set, ia.interpolate; onStart):
+  the write must be answered with `err` (not `out`) and the property must keep its value; only then the cell makes the probe green with a VALID write of V. Cases: a wrong TYPE write (int) on every ordinary probe, and the read-only / out-of-range / negative-index
+  targets of `src/probes/invalid.ts` (`matrix.invalid`); for ia.interpolate a NaN duration (KHR_interactivity Specification.adoc l.4241-4242).
+  **Deviation from the brief:** a NaN or out-of-range VALUE is NOT an error (l.4135: "the effective property value becomes implementation-defined ... This is not an error"), so no cell requires its rejection. The brief's "author V, an accepted write is red" design is replaced by
+  "author W, green only after the rejection was proven": a static green plate would also be green in an engine that does not run the graph at all.
+- **Mutants** (module mutants `<writer>-<mutant>`): ia.set `set-ignored`, `set-wrong-property`, `set-writes-decoy`, `invalid-accepted`; ia.interpolate `interp-ignored`, `interp-wrong-property`, `duration-halved`, `never-reaches-end`, `never-done`, `invalid-accepted`;
+  ia.animStart `start-refused`, `channel-dropped`, `sibling-slot`; ia.variable `variable-stale`, `set-ignored`; every ia writer `start-never`, `tick-never`, `delay-early`, `receive-never`, `select-never` where its trigger applies. `tests/matrixIa.test.ts` judges every ia sheet
+  and every mutant with the reference interpreter (@gltfi/runtime) before any browser renders it.
+- **Clearcoat decoy.** The rough BASE layer scattered a weak green lobe into the decoy (dark orange (143, 89, 0), not red: red is r > g + 80). The clearcoat probes now switch the base specular off (KHR_materials_specular specularFactor 0), and the coat-normal-scale
+  and roughness probes (their own lobe leaks sRGB ~75 / ~90) raise the red tint (emissive 0.4 / 0.5). The `notRed` mark of `matrix.material.clearcoat` is gone: every mutant of the family is red in all three engines.
