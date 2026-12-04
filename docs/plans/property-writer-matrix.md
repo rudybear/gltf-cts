@@ -1,0 +1,179 @@
+# Plan: property × writer matrix (KHR_animation_pointer + KHR_interactivity over every Object Model property)
+
+Status: DRAFT for owner approval (2026-12-04)
+
+## Why
+Both extensions write into the same set of properties, the glTF Object Model: every node TRS and weight, material factor, every
+`KHR_materials_*` property, the texture transform on every textureInfo, lights, cameras and visibility. Today each extension is tested
+one item at a time:
+
+- `KHR_animation_pointer` animates about 12 targets in 111 one-cell assets. Most material-extension factors, light and camera
+  properties, and texture transforms beyond `baseColorTexture` are never animated.
+- `KHR_interactivity` writes each of 151/164 pointers once: `pointer/set` with one trigger (onStart) and one value.
+  `pointer/interpolate` reaches only a handful of types.
+
+The "98.4% covered" figure means each spec item is touched once. It says nothing about the *combinations*, and the combinations are
+where engines break: an engine that animates `baseColorFactor` may still ignore an animated `clearcoatRoughnessFactor`, or a
+`KHR_texture_transform` rotation on `sheenColorTexture`.
+
+## Idea: probe × writer, generated
+Every one of these tests is two independent halves:
+
+1. **Property probe.** One per Object Model property (template). It knows how to make that property's value *visible*:
+   - the staging: plate or sphere, backdrop, furnace / emissive / lit scenery, its own light;
+   - a decoy value **W**, authored in the asset and rendering NOT green;
+   - a target value **V** that renders green;
+   - the signature, whether the property is read-only or animatable, and the spec references.
+
+   The probes already exist, in three separate copies: the interactivity gates (`ptr/gates.ts`, `gateTables*.ts`), the static
+   KHR gates (`khr/materialGates.ts`, `furnaceGates`, `lightGates`, `retroGates`, `meshQuantGates`, `gateKit.ts`) and the
+   animation-pointer factor cells (`khr/animationPointerFactors.ts` and the related files).
+2. **Writer.** One per way of putting V into the property. A writer authors the asset so that, at the harness capture time, a
+   correct engine shows V and a broken one keeps W.
+
+The generator multiplies **probe × writer × trigger/timing × value class**, filtered by validity rules. A new probe gets every writer
+for free, and a new writer runs against every probe.
+
+## Design
+
+### 1. Probe registry: `src/probes/`
+- `Probe` interface, lifted from `GateDef` and made writer-neutral. It does NOT build graphs or animations.
+  - `tmpl` (Object Model template), `sig`, `V`, `W`, `staging`, `material(v)` / `light(v)` / `node(v)`, `post`, `readOnly`,
+    `animatable` (Object Model table), `spec`, `uses`.
+  - `solo`: properties that change the whole view (camera yfov and aspect, active camera) cannot share a sheet.
+- The registry is **driven by the Object Model table** (spec + extension READMEs). There is already a catalogue in
+  `src/coverage/ext-catalogue.json`.
+  - A unit test fails when a mutable template has no probe. Missing probes then show as an explicit to-do list, not a silent gap.
+- **Texture-transform expansion:** every textureInfo slot (core 5, plus clearcoat ×3, sheen ×2, specular ×2, iridescence ×2,
+  transmission, volume thickness, anisotropy, diffuse_transmission ×2), times offset / rotation / scale. That is about 75 probes from
+  one design: the two-texel image with `GATE_UV`, which already exists.
+- The three current consumers are rewritten on top of the registry with **no behaviour change**: interactivity gates, static KHR gates
+  and animation-pointer factors. Byte-identical output is checked with `gltf-cts check` before and after the refactor, except where a
+  copy was knowingly different.
+
+Expected size: about 250 probes (about 165 Object Model templates, plus the texture-transform expansion, plus node TRS, weights and
+visibility).
+
+### 2. Writer registry: `src/writers/`
+Each writer exports `valid(probe)`, `build(stage, probe, axes)`, `mutants`, and the capture time it needs.
+
+| Writer | How V arrives | Timing design (binary probe) |
+|---|---|---|
+| `static` | authored V directly (the core/extension test, kept as the baseline column) | n/a |
+| `anim.step` | `KHR_animation_pointer` channel, STEP | keys 0:V, 1:W; capture at t = 0.9 → V (LINEAR would give ≈ W) |
+| `anim.linear` | LINEAR | keys chosen so V is reached exactly at capture t, while STEP/held values show W |
+| `anim.cubic` | CUBICSPLINE | tangents that put V at capture t only if the Hermite equation is applied (STEP/LINEAR-as-cubic → W side) |
+| `anim.slerp` | rotation quaternions (node + texture-transform rotation is float, so not here) | existing slerp twin design |
+| `ia.set` | `pointer/set` | trigger axis below |
+| `ia.interpolate` | `pointer/interpolate` | verdict on the onTick clock (lesson from 141cfba) |
+| `ia.animStart` | graph starts an animation_pointer clip (`animation/start`) | the clip writes V; ties both extensions together |
+| `ia.variable` | value computed by math nodes → variable → set | proves the value path, not only the constant |
+
+Interactivity **trigger axis**: onStart, onTick (n-th tick), `event/receive` (after `event/send`), and after a delay. The delay uses a
+tick count, not `flow/setDelay`, because the Sample Renderer's delay is wall-clock. onSelect is included only on probes that can share
+the scripted-input harness (`inputSmoke`).
+
+**Value-class axis:**
+- `typical`: the V/W design.
+- `boundary`: V at a legal edge, e.g. factor 0 or 1, roughness 0.
+- `invalid`: the write must be rejected and W kept. This covers NaN for interactivity (must → err), a wrong type, read-only templates
+  and out-of-range indices. Here the probe's decoy and target swap roles: the green state is "still W".
+
+**Validity rules:**
+- Interpolation writers need an animatable template; STEP-only types get `anim.step` only.
+- Read-only templates get only the `invalid` class.
+- `solo` probes are not packed into sheets.
+
+### 3. Matrix feature modules
+- One module per family, so the README, coverage and on-demand UI stay navigable: `matrix.node`, `matrix.material.core`,
+  `matrix.material.<ext>` (one per KHR_materials_*), `matrix.textureTransform`, `matrix.lights`, `matrix.cameras`,
+  `matrix.visibility`.
+- Axes: `probe`, `writer`, `trigger`, `value`.
+- **Sheet packing:** cells with compatible staging (furnace / emissive / lit / own-light) go in one asset, up to about 30 cells. The
+  render cost is per asset, so this keeps CI time bounded.
+
+### 4. Publishing tiers (owner decision: the site hosts examples, the rest is on demand)
+- New `FeatureModule.publish` field:
+  - `"all"`: today's behaviour.
+  - `"examples"`: only a curated `examples` list is part of the prebuilt suite.
+  - `"none"`
+- Matrix modules use `"examples"`, which hosts about 1–2 sheets per writer plus a few showcase cells per extension. Only those go into
+  `dist-site/assets`, the manifest, the gallery and the render report. The site stays well inside the 1 GB Pages limit (currently
+  0.9 GB, and it has its own size guard).
+- **On-demand** (`generate.html`):
+  - a matrix picker: family → probe(s) × writer(s) × trigger × value, or a "whole sheet for extension X + writer Y" shortcut;
+  - generated in the browser with the same browser-safe core, previewed in three.js and Babylon, downloadable as GLB/glTF;
+  - shareable URL: `generate.html?feature=matrix.material.clearcoat&probe=clearcoatRoughnessFactor&writer=anim.cubic`.
+- CLI: `gltf-cts generate --feature matrix.* --coverage pairwise|full` for local or offline runs.
+
+### 5. CI verification (not hosted, but proven)
+Unverified cells are worse than none. So:
+- **Every push:** the hosted examples plus the **pairwise** set of every matrix module are rendered in all three engines, with
+  mutants. Pairwise is dominated by probe × writer, about 250 × 9 ≈ 2,200 cells, or about 80 sheets per engine, which adds roughly
+  3–4 shards per engine. These renders are used for the verdicts and the red-evidence check only; their images are not published.
+- **Nightly / workflow_dispatch:** the `full` cartesian product (about 250 × 9 × 5 × 3 ≈ 30k cells, about 1,000 sheets) in more
+  shards. Its report is an artifact plus a summary page on the site with no images.
+- Red evidence (`red-evidence.json`) and the overclaim guard extend to matrix mutants unchanged.
+
+### 6. Mutants (per writer, so each column proves red)
+- **static:** property ignored.
+- **anim.\*:**
+  - channel dropped;
+  - STEP↔LINEAR swap;
+  - cubic tangents ignored (treated as LINEAR);
+  - wrong keyframe (off by one);
+  - pointer resolved to the wrong slot (e.g. `clearcoatTexture` → `clearcoatRoughnessTexture`);
+  - an extension pointer ignored while the core pointer works.
+- **ia.set:** write ignored; wrong property.
+- **ia.interpolate:** never reaches the end; duration halved.
+- **trigger:** event never fires.
+- **ia.animStart:** start ignored.
+- **ia.variable:** value path broken.
+- **invalid class:** the write is accepted instead of rejected.
+
+### 7. Coverage model
+- New coverage dimension `pair: <template> × <writer>`, with status covered / weak / n/a under the same red-evidence rule.
+  `coverage.html` gets a property × writer grid per family (rows: templates, columns: writers, cell: status plus engine failures).
+- The headline adds a separate line, "matrix pairs proven: N / M". The existing per-item percentage keeps its meaning.
+
+### 8. Expected failures at scale
+- Engine gaps produce many cells. For example, three.js r187 GLTFLoader has no `KHR_animation_pointer` at all, so every
+  `anim.*` × probe cell fails.
+- Add **rule entries** to `expected-failures.json`: `{engine, match: {writer: "anim.*"}, reason}`, also `match: {probe: "<ext>/*"}`.
+  One documented root cause then covers N cells instead of N copies of it.
+- The rules are still checked: an unexpected pass of a rule-covered cell is reported (xpass), as today.
+- The engine reports gain matrix tables per engine: which writers reach which families.
+
+## Phases
+1. **P1: probe registry.** Lift `GateDef` and the static/animation probe copies into `src/probes/`. Rewrite the three consumers. No
+   output change (`gltf-cts check`). Add the "every mutable template has a probe" test, with an allowlist of the current gaps.
+2. **P2: probe completion.** Texture-transform expansion over every textureInfo; missing light, camera and node probes. Each probe is
+   rendered static plus `ia.set` in all three engines, with a set-ignored mutant red.
+3. **P3: animation-pointer writers.** step / linear / cubic / slerp writers, with the timing designs and mutants. `matrix.*` modules
+   with `publish: "examples"`. Pairwise set in CI. Rule-based expected failures.
+4. **P4: interactivity writers.** interpolate, animStart and variable writers, the trigger axis and the value classes (including
+   invalid).
+5. **P5: publishing and UI.** `publish` tiers in `build-site`. Matrix picker and URLs in `generate.html`. Coverage grid. Nightly full
+   run.
+6. **P6: reports.** Engine-report matrix tables; README numbers; the interactivity-notes doc.
+
+Each phase: Sonnet subagents implement, Fable reviews and integrates, push to main, and watch CI and Pages.
+
+## Verification
+- `pnpm test`, including new tests:
+  - the probe registry completeness test;
+  - the writer validity matrix;
+  - packing determinism;
+  - `publish` tiers in `build-site`: examples hosted, the rest absent, the manifest consistent.
+- `gltf-cts check`: byte-identical for the existing modules after P1.
+- Validator: 0 errors on the pairwise set.
+- `pnpm render --feature matrix.* --coverage pairwise` in all three engines:
+  - real cells green or explained by an expected-failure rule;
+  - every writer mutant red in at least one engine;
+  - red-evidence regenerated.
+- Pages artifact under 1 GB (guard step); `generate.html` builds and previews a matrix URL in Chromium (site test).
+
+## Open points (defaults chosen, change if you disagree)
+- **Hosted examples per family:** default is one sheet per writer and family, with only `typical` values.
+- **CI budget:** pairwise on every push (about +10 min wall time with extra shards); full only nightly.
+- **onSelect trigger:** only on a small probe subset, because each scripted-input render is slow.
