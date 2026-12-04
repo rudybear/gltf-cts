@@ -198,6 +198,10 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | three.js r180, Babylon.js 9.38, Sample Renderer 1.2.0 | A JPEG's Exif orientation tag is honoured (all three decode through the browser: `createImageBitmap` without `imageOrientation: "none"`, an `<img>` element): the texture arrives rotated / mirrored. Embedded ICC, gAMA and cHRM data ARE ignored (`colorSpaceConversion: "none"`, `UNPACK_COLORSPACE_CONVERSION_WEBGL`) |
 | three.js r180 | A morph target that omits POSITION / NORMAL / COLOR_0 gets the BASE attribute as its morph attribute, but `morphTargetsRelative` makes it a delta: weight 1 on a NORMAL-only target adds the base positions again (GLTFLoader.addMorphTargets). A TANGENT attribute on a primitive without NORMAL is used although the spec says it is ignored (`useDerivativeTangents`, GLTFLoader l.3520) |
 | Babylon.js 9.38 | The bounding box of a morphed mesh is that of its unmorphed vertices, so a mesh whose BASE positions lie outside the view is culled although the morphed ones are inside (`refreshBoundingInfo` applyMorph defaults to false) |
+| Babylon.js 9.38, Khronos Sample Renderer 1.2.0 | SHOULD (spec l.982: matrices SHOULD be computed in double precision): node matrices are stored in float32, so a +1e7 / -1e7 + 0.3 translation pair loses the 0.3 and the plate lands 0.3 away (`node.hierarchy` case `precision`; three.js composes in doubles and passes) |
+| Khronos Sample Renderer 1.2.0 | SHOULD (spec l.1816: a primitive without POSITION SHOULD be skipped): every pass over a mesh reads `accessors[primitive.attributes.POSITION]` unconditionally, so such a primitive makes the whole asset fail to load (`mesh.primitives` cases `no-position-*`) |
+| three.js r180 | MAY (spec l.2095: a client MAY support a single JOINTS / WEIGHTS set): only JOINTS_0 / WEIGHTS_0 are read, a vertex with eight influences is skinned by the first four (`skin.weights` `set2-*`) |
+| three.js r180 | SHOULD (spec l.2981-2986: points and lines without NORMAL are unlit, base colour times COLOR_0 plus emissive): the Points / Line material copies only `color` and `map`, the emissive term is dropped (`mesh.pointLineUnlit` source `emissive`) |
 | Babylon.js 9.38 | A `COLOR_0` morph target is read with the base colour's component count: a VEC4 delta on a VEC3 original fails to load (DataView offset), a VEC3 delta on a VEC4 original shifts the channels (glTFLoader.pure.js l.1131-1156) |
 | Sample Renderer 1.2.0 | An all-zero POSITION base (degenerate triangles) traps its wasm MikkTSpace (`unreachable`): tangents are generated for every primitive with NORMAL and a TEXCOORD, used or not. VEC4 deltas on an original VEC3 COLOR_0 lose their alpha (`getTargetColor0(...).xyz`) |
 | Sample Renderer 1.2.0 | The shader cache hashes a shader's defines by XOR-ing their string hashes, so two primitives that list the same morphed attributes in a different key order (different layer offsets) share one program and read swapped morph layers; the same weak hash makes other cells order-dependent within one page session |
@@ -592,6 +596,25 @@ Eight gaps of the spec audit, each with a self-verifying oracle (green plate, re
 | `ext.textureTransform` | KHR_texture_transform | ext. l.58 | gained `texCoord = overrideToZero` (textureInfo 1, extension 0: the falsy zero) and the mutant `zero-texcoord-as-absent` |
 
 Mutants that cannot be red: greyscale decoded into the red channel only (dark, not red: a grey texel has one hue), an sRGB-decoded COLOR_0 (a decode only darkens; the best margin is 75 of the 140 sRGB codes a green -> red flip needs), a gamma-honoured `gAMA` chunk (a monotone curve keeps the channel order). They are caught as "not green" (weak in the render report). The sRGB PNG chunk is not a cell: decoders give it priority over `gAMA` / `cHRM`, and honouring it changes no texel.
+
+## Geometry gaps (P2 audit: scenes, meshes, skins)
+
+Rows G15-G41 of [docs/gap-audit.md](docs/gap-audit.md) (B2-B4). Every cell has a self-verifying oracle (occlude / reveal / lockstep) and baked mutants that render red in a correct viewer; `tests/p2geom.test.ts` and `tests/p2lit.test.ts` prove correct = green and every mutant red on the CPU. SHOULD / MAY rules say so in their behaviour title and in the expected-failure reason.
+
+| Module | Rows | What it checks |
+| --- | --- | --- |
+| `node.hierarchy` | G15, G16, G19, G20, G21 | nodes no scene references (and their subtrees) are not shown; a scaled parent over a rotated child has shear (not a TRS); two mirrors in one chain keep the winding, three flip it; zero-scaled nodes draw nothing and break no sibling (viewers MAY skip them: only "the decoy does not show"); SHOULD: a +1e7 / -1e7 + 0.3 translation pair composes in double precision |
+| `lit.nodeNormal` | G17 | asset-lights staging as `lit.normalGate`: normals use the inverse transpose under non-uniform scale and shear, a mirrored node reverses the winding but mirrors the normal once |
+| `mesh.primitives` | G23, G24, G26, G27 | four primitives of one mesh (own material, mode, indices, COLOR_0), one material over primitives with different attributes, SHOULD: a primitive without POSITION is skipped, VEC3 COLOR_0 has alpha 1 on BLEND / MASK (float, unorm8, unorm16), COLOR_1 never tints |
+| `mesh.stripWinding` | G22 | strip / fan triangles keep one winding (odd strip triangles are not flipped), single-sided, indexed and not, plain and mirrored node |
+| `skin.weights` | G35, G36, G37 | unorm8 / unorm16 weights, (MAY) a second JOINTS_1 / WEIGHTS_1 set, zero-weight components between non-zero ones, an IBM accessor with extra elements |
+| `skin.joints` | G38, G39 | `joints` listed child first with a transformed non-joint node between joints; one skin on two meshes |
+| `animation.skinJoints` | G38 | the same chain animated at its top (lockstep) |
+| `animation.mirrorFlip` | G19 | a STEP scale channel flips the determinant sign: the single-sided plate stays front-facing in both states |
+| `mesh.pointLineUnlit` | G32 | SHOULD: dense LINES / POINTS glyph without NORMAL under no light reads green (base, COLOR_0, emissive); failures read black, so it is a "lit or not" oracle |
+| `ext.nodeVisibilitySkin` | G41 | a hidden joint / skeleton root hides what hangs below it, not the skinned mesh it drives; a hidden skinned node does not draw |
+
+Engine behaviour worth knowing: a uniform scale of a vertex's weights (the unorm `normalized` flag ignored on a single set) is invisible in engines that keep the homogeneous `w` of the skinned position (Babylon.js, Sample Renderer: the perspective divide cancels it), so `skin.weights` also has a mixed unorm8 + float cell where the error is not uniform. Not covered: G41's second half (hidden mesh node with visible joints) is the existing `ext.nodeVisibility` semantics.
 
 ## PBR material extensions (KHR_materials_*)
 
