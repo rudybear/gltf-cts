@@ -208,10 +208,10 @@
       "reason": "@gltfi/runtime resolves a template parameter with the raw socket id: `/nodes/[my~1index]/translation` looks for an input `my~1index` and `[a~0b]` for `a~0b`, although the ids are `my/index` and `a~b` (spec l.3893-4021: ~1 stands for / and ~0 for ~). The pointer/get nodes are invalid for it and the cell stays red."
     },
     {
-          "featureId": "lit.normalGate",
-          "where": "case=flat-tangents-ignored",
-          "expect": "red",
-          "reason": "three.js does not ignore a TANGENT attribute that comes without NORMAL (Specification.adoc l.1818: the provided tangents are ignored then). GLTFLoader gives a primitive without normals flatShading = true (examples/jsm/loaders/GLTFLoader.js l.3581) but keeps geometry.attributes.tangent; src/renderers/webgl/WebGLPrograms.js l.295 sets vertexTangents from the tangent attribute and the normal map alone, never from the presence of normals, so normal_fragment_begin builds tbn = mat3(vTangent, vBitangent, normal) (ShaderChunk/normal_fragment_begin.glsl.js l.24-26), while normal_vertex.glsl.js writes vTangent / vBitangent only under #ifndef FLAT_SHADED. The garbage tangent frame (or an unwritten one) is used and the plate is dark. Babylon.js passes the same asset; the mutant tangents-used-without-normals reproduces the three.js result (all four topologies)."
+      "featureId": "lit.normalGate",
+      "where": "case=flat-tangents-ignored",
+      "expect": "red",
+      "reason": "three.js does not ignore a TANGENT attribute that comes without NORMAL (Specification.adoc l.1818: the provided tangents are ignored then). GLTFLoader gives a primitive without normals flatShading = true (examples/jsm/loaders/GLTFLoader.js l.3581) but keeps geometry.attributes.tangent; src/renderers/webgl/WebGLPrograms.js l.295 sets vertexTangents from the tangent attribute and the normal map alone, never from the presence of normals, so normal_fragment_begin builds tbn = mat3(vTangent, vBitangent, normal) (ShaderChunk/normal_fragment_begin.glsl.js l.24-26), while normal_vertex.glsl.js writes vTangent / vBitangent only under #ifndef FLAT_SHADED. The garbage tangent frame (or an unwritten one) is used and the plate is dark. Babylon.js passes the same asset; the mutant tangents-used-without-normals reproduces the three.js result (all four topologies)."
     },
     {
       "featureId": "mesh.instancing",
@@ -393,6 +393,23 @@
       "featureId": "mesh.morphColorAlpha",
       "expect": "load-error",
       "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (the COLOR_0-only targets of every cell)."
+    },
+    {
+      "featureId": "asset.minVersion",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader.parse (examples/jsm/loaders/GLTFLoader.js l.457) only checks `json.asset.version[0] < 2`; asset.minVersion is never read, so an asset whose minVersion (2.9 / 2.10) the loader cannot satisfy is loaded and drawn (spec l.674: a client MUST support minVersion to load the asset). Babylon.js (glTFFileLoader.pure.js l.810-816) and the Sample Renderer refuse it."
+    },
+    {
+      "featureId": "buffer.stride",
+      "where": "viewLength=minimal",
+      "expect": "load-error",
+      "reason": "three.js r180 GLTFLoader.loadAccessor (GLTFLoader.js l.3204-3213) builds an InterleavedBuffer as `new TypedArray(bufferView, ibSlice * byteStride, accessorDef.count * byteStride / elementBytes)`, i.e. it needs count * byteStride bytes, but a bufferView only has to hold byteStride * (count - 1) + elementSize bytes (spec l.1338, l.1357). A view whose last element is not padded makes the typed array constructor throw a RangeError and the asset fails to load. Babylon.js and the Sample Renderer read it correctly."
+    },
+    {
+      "featureId": "accessor.normalizedDecode",
+      "where": "value=min",
+      "expect": "red",
+      "reason": "three.js r180 GLTFLoader._getArrayFromAccessor (GLTFLoader.js l.4647-4660) decodes normalized animation outputs as `value * getNormalizedComponentScale` (1/127, 1/32767) without the clamp at -1, so snorm -128 / -32768 give -1.0079 / -1.00003 instead of -1.0 (spec l.1218-1232: max(c / 127, -1)); with a 4-32 unit morph delta the plate misses the X."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -887,6 +904,17 @@
       "where": "case=v4_t3,v4_t3t4,v4_t4t3",
       "expect": "not-green",
       "reason": "The glTF loader reads a COLOR_0 morph target with the BASE colour's component count (loadAttribute COLOR_0, @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js l.1131-1156: `babylonVertexBuffer.forEach(data.length, ...)` with size = the base buffer's 3 or 4) but the delta accessor's own element count: a VEC3 delta on a VEC4 original (the spec: the delta has alpha delta 0, l.1976-1983) is indexed with the 4-component stride of the base buffer, so the RGB deltas land on the wrong channels and the alpha is garbage: the plate is not at alpha 0.5."
+    },
+    {
+      "featureId": "accessor.normalizedDecode",
+      "expect": "red",
+      "reason": "Babylon.js glTFLoader.pure.js l.829 computes the mesh bounding info once at load with `refreshBoundingInfo(true, true)` (morph applied at the INITIAL weights, abstractMesh.pure.js l.1470-1485); an animated weight that later moves the vertices far from the base pose is frustum-culled by the stale bounds, so the plate (base 32 / 4096 units away, morphed onto the X) is never drawn. Verified: with one extra base vertex inside the view the same assets pass and the mutants are caught, i.e. decoding itself is fine."
+    },
+    {
+      "featureId": "uri.relative",
+      "where": "form=dot-dot",
+      "expect": "load-error",
+      "reason": "Babylon.js glTFLoader.pure.js l.2366-2367 `_ValidateUri` rejects every uri containing '..' ('sub/../tex.png' is invalid), a deliberate path-traversal guard; the spec allows non-normalized relative paths (l.600: writers SHOULD normalize, readers should still resolve them) and it also rejects legitimate names such as `a..b.png`."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1067,16 +1095,16 @@
       "reason": "Khronos Sample Renderer 1.2.0: the cells 'variable of type float4 / float2x2 / float3x3 / float4x4 / ref' stay red for the same reason as in Interactivity_Semantics_01: a variable without an initial value starts at [0] (gltf-viewer.module.js l.12100-12102), not NaN / null (spec l.364-383)."
     },
     {
-          "featureId": "lit.normalGate",
-          "where": "case=tangent-uv1",
-          "expect": "red",
-          "reason": "The Sample Renderer 1.2.0 generates missing tangents on the CPU with MikkTSpace from the primitive's PRIMARY texture coordinate set only: Primitive.initGl calls generateTangents(gltf, hash, primaryTexCoordAttribute()) and primaryTexCoordAttribute() returns the set in shader slot 0, i.e. TEXCOORD_0 (dist/gltf-viewer.module.js l.74166-74171, l.74792-74794, l.74852-74876), not the set of the normal texture's texCoord (Specification.adoc l.1826). With normalTexture.texCoord = 1 (TEXCOORD_1 rotated against TEXCOORD_0) the tangent frame comes from set 0 and the plate is dark; the mutant tangent-generated-from-texcoord0 reproduces it. three.js and Babylon.js pass the same asset."
+      "featureId": "lit.normalGate",
+      "where": "case=tangent-uv1",
+      "expect": "red",
+      "reason": "The Sample Renderer 1.2.0 generates missing tangents on the CPU with MikkTSpace from the primitive's PRIMARY texture coordinate set only: Primitive.initGl calls generateTangents(gltf, hash, primaryTexCoordAttribute()) and primaryTexCoordAttribute() returns the set in shader slot 0, i.e. TEXCOORD_0 (dist/gltf-viewer.module.js l.74166-74171, l.74792-74794, l.74852-74876), not the set of the normal texture's texCoord (Specification.adoc l.1826). With normalTexture.texCoord = 1 (TEXCOORD_1 rotated against TEXCOORD_0) the tangent frame comes from set 0 and the plate is dark; the mutant tangent-generated-from-texcoord0 reproduces it. three.js and Babylon.js pass the same asset."
     },
     {
-          "featureId": "lit.normalGate",
-          "where": "case=flat-tangents-ignored",
-          "expect": "red",
-          "reason": "Without NORMAL the Sample Renderer ignores the TANGENT attribute correctly (getNormalInfo takes the derivative branch), but that branch replaces the UV derivative by a default whenever its length per pixel is <= 1e-2 (`if (length(uv_dx) <= 1e-2) uv_dx = vec2(1, 0)`, same for uv_dy; dist/gltf-viewer.module.js l.68778, the material_info.glsl chunk, getNormalInfo). A plate that covers more than ~100 pixels per unit of UV (here 133) therefore gets T = +X, B = +Y instead of the UV-derived frame and the plate is dark. Isolated: the same asset with the normal texture's UV scaled x4 (0.03 per pixel, derivative above the threshold) and the ghost on a second set renders green. Babylon.js passes the original asset."
+      "featureId": "lit.normalGate",
+      "where": "case=flat-tangents-ignored",
+      "expect": "red",
+      "reason": "Without NORMAL the Sample Renderer ignores the TANGENT attribute correctly (getNormalInfo takes the derivative branch), but that branch replaces the UV derivative by a default whenever its length per pixel is <= 1e-2 (`if (length(uv_dx) <= 1e-2) uv_dx = vec2(1, 0)`, same for uv_dy; dist/gltf-viewer.module.js l.68778, the material_info.glsl chunk, getNormalInfo). A plate that covers more than ~100 pixels per unit of UV (here 133) therefore gets T = +X, B = +Y instead of the UV-derived frame and the plate is dark. Isolated: the same asset with the normal texture's UV scaled x4 (0.03 per pixel, derivative above the threshold) and the ghost on a second set renders green. Babylon.js passes the original asset."
     },
     {
       "featureId": "animation.instancingWeights",
@@ -1213,6 +1241,30 @@
       "test": "Mesh_MorphNormals_01",
       "expect": "order-dependent",
       "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page."
+    },
+    {
+      "featureId": "json.extras",
+      "where": "kind=extras-null;host=all",
+      "expect": "load-error",
+      "reason": "Khronos Sample Renderer 1.2.0 gltf-viewer.module.js l.418-424 `initGlForMembers` skips `undefined` members but reads `member.initGl` of every other own property, so `extras: null` (any JSON type is allowed, spec l.3722) throws 'Cannot read properties of null (reading initGl)' and the asset fails to load."
+    },
+    {
+      "featureId": "uri.dataUrl",
+      "where": "scheme=upper,mixed",
+      "expect": "load-error",
+      "reason": "Khronos Sample Renderer 1.2.0 FileResolver.resolve (gltf-viewer.module.js l.86779) tests `uri.startsWith(\"data:\")` case-sensitively, so DATA: / dAtA: URLs fall through to the absolute-URL check and are refused ('Absolute URLs are not allowed'); the scheme is case-insensitive (RFC 3986 3.1, Sample-Assets #306)."
+    },
+    {
+      "featureId": "uri.dataUrl",
+      "where": "payload=percent,percent-literal",
+      "expect": "load-error",
+      "reason": "Khronos Sample Renderer 1.2.0 decodeDataUri (gltf-viewer.module.js l.86699-86710) decodes a non-base64 payload with `new TextEncoder().encode(decodeURIComponent(payload))`: binary bytes that are not valid UTF-8 throw URIError, and valid ones would be re-encoded as UTF-8, corrupting the data (RFC 2397 percent-encodes raw octets, Sample-Assets #306)."
+    },
+    {
+      "featureId": "uri.dataUrl",
+      "where": "target=image;mediaType=alternate",
+      "expect": "red",
+      "reason": "Khronos Sample Renderer 1.2.0 selects the image decoder by comparing the media type of the data URL case-sensitively (ImageMimeType.PNG, gltf-viewer.module.js l.73745-73748 'Unsupported image type Image/PNG'); media types are case-insensitive (RFC 2045/2397)."
     }
   ]
 }
