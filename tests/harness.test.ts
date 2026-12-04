@@ -201,6 +201,10 @@ describe("expected failures", () => {
     expect(findExpected(l({ feature: "matrix.*" }, { where: "writer=static" }), "three", m)).toBeUndefined();
     expect(findExpected(l({ feature: "matrix.*" }), "three", m, "anim-step-channel-dropped")).toBeUndefined();
     expect(findExpected(l({ feature: "matrix.*" }, { mutant: "*" }), "three", m, "anim-step-channel-dropped")).toBeDefined();
+    // a mutant glob covers the matching mutant renders and never the real render
+    expect(findExpected(l({ feature: "matrix.*" }, { mutant: "*-*" }), "three", m, "anim-step-channel-dropped")).toBeDefined();
+    expect(findExpected(l({ feature: "matrix.*" }, { mutant: "*-*" }), "three", m)).toBeUndefined();
+    expect(findExpected(l({ feature: "matrix.*" }, { mutant: "static-*" }), "three", m, "anim-step-channel-dropped")).toBeUndefined();
   });
   it("accepts the plain array format and test globs", () => {
     const l = loadExpected([{ renderer: "sample", test: "Mesh_*", mutant: "m", reason: "r" }]);

@@ -4,7 +4,7 @@
  * with an explicit `renderer`. Entry: { featureId?, where?, test?, mutant?, expect?, reason }.
  *   where   `--where` syntax (a=v1,v2;b=v) matched against the test's params (a sheet matches when any of its cells does)
  *   test    exact test name (e.g. Material_PBR_03), `*` wildcards allowed
- *   mutant  restricts the entry to that mutant's render; without it the entry covers the real render only
+ *   mutant  restricts the entry to that mutant's render (`*`: every render; a glob like `anim-*`: the renders of the matching mutants); without it the entry covers the real render only
  * RULE entries cover many cells with one root cause: `rule: { feature?: glob, params?: { axis: glob }, cells?: glob }` (globs: `*` wildcards; `feature` against the module id,
  * every `params` value against the test's param of that axis (as text), `cells` against any cell name of a multi-cell asset, e.g. a matrix sheet's probe ids). All given
  * parts must match. `where` / `test` / `featureId` still apply when present; `expect` is documentation ("fail": every matched test must fail).
@@ -66,7 +66,10 @@ export function findExpected(
 ): ExpectedEntry | undefined {
   for (const { renderer: r, entry: e } of list) {
     if (r !== "*" && r !== renderer) continue;
-    if ((e.mutant ?? undefined) !== mutant && e.mutant !== "*") continue;
+    // `mutant`: an exact id, `*` (every render, the real one too), or a glob such as `anim-*` (mutant renders only: a pattern never matches the real render)
+    if (e.mutant !== undefined && e.mutant !== "*" && e.mutant.includes("*")) {
+      if (mutant === undefined || !glob(e.mutant).test(mutant)) continue;
+    } else if ((e.mutant ?? undefined) !== mutant && e.mutant !== "*") continue;
     if (e.featureId && e.featureId !== t.featureId) continue;
     if (e.rule && !ruleMatches(e.rule, t)) continue;
     if (e.test && !glob(e.test).test(t.name)) continue;

@@ -1348,7 +1348,7 @@
         "feature": "matrix.cameras",
         "cells": "*perspective/aspectRatio"
       },
-      "mutant": "*",
+      "mutant": "*-*",
       "expect": "missed",
       "reason": "perspective/aspectRatio: Babylon.js never reads camera.aspectRatio (glTFLoader.pure.js l.1354-1356 sets fov, minZ and maxZ of the camera, nothing for the aspect; the projection always uses the render size's ratio), which Specification.adoc l.3070 allows (a camera aspect that differs from the viewport's may be adapted by the viewer in any way or ignored). The decoy (aspect 3) therefore renders exactly like the target (aspect 1), so no mutant of this sheet can turn it red; the real render passes. Same cause as the Interactivity_Ptr_CameraGates_02 entries."
     }

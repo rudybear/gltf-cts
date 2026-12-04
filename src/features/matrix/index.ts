@@ -64,13 +64,19 @@ export interface FamilyDef {
   /** Family key of src/probes (`ext.clearcoat`). */
   family: string;
   title: string;
+  /**
+   * The decoy of this family renders neither green nor red (its mutants are caught, never "red": rendered evidence, see the reason): the coverage matrix then does not count the
+   * family's rewrite mutants as red-showing (`Mutant.notRed`).
+   */
+  notRed?: string;
 }
 
 export const FAMILIES: FamilyDef[] = [
   { id: "matrix.node", group: "Matrix_Node", family: "nodes", title: "node translation / rotation / scale / visibility / morph weights" },
   { id: "matrix.material.core", group: "Matrix_Material_Core", family: "material.core", title: "core material factors, normal scale, occlusion strength, emissive strength" },
   { id: "matrix.textureTransform", group: "Matrix_TextureTransform", family: "material.textureTransform", title: "KHR_texture_transform of the core texture slots" },
-  { id: "matrix.material.clearcoat", group: "Matrix_Material_Clearcoat", family: "ext.clearcoat", title: "KHR_materials_clearcoat" },
+  { id: "matrix.material.clearcoat", group: "Matrix_Material_Clearcoat", family: "ext.clearcoat", title: "KHR_materials_clearcoat",
+    notRed: "the decoy plates of the peak designs under the coat (clearcoatFactor 0, rough coat, coat textures read at the left texel) render dark orange, the tint plus a weak green rough-base lobe ((143, 89, 0) in the Sample Renderer): not green, but never classified red" },
   { id: "matrix.material.iridescence", group: "Matrix_Material_Iridescence", family: "ext.iridescence", title: "KHR_materials_iridescence" },
   { id: "matrix.material.sheen", group: "Matrix_Material_Sheen", family: "ext.sheen", title: "KHR_materials_sheen" },
   { id: "matrix.material.specular", group: "Matrix_Material_Specular", family: "ext.specular", title: "KHR_materials_specular" },
@@ -110,7 +116,7 @@ function defineFamily(def: FamilyDef): FeatureModule {
         id: mutantId(w, m),
         description: `${w.id}: ${m.description}`,
         ...(m.covers ? { covers: m.covers } : {}),
-        ...(m.notRed ? { notRed: true } : {}),
+        ...(m.notRed || def.notRed ? { notRed: true } : {}),
         mutate: (p) => ({ ...p, writer: `${p.writer}/${m.id}` }),
         appliesTo: (p) => p.writer === w.id && sheetOf(p).probes.some((pr) => m.applies(pr, fake(pr))),
         rewrite(json, p) {
