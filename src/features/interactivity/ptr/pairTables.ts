@@ -9,7 +9,7 @@ import type { V } from "./kit";
 const px = (r: number, g: number, b: number, a = 255): RGBA => [r, g, b, a];
 const tex = (name: string, a: RGBA, b: RGBA): TexSlot => ({ img: { name, image: texels(a, b) }, sampler: NEAREST_CLAMP });
 import catalogue from "../../../coverage/ext-catalogue.json";
-const schemaOf = (tmpl: string): string => ((catalogue.items as { id: string; schema?: string }[]).find((i) => i.id === `KHR_interactivity/pointer:${tmpl}`)?.schema ?? "").replace("spec: ", "");
+export const schemaOf = (tmpl: string): string => ((catalogue.items as { id: string; schema?: string }[]).find((i) => i.id === `KHR_interactivity/pointer:${tmpl}`)?.schema ?? "").replace("spec: ", "");
 const M = (p: string) => `/materials/{}/${p}`;
 
 interface Basic { id: string; tmpl: string; line: number; label: string[]; shape?: PairDef["shape"]; region?: PairDef["region"]; tangent?: boolean; textured?: boolean; backdrop?: boolean; path: string[]; sig: PairDef["sig"]; V: V; W: V; build(v: V): Mat; uses?: string[]; note?: string }

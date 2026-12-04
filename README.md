@@ -208,7 +208,8 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 - Missing overloads: matrix arithmetic, and the scalar `length`, `normalize` and `dot`.
 - Degenerate math inputs (zero, NaN, Inf) break the spec's `isValid` rules.
 - Pointer problems: reference-typed pointers don't resolve, null references throw, and read-only pointers accept writes.
-- Pointer writes to material extensions and lights are missing.
+- Pointer writes of material extensions: the material, texture-transform and light pointers are self-verifying probes (`ptr/gates.ts`, one `reveal` marker per cell: the probe is authored with a decoy value, the graph writes the target value, the probe shows green only when the engine rendered the write; see docs/interactivity-notes.md, "Gate cells"). The Sample Renderer 1.2.0 ignores pointer writes to the KHR_texture_transform of textures owned by clearcoat / sheen / specular / transmission / volume (core slots pass), and Babylon.js 9.38 ignores the transmission / thickness writes of a material that starts thin-walled (thickness 0). Iridescence, anisotropy and dispersion pointers stay pair comparisons (no engine-independent binary visible effect).
+- `KHR_interactivity` `custom` type signature (`interactivity.customType`): custom entries in `types` that nothing uses must not make an engine reject the graph.
 - `animation/start` semantics differ.
 - Audit rows (`interactivity.audit`, `interactivity.audit.anim`; docs/gap-audit.md B11): the reference interpreter (and so three.js) assigns the variables of one `variable/set` one at a time (a swap in one node fails), Babylon.js cannot interpolate float4 (without slerp) / float2x2 / float3x3 / float4x4 variables, the Sample Renderer has no `limits/*` pointers.
 - Sample Renderer 1.2.0: a variable without an initial value starts at `[0]` instead of its type's default (float vectors, matrices, ref).

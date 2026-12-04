@@ -44,7 +44,7 @@ describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi
 /** Mutants that reproduce the reference interpreter's own (documented) deviation: in the headless run they change nothing there. */
 const MIRRORS_INTERPRETER = new Set<string>();
 /** Mutants whose rewritten graph is invalid for a spec-exact reader by construction (an engine that takes `my~1index` as the socket id). */
-const INVALID_BY_DESIGN = new Set(["template-socket-id-not-decoded"]);
+const INVALID_BY_DESIGN = new Set(["template-socket-id-not-decoded", "custom-type-rejects-graph"]);
 
 describe("KHR_interactivity graph mutants flip a cell (reference interpreter)", () => {
   for (const f of interactivityFeatures()) {

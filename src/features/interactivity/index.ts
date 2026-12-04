@@ -102,6 +102,8 @@ export const interactivityAuditAnim = defineGridModule({
   extraExtensions: []
 });
 
+import "./customType";
+
 import { auditCells, auditMutants } from "./auditCases";
 export const interactivityAudit = defineGridModule({
   id: "interactivity.audit", group: "Interactivity_Audit",

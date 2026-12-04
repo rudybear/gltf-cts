@@ -2,6 +2,11 @@
   "_doc": "Known renderer gaps: asset permutations where a renderer is expected to show a red X or fail to load although the asset is valid and the CPU oracle (src/oracle/sceneEval.ts) proves it correct. Keyed by renderer; `where` uses the --where syntax. Entries may also carry `mutant` (covers only that mutant's render), `test` (name glob) and, under a key matching neither renderer, apply to all renderers. Harness: harness/expected.ts.",
   "three.js r180 GLTFLoader": [
     {
+      "test": "Interactivity_Ptr_Clearcoat_02",
+      "expect": "red",
+      "reason": "three.js r180: the clear coat normal map is read with the opposite Y direction of the other two engines. Cell 'coat normal scale': a smooth coat whose normal map is tilted by +30 degrees (tangent space (0, sin30, cos30), green > 128) towards a green light 60 degrees off the plate normal must show the green specular peak (spec: the normal texture's green channel is +Y, tangent = (1,0,0,1) and normal +Z make +Y the bitangent). Babylon.js and the Sample Renderer show it; three.js shows it only for -30 degrees. Checked with the target value authored statically (no pointer write): still red in three.js. GLTFLoader.js l.933 sets clearcoatNormalScale = (scale, scale) and l.3586-3587 flips normalScale.y / clearcoatNormalScale.y only for derivative tangents; the plate carries a TANGENT attribute, so no flip applies and the shader's clearcoat TBN apparently differs from the Y convention; not isolated further."
+    },
+    {
       "featureId": "accessor.sparseUse",
       "where": "use=ibm",
       "expect": "load-error",
@@ -88,11 +93,6 @@
       "featureId": "khr.diffuseTransmission",
       "expect": "not-green",
       "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its grey base colour instead of the transmitted colour. Our assets are fine: the Khronos Sample Renderer and Babylon.js render the same plates correctly."
-    },
-    {
-      "test": "Interactivity_Ptr_TextureTransform_01",
-      "expect": "red",
-      "reason": "metallicRoughnessTexture KHR_texture_transform offset / rotation / scale written through pointer/set do not make the pair look the same. @gltfi/three-adapter pointer-router.js l.123-130 routes them to metalnessMap and roughnessMap (cloned textures) but the render still differs; the other twelve slots pass. Root cause inside the adapter / three.js (one glTF texture feeding two maps) not isolated"
     },
     {
       "test": "Interactivity_Event_01",
@@ -390,14 +390,14 @@
       "reason": "GLTFLoader.loadMesh sets `useDerivativeTangents = geometry.attributes.tangent === undefined` (node_modules/three/examples/jsm/loaders/GLTFLoader.js l.3520): a TANGENT attribute on a primitive WITHOUT NORMAL is used as a vertex tangent (with flat shading) although the spec says provided tangents are ignored when normals are absent (Specification.adoc l.1801) and the tangent space must be generated. The garbage tangent turns the normal-mapped normal away from the sun: the plate is not green."
     },
     {
-      "test": "Interactivity_Audit_01",
-      "expect": "red",
-      "reason": "Cell 'variable/set simultaneous assignment' is red: @gltfi/three-adapter runs @gltfi/runtime 0.3.0, whose variable/set evaluates and assigns one variable after the other (dist/index.js `case \"variable/set\"`: getInput then runtime.variables[i] = ... inside the loop), so a swap a = b, b = a in one node reads the already assigned a. Spec l.3754-3760: evaluate ALL input values, then assign. It is the sixth entry of KNOWN_INTERPRETER_DEVIATIONS (tests/interactivity.test.ts, added by the B11 audit); every other interactivity.audit cell passes."
-    },
-    {
       "featureId": "mesh.morphColorAlpha",
       "expect": "load-error",
       "reason": "A morph target with a COLOR_0 or NORMAL delta but no POSITION delta makes WebGLMorphtargets.update throw 'TypeError: Cannot read properties of undefined (reading 'count')': node_modules/three/src/renderers/webgl/WebGLMorphtargets.js l.68 reads `morphTarget.count` from morphAttributes.position[i] unconditionally although only morphAttributes.normal / color exist. The asset is valid: a target may modify any subset of attributes (Specification.adoc l.1836-1841) (the COLOR_0-only targets of every cell)."
+    },
+    {
+      "test": "Interactivity_Audit_01",
+      "expect": "red",
+      "reason": "Cell 'variable/set simultaneous assignment' is red: @gltfi/three-adapter runs @gltfi/runtime 0.3.0, whose variable/set evaluates and assigns one variable after the other (dist/index.js `case \"variable/set\"`: getInput then runtime.variables[i] = ... inside the loop), so a swap a = b, b = a in one node reads the already assigned a. Spec l.3754-3760: evaluate ALL input values, then assign. It is the sixth entry of KNOWN_INTERPRETER_DEVIATIONS (tests/interactivity.test.ts, added by the B11 audit); every other interactivity.audit cell passes."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -651,7 +651,7 @@
     {
       "test": "Interactivity_Ptr_Volume_01",
       "expect": "red",
-      "reason": "Babylon.js: volume / transmission pointer writes do not change the render (pair stays different); not isolated"
+      "reason": "Babylon.js 9.38.1: cells 'transmissionFactor' (0 -> 1) and 'thicknessFactor' (0 -> 0.5) stay red; both start from thicknessFactor 0 / a plate without volume: KHR_materials_volume.pure.js _loadVolumePropertiesAsync returns early for `!extension.thicknessFactor` and the thin-walled transmissive plate renders opaque (see ext.materialGates expected failures), so neither the transmission write nor the thickness write has a volume to act on. The other volume gates (attenuation distance / colour, transmission and thickness texture transforms) pass."
     },
     {
       "test": "Interactivity_Event_01",
@@ -887,6 +887,11 @@
       "expect": "load-error",
       "reason": "The glTF loader reads a COLOR_0 morph target with the BASE colour's component count (loadAttribute COLOR_0, @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js l.1131-1156: `babylonVertexBuffer.forEach(data.length, ...)` with size = the base buffer's 3 or 4) but the delta accessor's own element count: a VEC4 delta on a VEC3 original (the spec: the original has alpha 1, l.1971-1973) walks past the end of the 3-component base buffer: RuntimeError 'Offset is outside the bounds of the DataView', the asset does not load."
     },
+    {
+      "featureId": "mesh.morphColorAlpha",
+      "where": "case=v4_t3,v4_t3t4,v4_t4t3",
+      "expect": "not-green",
+      "reason": "The glTF loader reads a COLOR_0 morph target with the BASE colour's component count (loadAttribute COLOR_0, @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js l.1131-1156: `babylonVertexBuffer.forEach(data.length, ...)` with size = the base buffer's 3 or 4) but the delta accessor's own element count: a VEC3 delta on a VEC4 original (the spec: the delta has alpha delta 0, l.1976-1983) is indexed with the 4-component stride of the base buffer, so the RGB deltas land on the wrong channels and the alpha is garbage: the plate is not at alpha 0.5."
     },
     {
       "test": "Interactivity_Audit_01",
@@ -897,11 +902,6 @@
       "test": "Interactivity_AuditAnim_01",
       "expect": "red",
       "reason": "Order dependent, not an asset defect: the four animation cells PASS when this asset is rendered alone (checked twice) or after assets without interpolation (Interactivity_Ptr_Cameras_01), and the three cells that use animation/start go red when it is rendered after Interactivity_Audit_01 in the same Babylon page. Bisected: any earlier asset that runs a variable/interpolate (the 'variable/interpolate <type>', 'duration 0', 'overshoot' cells) or a pointer/interpolate ('pointer/set cancels via other template') poisons the following animation/start cells; the delay, configuration, event and variable/set cells do not. Same symptom as the existing 'animation/start cells stay red' entry of Interactivity_Ptr_Animation_01, which follows Interactivity_Ptr_Interpolate_01 in the suite; root cause (FlowGraph interpolation animations vs the harness fake clock / page state) not isolated."
-    {
-      "featureId": "mesh.morphColorAlpha",
-      "where": "case=v4_t3,v4_t3t4,v4_t4t3",
-      "expect": "not-green",
-      "reason": "The glTF loader reads a COLOR_0 morph target with the BASE colour's component count (loadAttribute COLOR_0, @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js l.1131-1156: `babylonVertexBuffer.forEach(data.length, ...)` with size = the base buffer's 3 or 4) but the delta accessor's own element count: a VEC3 delta on a VEC4 original (the spec: the delta has alpha delta 0, l.1976-1983) is indexed with the 4-component stride of the base buffer, so the RGB deltas land on the wrong channels and the alpha is garbage: the plate is not at alpha 0.5."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -931,6 +931,11 @@
     }
   ],
   "Khronos glTF Sample Renderer 1.2.0": [
+    {
+      "test": "Interactivity_Ptr_Clearcoat_02",
+      "expect": "red",
+      "reason": "Sample Renderer 1.2.0: pointer/set of /materials/{}/extensions/KHR_materials_clearcoat/clearcoatNormalTexture/scale has no visible effect. The same scale authored statically (no write) shows the green peak, so the shader path (u_ClearcoatNormalScale, gltf-viewer.module.js l.76543) works; this is the same class as the KHR_texture_transform pointers of extension-owned textures (see the Clearcoat_01 entry): writes to properties of a textureInfo that belongs to a material extension are not seen, while core-slot textureInfos (normalTexture/scale, occlusionTexture/strength, the five core transforms) pass. Not isolated further."
+    },
     {
       "featureId": "animation.sparse",
       "where": "output=snorm16",
@@ -1009,11 +1014,6 @@
       "reason": "Sample Renderer: /nodes/{}/children/[], parent and nodes/{} reference pointers do not resolve (isValid false / mismatch); not isolated"
     },
     {
-      "test": "Interactivity_Ptr_Lights_01",
-      "expect": "red",
-      "reason": "Sample Renderer: writing a KHR_lights_punctual light property throws 'TypeError: Cannot read properties of undefined (reading toUniform)' and the render fails"
-    },
-    {
       "test": "Interactivity_Ptr_Animation_01",
       "expect": "red",
       "reason": "Sample Renderer: animation/start cells and KHR_animation_pointer cells stay red (the animated plate / state pointers do not follow animation/start); not isolated"
@@ -1021,17 +1021,17 @@
     {
       "test": "Interactivity_Ptr_Sheen_01",
       "expect": "red",
-      "reason": "Sample Renderer: pointer writes of KHR_materials_sheen properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_sheen) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots (baseColor, emissive, normal, occlusion, metallicRoughness) pass. Walk of the pointer table: recurseAllAnimatedProperties l.13901-13921 and the uniform update material.updateTextureTransforms l.69051-69098 / parseTextureInfoExtensions l.69100-69108 look equivalent for core and extension slots, so the cause is not isolated beyond that. Cells: sheenColorTexture and sheenRoughnessTexture TT; sheenColorFactor and sheenRoughnessFactor pass."
     },
     {
       "test": "Interactivity_Ptr_Clearcoat_01",
       "expect": "red",
-      "reason": "Sample Renderer: pointer writes of KHR_materials_clearcoat properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_clearcoat) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots (baseColor, emissive, normal, occlusion, metallicRoughness) pass. Walk of the pointer table: recurseAllAnimatedProperties l.13901-13921 and the uniform update material.updateTextureTransforms l.69051-69098 / parseTextureInfoExtensions l.69100-69108 look equivalent for core and extension slots, so the cause is not isolated beyond that. Cells: clearcoatTexture, clearcoatRoughnessTexture and clearcoatNormalTexture TT; clearcoatFactor and clearcoatRoughnessFactor pass."
     },
     {
       "test": "Interactivity_Ptr_Specular_01",
       "expect": "red",
-      "reason": "Sample Renderer: pointer writes of KHR_materials_specular properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_specular) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots (baseColor, emissive, normal, occlusion, metallicRoughness) pass. Walk of the pointer table: recurseAllAnimatedProperties l.13901-13921 and the uniform update material.updateTextureTransforms l.69051-69098 / parseTextureInfoExtensions l.69100-69108 look equivalent for core and extension slots, so the cause is not isolated beyond that. Cells: specularTexture and specularColorTexture TT (offset, rotation, scale); specularFactor and specularColorFactor pass."
     },
     {
       "test": "Interactivity_Ptr_Iridescence_01",
@@ -1041,7 +1041,7 @@
     {
       "test": "Interactivity_Ptr_Volume_01",
       "expect": "red",
-      "reason": "Sample Renderer: pointer writes of KHR_materials_volume properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_transmission / volume) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots (baseColor, emissive, normal, occlusion, metallicRoughness) pass. Walk of the pointer table: recurseAllAnimatedProperties l.13901-13921 and the uniform update material.updateTextureTransforms l.69051-69098 / parseTextureInfoExtensions l.69100-69108 look equivalent for core and extension slots, so the cause is not isolated beyond that. Cells: transmissionTexture and thicknessTexture TT; transmissionFactor, thicknessFactor, attenuationDistance and attenuationColor pass."
     },
     {
       "test": "Interactivity_Math_Degenerate_*",
@@ -1218,6 +1218,16 @@
     },
     {
       "featureId": "mesh.morphNormals",
+      "where": "case=keyOrder",
+      "mutant": "swaps-morph-layers-by-key-order",
+      "expect": "missed",
+      "reason": "The mutant is the very bug under test (the second primitive reads its layers swapped); the Sample Renderer already does that for the unmodified asset (see the real-render entry), so rewriting the asset does not change its picture."
+    },
+    {
+      "featureId": "mesh.morphNormals",
+      "test": "Mesh_MorphNormals_01",
+      "expect": "order-dependent",
+      "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page."
     },
     {
       "test": "Interactivity_AuditAnim_01",
@@ -1229,16 +1239,6 @@
       "mutant": "delay-limit-ignored",
       "expect": "missed",
       "reason": "The Sample Renderer 1.2.0 registers no /extensions/KHR_interactivity/limits/* pointers (gltf-viewer.module.js: only events, delays and animations are registered under /extensions/KHR_interactivity), so pointer/get of maxActiveDelays is invalid there, the cell reads 'no disclosed limit' and passes vacuously; the mutant (the engine reports a limit of 3 but accepts more delays) cannot show a red X. Spec l.4764-4788 requires the pointers; the ptr.own limit cells carry the same finding."
-      "where": "case=keyOrder",
-      "mutant": "swaps-morph-layers-by-key-order",
-      "expect": "missed",
-      "reason": "The mutant is the very bug under test (the second primitive reads its layers swapped); the Sample Renderer already does that for the unmodified asset (see the real-render entry), so rewriting the asset does not change its picture."
-    },
-    {
-      "featureId": "mesh.morphNormals",
-      "test": "Mesh_MorphNormals_01",
-      "expect": "order-dependent",
-      "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page."
     }
   ]
 }
