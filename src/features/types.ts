@@ -33,6 +33,11 @@ export interface Mutant {
   evalOptions?: EvalOptions;
   /** False when the mutant is a no-op for these params (it is then left out of the manifest). Default: true. */
   appliesTo?(p: Params): boolean;
+  /**
+   * The broken render is only "not green", never a red X (e.g. a wrong shading model that changes brightness, not hue).
+   * The coverage matrix then does not count the rewrite as a red-showing mutant.
+   */
+  notRed?: boolean;
 }
 
 /** Loosely typed glTF JSON, as seen by mutant rewrites. */

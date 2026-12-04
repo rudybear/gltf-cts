@@ -64,7 +64,7 @@ describe("coverage matrix", () => {
     expect(byId("animation.sampler.interpolation=CUBICSPLINE").status).toBe("covered");
     expect(byId("camera.perspective.yfov").status).toBe("covered"); // camera tests: render through the asset's camera
     expect(byId("asset.generator").status).toBe("na");
-    expect(byId("behaviour.default-material").status).toBe("covered"); // material.litGates (metal is green, a matte default clips); material.default is the comparePair
+    expect(byId("behaviour.default-material").status).toBe("weak"); // material.litGates: the matte reading clips to white, "not green" only (Mutant.notRed)
     expect(byId("glTF.extensionsRequired").status).toBe("covered"); // mustRefuse + render-verified mutant
     expect(byId("behaviour.glb-container").status).toBe("covered");
     expect(byId("bufferView.target").status).toBe("na");

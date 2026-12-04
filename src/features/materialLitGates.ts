@@ -52,7 +52,7 @@ const mutants: Mutant[] = [
     const prim = j.meshes.find((m: GltfJson) => m.name === "default-plate").primitives[0];
     prim.material = (j.materials ??= []).push({ name: "matte-default", pbrMetallicRoughness: { metallicFactor: 0, roughnessFactor: 1 } }) - 1;
   })
-];
+].map((m) => (m.id === WRONG.defaultMaterial ? { ...m, notRed: true } : m));
 
 function plate(cell: CellBuilder): void {
   // no `material`: the primitive is drawn with the default material
