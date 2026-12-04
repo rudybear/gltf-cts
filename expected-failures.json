@@ -520,6 +520,12 @@
       "test": "Interactivity_Audit_01",
       "expect": "red",
       "reason": "Cell 'variable/set simultaneous assignment' is red: @gltfi/three-adapter runs @gltfi/runtime 0.3.0, whose variable/set evaluates and assigns one variable after the other (dist/index.js `case \"variable/set\"`: getInput then runtime.variables[i] = ... inside the loop), so a swap a = b, b = a in one node reads the already assigned a. Spec l.3754-3760: evaluate ALL input values, then assign. It is the sixth entry of KNOWN_INTERPRETER_DEVIATIONS (tests/interactivity.test.ts, added by the B11 audit); every other interactivity.audit cell passes."
+    },
+    {
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "*",
+      "expect": "missed",
+      "reason": "three.js r180 GLTFLoader: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -1097,6 +1103,12 @@
       "test": "Interactivity_AuditAnim_01",
       "expect": "red",
       "reason": "Order dependent, not an asset defect: the four animation cells PASS when this asset is rendered alone (checked twice) or after assets without interpolation (Interactivity_Ptr_Cameras_01), and the three cells that use animation/start go red when it is rendered after Interactivity_Audit_01 in the same Babylon page. Bisected: any earlier asset that runs a variable/interpolate (the 'variable/interpolate <type>', 'duration 0', 'overshoot' cells) or a pointer/interpolate ('pointer/set cancels via other template') poisons the following animation/start cells; the delay, configuration, event and variable/set cells do not. Same symptom as the existing 'animation/start cells stay red' entry of Interactivity_Ptr_Animation_01, which follows Interactivity_Ptr_Interpolate_01 in the suite; root cause (FlowGraph interpolation animations vs the harness fake clock / page state) not isolated."
+    },
+    {
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "*",
+      "expect": "missed",
+      "reason": "Babylon.js 9.38.1: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1515,6 +1527,16 @@
       "mutant": "delay-limit-ignored",
       "expect": "missed",
       "reason": "The Sample Renderer 1.2.0 registers no /extensions/KHR_interactivity/limits/* pointers (gltf-viewer.module.js: only events, delays and animations are registered under /extensions/KHR_interactivity), so pointer/get of maxActiveDelays is invalid there, the cell reads 'no disclosed limit' and passes vacuously; the mutant (the engine reports a limit of 3 but accepts more delays) cannot show a red X. Spec l.4764-4788 requires the pointers; the ptr.own limit cells carry the same finding."
+    },
+    {
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "*",
+      "expect": "missed",
+      "reason": "Khronos glTF Sample Renderer 1.2.0: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
+    },
+    {
+      "featureId": "ext.basisuLinear",
+      "reason": "Same as ext.basisu mips=none: Sample Renderer 1.2.0 (libktx) uploads a KTX2 image with a single mip level with WebGL error 0x502 (INVALID_OPERATION) under SwiftShader's uncompressed fallback, and the normal texture is unusable (KHR_texture_basisu README l.193-194: engines must cope with a single level). The linear-DFD normal textures of these cells have one level; three.js and Babylon.js pass the same assets."
     }
   ]
 }
