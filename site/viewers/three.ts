@@ -1,5 +1,5 @@
 /**
- * three.js r180 GLTFLoader viewer. It wraps site/preview.ts (shared with the render harness), whose staging is:
+ * three.js r187 GLTFLoader viewer. It wraps site/preview.ts (shared with the render harness), whose staging is:
  *  - OrthographicCamera at +Z looking at the scene centre; frustum from the scene Box3 plus the shared margin.
  *  - AmbientLight at intensity PI: three divides Lambert by PI, so PI gives albedo-exact matte shading.
  *  - NoToneMapping, outputColorSpace sRGB, clear colour #808080, no shadow maps.
@@ -17,7 +17,7 @@ import type { LoadOptions, Viewer, ViewerAnimation, ViewerId, ViewerInteractivit
 export class ThreeViewer implements Viewer {
   readonly id: ViewerId = "three";
   readonly label = "three.js";
-  readonly version = "0.180.0";
+  readonly version = "0.187.0";
   readonly note = "three.js GLTFLoader + WebGLRenderer, MeshStandardMaterial";
   onInteractivityChange?: () => void;
   private preview!: Preview;

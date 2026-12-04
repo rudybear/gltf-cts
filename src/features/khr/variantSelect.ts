@@ -7,8 +7,8 @@
  * atlas whose top-left tile is an X) and the mapping for the selected variant points at the green check atlas, so
  *   - a viewer that selects the variant and applies the mapping shows the green check;
  *   - a viewer without support (or ignoring the mapping, or selecting the wrong variant) shows the red X.
- * Harness selection: three.js has no loader support (GLTFLoader r180): the page applies the mapping itself, the way three-gltf-extensions' plugin
- * does (a harness-provided reference, so three.js is not a conformance data point here); Babylon.js KHR_materials_variants.SelectVariant;
+ * Harness selection: three.js has no loader support (GLTFLoader r187), and the harness does NOT emulate it (expected-failures.json records the
+ * red X); Babylon.js KHR_materials_variants.SelectVariant;
  * the Sample Renderer state.variant (by name).
  * Cases (all select a variant, by index or by name):
  *   single         variants [A], mapping {check, [0]}, select 0

@@ -32,7 +32,7 @@
     "@google/model-viewer": "4.4.0",
     "@khronosgroup/gltf-viewer": "1.2.0",
     "gltf-validator": "^2.0.0-dev.3.10",
-    "three": "0.180.0",
+    "three": "0.187.0",
     "tsx": "^4.19.0"
   },
   "devDependencies": {
@@ -44,7 +44,7 @@
     "@gltfi/verify": "file:vendor/gltfi-verify-0.0.1.tgz",
     "@types/node": "^22.0.0",
     "@types/pngjs": "^6.0.5",
-    "@types/three": "0.180.0",
+    "@types/three": "0.187.0",
     "draco3d": "1.5.9",
     "fflate": "^0.8.2",
     "ktx-parse": "1.0.1",

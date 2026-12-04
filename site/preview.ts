@@ -120,7 +120,7 @@ export function createPreview(canvas: HTMLCanvasElement, hooks: PreviewHooks = {
     return tex;
   };
   // KHR_draco_mesh_compression: DRACOLoader with the decoder served next to the page under draco/ (harness/server.ts, site/vite.config.ts), no CDN.
-  // Only EXT_meshopt_compression is implemented by this GLTFLoader (r180); KHR_meshopt_compression is ignored (README engine findings).
+  // GLTFLoader r187 implements both EXT_meshopt_compression and KHR_meshopt_compression (r183, mrdoob/three.js#32163).
   // KHR_texture_basisu: the Basis transcoder (basis_transcoder.{js,wasm}) is served next to the page under basis/ (harness/server.ts, site/vite.config.ts)
   const draco = new DRACOLoader().setDecoderPath(new URL("draco/", document.baseURI).href);
   const ktx2 = new KTX2Loader().setTranscoderPath(new URL("basis/", document.baseURI).href).detectSupport(renderer);

@@ -170,38 +170,38 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 
 | Engine | Finding |
 | --- | --- |
-| three.js r180 | `TEXCOORD_n` and `TANGENT` morph targets are ignored. node.weights on such a mesh throws, so the asset fails to load |
-| three.js r180 | A morph target with COLOR_0 or NORMAL but no POSITION delta throws in `WebGLMorphtargets` |
-| three.js r180 | An absent camera `zfar` (infinite projection) becomes a finite far plane of 2e6 |
-| three.js r180 | Assets whose `extensionsRequired` lists an unknown extension are rendered instead of refused |
-| three.js r180, Babylon.js 9.38 | A camera's view matrix includes the non-uniform scale of its ancestors (the spec uses rotation and translation only) |
+| three.js r187 | `TEXCOORD_n` and `TANGENT` morph targets are ignored. node.weights on such a mesh throws, so the asset fails to load |
+| three.js r187 | A morph target with COLOR_0 or NORMAL but no POSITION delta throws in `WebGLMorphtargets` |
+| three.js r187 | An absent camera `zfar` (infinite projection) becomes a finite far plane of 2e6 |
+| three.js r187 | Assets whose `extensionsRequired` lists an unknown extension are rendered instead of refused |
+| Babylon.js 9.38 (three.js until r186; fixed in r187) | A camera's view matrix includes the non-uniform scale of its ancestors (the spec uses rotation and translation only) |
 | Babylon.js 9.38 | CUBICSPLINE channels whose first key is after t = 0, or times after the last key, move instead of holding the end value |
 | Babylon.js 9.38 | `camera.aspectRatio` is never read (allowed when it differs from the viewport) |
 | Babylon.js 9.38 | KHR_materials_specular: the IOR F0 times `specularColorFactor` is not clamped to 1 before the specular weight is applied |
 | Babylon.js 9.38 | KHR_materials_diffuse_transmission is applied on top of KHR_materials_transmission (the spec: transmission overrides) |
 | Babylon.js 9.38 | A KHR_materials_volume without `attenuationDistance` (loader default Number.MAX_VALUE) draws the transmissive sphere opaque white |
 | Khronos Sample Renderer 1.2.0 | After the last STEP keyframe it shows the second-to-last value instead of holding the last one |
-| three.js r180, Babylon.js 9.38 | Only `EXT_meshopt_compression` is implemented: a `KHR_meshopt_compression` asset is read from its parent bufferViews (the decoy, or no data in the required form); their bundled meshopt decoder (0.22) also cannot decode the v1 bitstream. The same v0 assets renamed to EXT decode fine (the `namespace=EXT` control) |
+| Babylon.js 9.38 (three.js until r182; KHR_meshopt_compression landed in r183) | Only `EXT_meshopt_compression` is implemented: a `KHR_meshopt_compression` asset is read from its parent bufferViews (the decoy, or no data in the required form); the bundled meshopt decoder (0.22) also cannot decode the v1 bitstream. The same v0 assets renamed to EXT decode fine (the `namespace=EXT` control) |
 | Babylon.js 9.38 | KHR_draco_mesh_compression: primitive attributes that are NOT listed in the extension's `attributes` (here a plain TEXCOORD_0) are never loaded; the spec says they are processed as usual (README l.133) |
 | Babylon.js 9.38 | Clearcoat textures and iridescence thickness textures are sRGB-decoded (they hold linear data) |
 | Babylon.js 9.38 | Thin-walled transmission (no KHR_materials_volume) does not show the scene behind; IOR on a volume without attenuation renders opaque white |
 | Babylon.js 9.38 | KHR_node_visibility hides the node's meshes but not a KHR_lights_punctual light on it (also through the animation pointer) |
 | Babylon.js 9.38 | An animated `/materials/N/alphaCutoff` pointer never changes what is drawn |
 | Babylon.js 9.38 | KHR_gaussian_splatting `colorSpace` is never read: linear splat colours are shown without conversion to the display |
-| three.js r180 | No KHR_animation_pointer, KHR_node_visibility, KHR_materials_variants, diffuse transmission, retroreflection or Gaussian splatting support |
+| three.js r187 | No KHR_animation_pointer, KHR_node_visibility, KHR_materials_variants, diffuse transmission, retroreflection or Gaussian splatting support |
 | Sample Renderer 1.2.0 | Quantized morph deltas stored as non-normalized BYTE/SHORT are ignored; a single-mip KTX2 image uploads with INVALID_OPERATION and renders black (under SwiftShader's uncompressed fallback) |
 | Sample Renderer 1.2.0 | A KHR_animation_pointer channel on `/nodes/N/rotation` is interpolated component-wise (no slerp / renormalisation), unlike the plain rotation channel |
-| three.js r180 | KHR_texture_transform: the uv matrix is built as T * S * R, not T * R * S as specified; rotation with non-uniform scale samples the wrong texels |
-| three.js r180 | A TANGENT attribute on a primitive without NORMAL is used for the normal map, although the spec says the tangents are ignored then (flat shading plus `vertexTangents`, which never checks for normals) |
+| three.js r180-r185 (fixed in r186, mrdoob/three.js#34033) | KHR_texture_transform: the uv matrix is built as T * S * R, not T * R * S as specified; rotation with non-uniform scale samples the wrong texels |
+| three.js r187 | A TANGENT attribute on a primitive without NORMAL is used for the normal map, although the spec says the tangents are ignored then (flat shading plus `vertexTangents`, which never checks for normals) |
 | Sample Renderer 1.2.0 | Missing tangents are generated from TEXCOORD_0 only, not from the texture coordinate set of the normal texture (`normalTexture.texCoord = 1`) |
 | Sample Renderer 1.2.0 | Without NORMAL the UV derivative that builds the tangent frame is replaced by a default when it is shorter than 1e-2 per pixel, so a normal-mapped plate with more than ~100 px per UV unit gets the wrong tangent frame |
-| three.js r180, Babylon.js 9.38, Sample Renderer 1.2.0 | A JPEG's Exif orientation tag is honoured (all three decode through the browser: `createImageBitmap` without `imageOrientation: "none"`, an `<img>` element): the texture arrives rotated / mirrored. Embedded ICC, gAMA and cHRM data ARE ignored (`colorSpaceConversion: "none"`, `UNPACK_COLORSPACE_CONVERSION_WEBGL`) |
-| three.js r180 | A morph target that omits POSITION / NORMAL / COLOR_0 gets the BASE attribute as its morph attribute, but `morphTargetsRelative` makes it a delta: weight 1 on a NORMAL-only target adds the base positions again (GLTFLoader.addMorphTargets). A TANGENT attribute on a primitive without NORMAL is used although the spec says it is ignored (`useDerivativeTangents`, GLTFLoader l.3520) |
+| three.js r187, Babylon.js 9.38, Sample Renderer 1.2.0 | A JPEG's Exif orientation tag is honoured (all three decode through the browser: `createImageBitmap` without `imageOrientation: "none"`, an `<img>` element): the texture arrives rotated / mirrored. Embedded ICC, gAMA and cHRM data ARE ignored (`colorSpaceConversion: "none"`, `UNPACK_COLORSPACE_CONVERSION_WEBGL`) |
+| three.js r187 | A morph target that omits POSITION / NORMAL / COLOR_0 gets the BASE attribute as its morph attribute, but `morphTargetsRelative` makes it a delta: weight 1 on a NORMAL-only target adds the base positions again (GLTFLoader.addMorphTargets). A TANGENT attribute on a primitive without NORMAL is used although the spec says it is ignored (`useDerivativeTangents`, GLTFLoader l.3520) |
 | Babylon.js 9.38 | The bounding box of a morphed mesh is that of its unmorphed vertices, so a mesh whose BASE positions lie outside the view is culled although the morphed ones are inside (`refreshBoundingInfo` applyMorph defaults to false) |
 | Babylon.js 9.38, Khronos Sample Renderer 1.2.0 | SHOULD (spec l.982: matrices SHOULD be computed in double precision): node matrices are stored in float32, so a +1e7 / -1e7 + 0.3 translation pair loses the 0.3 and the plate lands 0.3 away (`node.hierarchy` case `precision-SHOULD`; three.js composes in doubles and passes) |
 | Khronos Sample Renderer 1.2.0 | SHOULD (spec l.1816: a primitive without POSITION SHOULD be skipped): every pass over a mesh reads `accessors[primitive.attributes.POSITION]` unconditionally, so such a primitive makes the whole asset fail to load (`mesh.primitives` cases `no-position-*`) |
-| three.js r180 | MAY (spec l.2095: a client MAY support a single JOINTS / WEIGHTS set): only JOINTS_0 / WEIGHTS_0 are read, a vertex with eight influences is skinned by the first four (`skin.weights` `set2-*`) |
-| three.js r180 | SHOULD (spec l.2981-2986: points and lines without NORMAL are unlit, base colour times COLOR_0 plus emissive): the Points / Line material copies only `color` and `map`, the emissive term is dropped (`mesh.pointLineUnlit` source `emissive`) |
+| three.js r187 | MAY (spec l.2095: a client MAY support a single JOINTS / WEIGHTS set): only JOINTS_0 / WEIGHTS_0 are read, a vertex with eight influences is skinned by the first four (`skin.weights` `set2-*`) |
+| three.js r187 | SHOULD (spec l.2981-2986: points and lines without NORMAL are unlit, base colour times COLOR_0 plus emissive): the Points / Line material copies only `color` and `map`, the emissive term is dropped (`mesh.pointLineUnlit` source `emissive`) |
 | Babylon.js 9.38 | A `COLOR_0` morph target is read with the base colour's component count: a VEC4 delta on a VEC3 original fails to load (DataView offset), a VEC3 delta on a VEC4 original shifts the channels (glTFLoader.pure.js l.1131-1156) |
 | Sample Renderer 1.2.0 | An all-zero POSITION base (degenerate triangles) traps its wasm MikkTSpace (`unreachable`): tangents are generated for every primitive with NORMAL and a TEXCOORD, used or not. VEC4 deltas on an original VEC3 COLOR_0 lose their alpha (`getTargetColor0(...).xyz`) |
 | Sample Renderer 1.2.0 | The shader cache hashes a shader's defines by XOR-ing their string hashes, so two primitives that list the same morphed attributes in a different key order (different layer offsets) share one program and read swapped morph layers; the same weak hash makes other cells order-dependent within one page session |
@@ -522,7 +522,7 @@ Pointer channels (`target.path = "pointer"`, no `node`, `extensions.KHR_animatio
 | KHR_animation_pointer_node_visibility (`khr.animationPointer.visibility`) | `/nodes/N/extensions/KHR_node_visibility/visible` (bool, STEP) on the plate or its parent; red decoy plate hidden only by a channel | static colour at manifest times |
 
 `tests/khrAnimationPointer.test.ts` proves correct = green and every declared mutant red (node, texture) or not green (material, visibility; an
-Object Model applier writes the sampled values into the JSON, then the static evaluator judges it). three.js r180 GLTFLoader has no KHR_animation_pointer
+Object Model applier writes the sampled values into the JSON, then the static evaluator judges it). three.js r187 GLTFLoader has no KHR_animation_pointer
 (nor KHR_node_visibility): every pointer test is an expected red in `expected-failures.json`.
 
 ## Compression extensions (`ext.dracoCompression`, `ext.meshopt`)
@@ -730,7 +730,7 @@ sRGB output, uniform ambient light, no shadows, no interaction. What each needed
 
 | Viewer | Version | Configuration |
 |---|---|---|
-| three.js | 0.180.0 | `site/preview.ts`: OrthographicCamera, AmbientLight at PI (albedo-exact matte), NoToneMapping |
+| three.js | 0.187.0 | `site/preview.ts`: OrthographicCamera, AmbientLight at PI (albedo-exact matte), NoToneMapping |
 | Babylon.js | 9.38.1 | left-handed + the loader's `__root__` handedness node (glTF X is negated in world space), so the orthographic camera sits at +Z; HemisphericLight with equal sky/ground colour, no environment, no tone mapping, animations not started |
 | Khronos Sample Renderer | 1.2.0 | `userCamera` switched to orthographic and placed by hand (tight bounds: its own scene extents are inflated); IBL fed by a flat white `.hdr` + `useUniformEnvironment`; tone map NONE; wasm files copied to `viewers/khronos/libs/` by the site build (same setup as `harness/page/sample.ts`) |
 | model-viewer | 4.4.0 | three.js inside; no orthographic camera, so an 8 degree field of view with the camera pulled back; orbit `0deg 90deg`; its built-in neutral environment (a flat custom environment never applied in headless Chromium); tone-mapping none, no shadows, no prompt |
@@ -745,7 +745,7 @@ environment. Selection is remembered in `localStorage` and in the URL: `generate
 
 `pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--feature id] [--out DIR] [--goldens DIR]` (Node only, `harness/`) renders every
 manifest test, and every mutant that has a JSON `rewrite`, in headless Playwright Chromium (SwiftShader WebGL) with a fixed
-orthographic front camera fitted to the asset bounds. Renderers: three.js 0.180.0 (ambient PI, no tone mapping, sRGB), the
+orthographic front camera fitted to the asset bounds. Renderers: three.js 0.187.0 (ambient PI, no tone mapping, sRGB), the
 Khronos glTF Sample Renderer 1.2.0 (white uniform HDR environment, no tone mapping, orthographic camera node injected into the
 asset) and Babylon.js 9.38.1 (hemispheric white ambient light, no tone mapping, no environment; left-handed, so the camera is
 mapped through the loader's `__root__` X mirror by `babylonCamera`; staging shared with the site viewer in
@@ -780,7 +780,7 @@ in report.json); corrupt mutants that fail to load are never retried. The HTML r
 
 ## KHR_materials_variants selection (`ext.variantSelect`)
 
-`FeatureModule.variant(p)` puts the variant to select (root list index or name) into the manifest (`variant`); `RenderRequest.variant` makes the harness page select it after loading. Engines: Babylon.js `KHR_materials_variants.SelectVariant` (by name; `GetAvailableVariants` lists only variants some mapping names, so the page resolves indices from the asset's root list), Khronos Sample Renderer `state.variant` (by name). three.js GLTFLoader r180 has **no variants support**: the page applies the mappings itself (as three-gltf-extensions' plugin does), so three.js is a harness-provided reference here, not a conformance data point. The primitive's own material is a red X; the selected variant's mapping points at the green check. Mutants: variant-index-off-by-one, mapping-ignored.
+`FeatureModule.variant(p)` puts the variant to select (root list index or name) into the manifest (`variant`); `RenderRequest.variant` makes the harness page select it after loading. Engines: Babylon.js `KHR_materials_variants.SelectVariant` (by name; `GetAvailableVariants` lists only variants some mapping names, so the page resolves indices from the asset's root list), Khronos Sample Renderer `state.variant` (by name). three.js GLTFLoader r187 has **no variants support**: the page applies the mappings itself (as three-gltf-extensions' plugin does), so three.js is a harness-provided reference here, not a conformance data point. The primitive's own material is a red X; the selected variant's mapping points at the green check. Mutants: variant-index-off-by-one, mapping-ignored.
 
 ## Data-level modules (audit B1: JSON forms, URIs, containers, accessors)
 

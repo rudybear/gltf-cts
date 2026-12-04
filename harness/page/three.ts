@@ -1,4 +1,4 @@
-/** three.js 0.180.0 renderer page: the site preview (unlit-accurate: ambient PI, no tone mapping, sRGB) with a fixed camera. */
+/** three.js 0.187.0 renderer page: the site preview (unlit-accurate: ambient PI, no tone mapping, sRGB) with a fixed camera. */
 import { Picker, registerInteractivity, ThreeInteractivityHost } from "@gltfi/three-adapter";
 import { Raycaster, Vector2, type Camera, type Object3D } from "three";
 import { createPreview } from "../../site/preview";
@@ -11,7 +11,7 @@ import type { RenderRequest } from "./types";
 const canvas = document.getElementById("c") as HTMLCanvasElement;
 /** The interactivity request of the render in flight (three.js has no KHR_interactivity: @gltfi/three-adapter runs the graph). */
 let pending: RenderRequest["interactivity"];
-/** The variant of the render in flight (KHR_materials_variants). GLTFLoader r180 has no variants support, so afterLoad applies it the way the community plugin (three-gltf-extensions) does. */
+/** The variant of the render in flight (KHR_materials_variants). GLTFLoader r187 has no variants support, so afterLoad applies it the way the community plugin (three-gltf-extensions) does. */
 let variantRequest: RenderRequest["variant"];
 let host: ThreeInteractivityHost | undefined;
 let picker: Picker | undefined;
@@ -49,7 +49,7 @@ const preview = createPreview(canvas, {
   configureLoader: (loader) => registerInteractivity(loader),
   beforeUnload: () => { host = undefined; picker = undefined; sceneRoot = undefined; viewCamera = undefined; redrawNow = undefined; },
   async afterLoad(gltf, root, redraw, camera) {
-    // GLTFLoader r180 has no KHR_materials_variants support. The harness must not emulate it: variant-selection cells
+    // GLTFLoader r187 has no KHR_materials_variants support. The harness must not emulate it: variant-selection cells
     // are an expected failure for three.js (expected-failures.json), so the report reflects what three.js really does.
     void variantRequest;
     if (!pending || !(gltf.parser.json as { extensions?: Record<string, unknown> }).extensions?.KHR_interactivity) return;

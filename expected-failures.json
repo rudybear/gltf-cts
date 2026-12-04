@@ -1,6 +1,6 @@
 {
   "_doc": "Known renderer gaps: asset permutations where a renderer is expected to show a red X or fail to load although the asset is valid and the CPU oracle (src/oracle/sceneEval.ts) proves it correct. Keyed by renderer; `where` uses the --where syntax. Entries may also carry `mutant` (covers only that mutant's render), `test` (name glob) and, under a key matching neither renderer, apply to all renderers. Harness: harness/expected.ts.",
-  "three.js r180 GLTFLoader": [
+  "three.js r187 GLTFLoader": [
     {
       "test": "Interactivity_Ptr_Clearcoat_02",
       "expect": "red",
