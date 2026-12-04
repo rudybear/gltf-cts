@@ -129,7 +129,7 @@ function rewriteCell(kind: string, json: J, k: number): void {
       delete n.configuration;
     }
     else if (kind === "set-ignored" && (op === "pointer/set" || op === "pointer/interpolate")) n.configuration.pointer.value[0] = UNRESOLVABLE;
-    else if (kind === "slerp-as-nlerp" && op === "pointer/interpolate") { n.values.p1.value = [1 / 3, 0.17]; n.values.p2.value = [2 / 3, 0.83]; }
+    else if (kind === "slerp-as-nlerp" && op === "pointer/interpolate" && pointerOf(n)?.endsWith("/rotation")) { n.values.p1.value = [1 / 3, 0.17]; n.values.p2.value = [2 / 3, 0.83]; }
     else if (kind === "easing-linear" && op === "pointer/interpolate") { n.values.p1.value = [1 / 3, 1 / 3]; n.values.p2.value = [2 / 3, 2 / 3]; }
     else if (kind === "duration-halved" && op === "pointer/interpolate") n.values.duration.value[0] = n.values.duration.value[0] / 2;
     else if (kind === "never-done" && op === "pointer/interpolate" && n.flows) delete n.flows.done;

@@ -11,13 +11,14 @@ import { CHECK_LAYER } from "../../geom/common";
 import { LAYER_DZ } from "../../../cell/cell";
 import type { CellDef, StageApi, SubCtx } from "../asset";
 import type { GraphBuilder, Sig, Src } from "../graph";
-import { PTR_NODES, P, N, V, close, pget, pset } from "./kit";
+import { PTR_NODES, carrier, P, N, V, close, pget, pset } from "./kit";
 
 const PASS_Z = CHECK_LAYER * LAYER_DZ;
 const REST_Z = -0.0625;
 const SPEC = "Specification.adoc";
 const TOL = 0.07;
 const DUR = 1;
+const TWIN_REST = -0.2, TWIN_PASS = -0.1;
 
 interface Fx {
   id: string; tmpl: string; label: string[]; sig: Sig; rest: (c: number[]) => V; pass: (c: number[]) => V;
@@ -65,15 +66,21 @@ const EASE: { id: string; y1: number; y2: number; q: (g: GraphBuilder, t: Src) =
 
 const setVar = (g: GraphBuilder, v: number, e: Src): number => g.node("variable/set", { config: { variables: [v] }, values: { [String(v)]: e } });
 
-function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR, tolerance = TOL, idOverride?: string, bracket = false): CellDef {
+function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR, tolerance = TOL, idOverride?: string, twin = false): CellDef {
   return {
     id: idOverride ?? `pointer/interpolate ${fx.id} ${ease.id}`, label: [`interpolate ${fx.id}`.slice(0, 24), `${ease.id} ease, ${dur} s`], covers: [...PTR_NODES, N("pointer/interpolate"), N("pointer/interpolate.config:pointer"), N("pointer/interpolate.config:type"), N("event/onTick"), N("math/quatAngleBetween"), P(fx.tmpl)],
     spec: `${SPEC} l.4164-4276: interpolates ${fx.tmpl} to the target over ${dur} s with the cubic Bezier p1 = (1/3, ${ease.y1.toFixed(3)}), p2 = (2/3, ${ease.y2.toFixed(3)}); progress follows the closed-form easing within ${tolerance}, \`done\` after the duration, the property ends exactly on the target (l.4262-4267)`,
-    stage: (st) => ({ ...fx.stage(st), rest: fx.rest(st.center), pass: fx.pass(st.center), uses: fx.uses }),
+    stage: (st) => {
+      const base = { ...fx.stage(st), rest: fx.rest(st.center), pass: fx.pass(st.center), uses: fx.uses };
+      // twin: a hidden helper node (behind the backplate) whose translation z is interpolated in lockstep, with the same duration and easing
+      if (!twin) return base;
+      const h = carrier(st, {}, TWIN_REST);
+      return { ...base, hptr: `/nodes/${h}/translation`, hrest: [st.center[0], st.center[1], TWIN_REST], hpass: [st.center[0], st.center[1], TWIN_PASS] };
+    },
     emit(c, S) {
       c.duration = dur + 0.6;
       const g = c.g;
-      const n = g.variable("int", 0), maxErr = g.variable("float", 0), doneAt = g.variable("float", -1), errFired = g.variable("bool", false), prevT = g.variable("float", 0);
+      const n = g.variable("int", 0), maxErr = g.variable("float", 0), doneAt = g.variable("float", -1), errFired = g.variable("bool", false);
       const tick = g.node("event/onTick");
       c.startAt(tick);
       const ts = g.out(tick, "timeSinceStart");
@@ -84,26 +91,34 @@ function interpCell(fx: Fx, ease: (typeof EASE)[number], dur = DUR, tolerance = 
         values: { value: g.konst(fx.sig, S.pass), duration: g.f(dur), p1: g.vec("float2", [1 / 3, ease.y1]), p2: g.vec("float2", [2 / 3, ease.y2]) }
       });
       g.link(b0, "true", interp);
+      let first = interp;
+      if (twin) {
+        const ti = g.node("pointer/interpolate", {
+          config: { pointer: S.hptr, type: g.type("float3") },
+          values: { value: g.konst("float3", S.hpass), duration: g.f(dur), p1: g.vec("float2", [1 / 3, ease.y1]), p2: g.vec("float2", [2 / 3, ease.y2]) }
+        });
+        g.link(interp, "out", ti);
+        first = ti;
+      }
       const markErr = setVar(g, errFired, g.b(true));
       g.link(interp, "err", markErr);
       // sample branch: error of the progress against the eased time
       const cur = pget(g, S.ptr, fx.sig);
       const t = g.val("math/min", { a: g.f(1), b: g.val("math/div", { a: ts, b: g.f(dur) }) });
       const prog = fx.progress(g, cur.v, S.rest, S.pass);
-      // bracket: the measured progress may lag or lead by one tick, so it is judged against the eased progress of the previous and the current tick
       let err: Src;
-      if (bracket) {
-        const tp = g.get(prevT);
-        const a = ease.q(g, g.val("math/min", { a: tp, b: t })), b = ease.q(g, g.val("math/max", { a: tp, b: t }));
-        const lo = g.val("math/min", { a, b }), hi = g.val("math/max", { a, b });
-        err = g.val("math/max", { a: g.f(0), b: g.val("math/max", { a: g.val("math/sub", { a: lo, b: prog }), b: g.val("math/sub", { a: prog, b: hi }) }) });
+      if (twin) {
+        // clock-independent: slerp advances the angle in exact proportion to the eased parameter, so the rotation progress equals the linear progress of the twin
+        // translation at every tick, whatever clock the engine runs the interpolation on
+        const hc = pget(g, S.hptr, "float3");
+        const pt = lerpProgress(2, "float3")(g, hc.v, S.hrest, S.hpass);
+        err = g.val("math/abs", { a: g.val("math/sub", { a: prog, b: pt }) });
       } else err = g.val("math/abs", { a: g.val("math/sub", { a: prog, b: ease.q(g, t) }) });
       const sample0 = setVar(g, maxErr, g.val("math/max", { a: g.get(maxErr), b: err }));
       g.link(b0, "false", sample0);
-      let sample = sample0;
-      if (bracket) { sample = setVar(g, prevT, t); g.link(sample0, "out", sample); }
+      const sample = sample0;
       const inc = setVar(g, n, g.val("math/add", { a: g.get(n), b: g.i(1) }));
-      g.link(interp, "out", inc); g.link(markErr, "out", inc); g.link(sample, "out", inc);
+      g.link(first, "out", inc); g.link(markErr, "out", inc); g.link(sample, "out", inc);
       // done: remember when, then evaluate
       const sDone = setVar(g, doneAt, ts);
       g.link(interp, "done", sDone);
@@ -175,10 +190,11 @@ export function interpCells(): CellDef[] {
 /**
  * Rotation interpolated with slerp, judged tightly (l.4270: quaternions use slerp). A normalised linear interpolation (nlerp) of a 90 degree rotation deviates from the
  * constant angular speed of slerp by up to 0.046 of the progress at 25 % / 75 %, which the 0.07 tolerance of the cells above hides. Linear easing over 4 s with a tight
- * tolerance tells them apart; its own asset because of the duration. An engine may compute its progress from the previous tick's time (a one-tick lag, which on a slow
- * host can be ~100 ms = 0.025 of the progress), which is a timing ambiguity and not a spec violation: the measured progress is therefore judged against the interval
- * [q(previous tick), q(this tick)] and only the distance outside it counts (tolerance 0.015). The nlerp mutant stays caught while a tick is shorter than about
- * (0.046 - 0.015) x 4 s = 120 ms.
+ * tolerance tells them apart; its own asset because of the duration.
+ * The check is clock-independent. Engines advance an interpolation on their own clock (the previous tick, a wall clock), which on a slow host differs from the graph's
+ * timeSinceStart by more than the tolerance, so the rotation is not compared with the eased time. The same flow activation also interpolates the translation of a hidden
+ * helper node with the same duration and the same control points. Slerp makes the rotation angle advance in exact proportion to the eased parameter, so the rotation progress
+ * (angle / 90 deg) equals the linear progress of the helper's translation at every tick, whatever time the engine feeds both; nlerp deviates by up to 0.046 (tolerance 0.015).
  */
 export function slerpCells(): CellDef[] {
   return [interpCell(FX.find((f) => f.id === "rotation")!, EASE[1], 4, 0.015, "pointer/interpolate rotation slerp linear", true)];
