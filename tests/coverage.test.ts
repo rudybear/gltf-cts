@@ -51,7 +51,7 @@ describe("coverage matrix", () => {
       expect(i.covers.some((c) => c.status === "covered" && c.mutants.red > 0), i.id).toBe(true);
     expect(byId("mesh.primitive.mode=POINTS").status).toBe("weak");
     expect(byId("mesh.primitive.mode=TRIANGLE_FAN").status).toBe("covered");
-    expect(byId("material.normalTextureInfo.scale").status).toBe("weak"); // comparePair only
+    expect(byId("material.normalTextureInfo.scale").status).toBe("covered"); // lit.normalScale (asset-light plates); material.pbr is the comparePair
     expect(byId("sampler.wrapS=33648").status).toBe("covered");
     expect(byId("sampler.wrapS=33648").covers[0].tests.length).toBeGreaterThan(0);
   });
@@ -73,7 +73,7 @@ describe("coverage matrix", () => {
     expect(byId("sampler.wrapS=33648").mutants.renderVerified).toBeGreaterThan(0);
     expect(byId("node.matrix").mutants.total).toBeGreaterThan(0);
     expect(byId("behaviour.negative-determinant-winding").mutants.evaluatorOnly).toBeGreaterThan(0); // ignores-negative-determinant has no rewrite
-    expect(byId("material.alphaCutoff").mutants.renderVerified).toBe(0); // simulator only
+    expect(byId("material.alphaCutoff").mutants.renderVerified).toBeGreaterThan(0); // material.alphaEdge: JSON rewrites
   });
   it("markdown renders every area", () => {
     const md = coverageMarkdown(r);

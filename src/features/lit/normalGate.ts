@@ -41,12 +41,12 @@ import { registerFeature } from "../registry";
 import type { FeatureModule, GltfJson, Mutant, Params } from "../types";
 
 const EXT = "KHR_lights_punctual";
-type V4 = [number, number, number, number];
-type UV = [number, number];
-type Q = [number, number, number, number];
-const rad = (d: number) => (d * Math.PI) / 180;
-const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
-const q8 = (x: number) => Math.round(x * 255);
+export type V4 = [number, number, number, number];
+export type UV = [number, number];
+export type Q = [number, number, number, number];
+export const rad = (d: number) => (d * Math.PI) / 180;
+export const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
+export const q8 = (x: number) => Math.round(x * 255);
 
 export const CASES = ["flat", "flat-tangents-ignored", "tangent-uv1", "bitangent-w+1", "bitangent-w-1", "backface", "occ-direct", "occ-strength0", "occ-partial", "occ-full", "occ-none"] as const;
 export const TOPOLOGIES = ["triangles", "triangles-noindex", "strip", "fan"] as const;
@@ -58,18 +58,18 @@ const isOcc = (c: Case): boolean => c.startsWith("occ-");
 /* ---------------------------------------------------------------- design constants */
 const TILT = rad(30); // flat slopes and the back-face normal
 const K = Math.tan(TILT);
-const SW_Y = 0.05;
+export const SW_Y = 0.05;
 const HH = 0.2; // half height of the flat cases' plates (0.4 tall)
 const WA = 0.3; // width of the tested face
-const PLATE = 0.36; // square plates of the other cases
-const ROUGH = 0.25;
-const LUX_SPEC = 0.5;
+export const PLATE = 0.36; // square plates of the other cases
+export const ROUGH = 0.25;
+export const LUX_SPEC = 0.5;
 const LUX_DIFFUSE = Math.round(0.9 * Math.PI * 1000) / 1000;
 const GHOST_RED = 140;
 /** Tangent-space normal of the normal texture: 32 degrees toward (0.6, 0.8), both components non-zero so that swapping or mirroring either one is detectable. */
 const TS_RAW: V3 = [Math.sin(rad(32)) * 0.6, Math.sin(rad(32)) * 0.8, Math.cos(rad(32))];
 const TEXEL: [number, number, number] = [q8((TS_RAW[0] + 1) / 2), q8((TS_RAW[1] + 1) / 2), q8((TS_RAW[2] + 1) / 2)];
-const decodeTexel = (t: number[]): V3 => norm3([(2 * t[0]) / 255 - 1, (2 * t[1]) / 255 - 1, (2 * t[2]) / 255 - 1]);
+export const decodeTexel = (t: number[]): V3 => norm3([(2 * t[0]) / 255 - 1, (2 * t[1]) / 255 - 1, (2 * t[2]) / 255 - 1]);
 const TS = decodeTexel(TEXEL);
 const GARBAGE_TANGENT: V4 = [1, 0, 0, 1];
 
@@ -83,11 +83,11 @@ export function ghostImage(): RGBAImage {
   img.line(54, 10, 10, 54, 7, [GHOST_RED, 0, 0, 255]);
   return img;
 }
-const GHOST = { name: "ghost_x", image: ghostImage() };
-const constImage = (c: number[]): RGBAImage => new RGBAImage(8, 8, [c[0], c[1], c[2], 255]);
+export const GHOST = { name: "ghost_x", image: ghostImage() };
+export const constImage = (c: number[]): RGBAImage => new RGBAImage(8, 8, [c[0], c[1], c[2], 255]);
 
 /* ---------------------------------------------------------------- geometry */
-interface Prim {
+export interface Prim {
   positions: V3[];
   uv0?: UV[];
   uv1?: UV[];
@@ -96,7 +96,7 @@ interface Prim {
   indices?: number[];
   mode: 4 | 5 | 6;
 }
-interface Design {
+export interface Design {
   prim: Prim;
   mat: MatSpec;
   /** Node translation (x, y); z is always 0.01 above the backplate. */
@@ -120,7 +120,7 @@ export function trianglesOf(prim: { indices?: number[]; mode: number; positions:
   return out;
 }
 
-const faceNormal = (a: V3, b: V3, c: V3): V3 => norm3(cross3([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+export const faceNormal = (a: V3, b: V3, c: V3): V3 => norm3(cross3([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
 /** Vertex-averaged ("smooth") normals of a primitive: what a viewer that smooths shared vertices computes. */
 export function smoothNormals(positions: V3[], tris: [number, number, number][]): V3[] {
   const acc: V3[] = positions.map(() => [0, 0, 0] as V3);
@@ -135,7 +135,7 @@ export function smoothNormals(positions: V3[], tris: [number, number, number][])
  * A quad (BL, BR, TR, TL) in the requested topology. `z(x)` gives the height (tilted quads). UVs are per corner.
  * triangles = indexed (4 vertices), triangles-noindex = 6 vertices, strip = [TL, BL, TR, BR], fan = [BL, BR, TR, TL].
  */
-function quad(top: Topology, hw: number, hh: number, z: (x: number) => number, uv?: UV[]): Prim {
+export function quad(top: Topology, hw: number, hh: number, z: (x: number) => number, uv?: UV[]): Prim {
   const c: V3[] = [[-hw, -hh, z(-hw)], [hw, -hh, z(hw)], [hw, hh, z(hw)], [-hw, hh, z(-hw)]];
   const pick = (order: number[]): Pick<Prim, "positions" | "uv0"> => ({ positions: order.map((i) => c[i]), ...(uv ? { uv0: order.map((i) => uv[i]) } : {}) });
   if (top === "triangles") return { ...pick([0, 1, 2, 3]), indices: [0, 1, 2, 0, 2, 3], mode: 4 };
@@ -143,9 +143,9 @@ function quad(top: Topology, hw: number, hh: number, z: (x: number) => number, u
   if (top === "strip") return { ...pick([3, 0, 2, 1]), mode: 5 };
   return { ...pick([0, 1, 2, 3]), mode: 6 };
 }
-const STD_UV: UV[] = [[0, 1], [1, 1], [1, 0], [0, 0]]; // BL, BR, TR, TL: u along +X, v down (+Y is up in the image)
+export const STD_UV: UV[] = [[0, 1], [1, 1], [1, 0], [0, 0]]; // BL, BR, TR, TL: u along +X, v down (+Y is up in the image)
 const ROT_UV: UV[] = [[0, 0], [0, 1], [1, 1], [1, 0]]; // u along +Y, v along +X (T = +Y, B = -X: w = +1)
-const retarget = (prim: Prim, f: (p: Prim) => void): Prim => (f(prim), prim);
+export const retarget = (prim: Prim, f: (p: Prim) => void): Prim => (f(prim), prim);
 
 /**
  * A "roof": columns at x0 < x1 < x2 < x3 (rows t / b), faces x0-x1 (B), x1-x2 (A, the tested face, normal tilted TILT toward -X) and x2-x3 (B, tilted
@@ -187,17 +187,17 @@ export function rotationTo(l: V3): Q {
   return [r6(ax[0] * k), r6(ax[1] * k), 0, r6(Math.cos(a / 2))];
 }
 
-const tangentFrame = (t: V3, w: number, n: V3): V3 => norm3(add3(scale3(t, TS[0]), scale3(scale3(cross3(n, t), w), TS[1]), scale3(n, TS[2])));
+export const tangentFrame = (t: V3, w: number, n: V3): V3 => norm3(add3(scale3(t, TS[0]), scale3(scale3(cross3(n, t), w), TS[1]), scale3(n, TS[2])));
 const N_FLAT: V3 = [-Math.sin(TILT), 0, Math.cos(TILT)];
 export const ROT_FRAME_N: V3 = tangentFrame([0, 1, 0], 1, [0, 0, 1]); // UV with u along +Y: T = +Y, B = -X
 
 /* ---------------------------------------------------------------- the cases */
-const GATE_MAT = (name: string, extra: Partial<MatSpec> = {}): MatSpec => ({
+export const GATE_MAT = (name: string, extra: Partial<MatSpec> = {}): MatSpec => ({
   name, baseColorFactor: [0, 1, 0, 1], metallicFactor: 1, roughnessFactor: ROUGH, emissiveFactor: [1, 1, 1], emissiveTex: { img: GHOST, sampler: NEAREST_CLAMP }, ...extra
 });
 const NORMAL_TEX = (texCoord?: 0 | 1): NonNullable<MatSpec["normalTex"]> => ({ img: { name: "normal_tex", image: constImage(TEXEL) }, sampler: NEAREST_CLAMP, ...(texCoord ? { texCoord } : {}) });
-const per = <T>(n: number, v: T): T[] => Array.from({ length: n }, () => v);
-const square = (): Design["box"] => ({ cx: 0, cy: SW_Y, w: PLATE, h: PLATE });
+export const per = <T>(n: number, v: T): T[] => Array.from({ length: n }, () => v);
+export const square = (): Design["box"] => ({ cx: 0, cy: SW_Y, w: PLATE, h: PLATE });
 
 export function designOf(p: Params): Design {
   const c = String(p.case) as Case;
@@ -253,7 +253,10 @@ export function designOf(p: Params): Design {
 export const lightingOf = (p: Params): "asset" | "furnace" => (isOcc(String(p.case) as Case) && p.case !== "occ-direct" ? "furnace" : "asset");
 
 export function build(p: Params, cell: CellBuilder): void {
-  const d = designOf(p);
+  buildDesign(designOf(p), cell, { case: p.case, topology: p.topology });
+}
+/** Emit a Design (plate primitive, material, optional directional light) and its marker into the cell. */
+export function buildDesign(d: Design, cell: CellBuilder, sim: Record<string, unknown>): void {
   const scene = cell.scene;
   const doc = scene.doc;
   const pr = d.prim;
@@ -275,7 +278,7 @@ export function build(p: Params, cell: CellBuilder): void {
     const used = ((doc.json.extensionsUsed ??= []) as string[]);
     if (!used.includes(EXT)) used.push(EXT);
   }
-  cell.addMarker({ id: "plate", oracle: "reveal", box: cell.boxOf([d.box.cx, d.box.cy], [d.box.w, d.box.h], 1), expected: "green", samplePoints: POINTS, sim: { case: p.case, topology: p.topology } });
+  cell.addMarker({ id: "plate", oracle: "reveal", box: cell.boxOf([d.box.cx, d.box.cy], [d.box.w, d.box.h], 1), expected: "green", samplePoints: POINTS, sim });
 }
 
 /* ---------------------------------------------------------------- the independent reader: glTF JSON -> colours */
@@ -342,8 +345,6 @@ export function shadeAsset(j: GltfJson, o: ShadeOptions): Colour[] {
   }
   const pbr = mat.pbrMetallicRoughness ?? {};
   const base: V3 = (pbr.baseColorFactor ?? [1, 1, 1, 1]).slice(0, 3);
-  const metal: number = pbr.metallicFactor ?? 1;
-  const rough: number = pbr.roughnessFactor ?? 1;
   const out: Colour[] = [];
   for (const sp of POINTS) {
     const x = o.box.cx - o.box.w / 2 + sp.s * o.box.w - t[0];
@@ -401,6 +402,10 @@ export function shadeAsset(j: GltfJson, o: ShadeOptions): Colour[] {
       }
     }
     if (!hit.front) shade = scale3(shade, -1); // back face of a double-sided material: the normals are negated (l.2965)
+    // metalness (blue) and roughness (green): factor x metallicRoughnessTexture (l.2740); both factors default to 1
+    const mrt = texel(j, pbr.metallicRoughnessTexture, uvAt);
+    const metal: number = (pbr.metallicFactor ?? 1) * (mrt ? mrt[2] / 255 : 1);
+    const rough: number = (pbr.roughnessFactor ?? 1) * (mrt ? mrt[1] / 255 : 1);
     // occlusion (indirect only)
     let occ = 1;
     const oInfo = mat.occlusionTexture;
@@ -436,8 +441,8 @@ export function shadeAsset(j: GltfJson, o: ShadeOptions): Colour[] {
 }
 
 /* ---------------------------------------------------------------- mutants (JSON rewrites) */
-const plate = (j: GltfJson): GltfJson => j.meshes.find((m: GltfJson) => m.name === "plate").primitives[0];
-const matOf = (j: GltfJson): GltfJson => j.materials[plate(j).material];
+export const plate = (j: GltfJson): GltfJson => j.meshes.find((m: GltfJson) => m.name === "plate").primitives[0];
+export const matOf = (j: GltfJson): GltfJson => j.materials[plate(j).material];
 /** Append a float accessor to the embedded buffer and attach it to the plate primitive. */
 function addAttr(j: GltfJson, name: string, rows: number[][], type: "VEC3" | "VEC4"): void {
   const bytes = f32(rows.flat());
@@ -453,7 +458,7 @@ function addAttr(j: GltfJson, name: string, rows: number[][], type: "VEC3" | "VE
   plate(j).attributes[name] = j.accessors.length - 1;
 }
 /** Overwrite the floats of an existing accessor in place. */
-function mapAcc(j: GltfJson, idx: number, fn: (row: number[]) => number[]): void {
+export function mapAcc(j: GltfJson, idx: number, fn: (row: number[]) => number[]): void {
   const a = j.accessors[idx];
   const rows = readAcc(j, idx).data.map(fn);
   const bytes = bytesOf(j).slice();

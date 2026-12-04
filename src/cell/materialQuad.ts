@@ -9,15 +9,19 @@ import { LAYER_DZ, type CellBuilder } from "./cell";
 import type { SamplerSpec, SceneBuilder, UvRect } from "./scene";
 import type { RGBAImage } from "../raster/image";
 import { encodePng } from "../raster/png";
-import { encodeJpeg } from "../raster/jpeg";
+import { encodeJpeg, type JpegOptions } from "../raster/jpeg";
 
 export interface MatImage {
   name: string;
   image: RGBAImage;
   format?: "png" | "jpeg";
+  /** Baseline JPEG encoder options (one component, progressive). */
+  jpeg?: JpegOptions;
   source?: DocImage["source"];
   /** Pre-encoded file bytes (written as they are, `format` only names the media type): fixtures of the image decoders (PNG colour types, embedded colour data, Exif). */
   bytes?: Uint8Array;
+  /** Sidecar file name in the `glTF` layout (see DocImage): fixtures of the media type derived from the first bytes. */
+  fileName?: string;
 }
 export interface TexSlot {
   img: MatImage;
@@ -40,7 +44,8 @@ export interface MatSpec {
   extensions?: Record<string, Record<string, unknown>>;
   baseColorFactor?: [number, number, number, number];
   baseTex?: TexSlot;
-  metallicFactor?: number; // default 0
+  /** default 0; `null` omits the property from the JSON, so the glTF default (1) applies. */
+  metallicFactor?: number | null;
   roughnessFactor?: number; // default 1
   mrTex?: TexSlot;
   normalTex?: TexSlot & { scale?: number };
@@ -86,14 +91,15 @@ const cachesOf = (s: SceneBuilder): Caches => {
 function imageIndex(scene: SceneBuilder, m: MatImage): number {
   const c = cachesOf(scene);
   const jpeg = m.format === "jpeg";
-  const bytes = m.bytes ?? (jpeg ? encodeJpeg(m.image) : encodePng(m.image));
-  const key = `${sha256hex(bytes)}:${m.source ?? ""}`;
+  const bytes = m.bytes ?? (jpeg ? encodeJpeg(m.image, 92, m.jpeg) : encodePng(m.image));
+  const key = `${sha256hex(bytes)}:${m.source ?? ""}:${m.fileName ?? ""}`;
   const hit = c.images.get(key);
   if (hit !== undefined) return hit;
   let n = m.name;
   for (let i = 2; c.names.has(n) || scene.doc.images.some((x) => x.name === n); i++) n = `${m.name}_${i}`;
   c.names.add(n);
   const idx = scene.doc.addImage(n, bytes, jpeg ? "image/jpeg" : "image/png", m.source);
+  if (m.fileName !== undefined) scene.doc.images[idx].fileName = m.fileName;
   c.images.set(key, idx);
   return idx;
 }
@@ -117,7 +123,7 @@ export function materialIndex(scene: SceneBuilder, m: MatSpec): number {
   const pbr: Record<string, unknown> = {};
   if (m.baseColorFactor) pbr.baseColorFactor = m.baseColorFactor;
   if (m.baseTex) pbr.baseColorTexture = texInfo(scene, m.baseTex);
-  pbr.metallicFactor = m.metallicFactor ?? 0;
+  if (m.metallicFactor !== null) pbr.metallicFactor = m.metallicFactor ?? 0;
   pbr.roughnessFactor = m.roughnessFactor ?? 1;
   if (m.mrTex) pbr.metallicRoughnessTexture = texInfo(scene, m.mrTex);
   const mat: Record<string, unknown> = { name: m.name, pbrMetallicRoughness: pbr };

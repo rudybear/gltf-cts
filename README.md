@@ -601,6 +601,27 @@ Eight gaps of the spec audit, each with a self-verifying oracle (green plate, re
 
 Mutants that cannot be red: greyscale decoded into the red channel only (dark, not red: a grey texel has one hue), an sRGB-decoded COLOR_0 (a decode only darkens; the best margin is 75 of the 140 sRGB codes a green -> red flip needs), a gamma-honoured `gAMA` chunk (a monotone curve keeps the channel order). They are caught as "not green" (weak in the render report). The sRGB PNG chunk is not a cell: decoders give it priority over `gAMA` / `cHRM`, and honouring it changes no texel.
 
+## Texture and material gaps (P2 audit)
+
+Eleven more modules for the rows G43-G64 of the audit. Each is self-verifying (green when right, red or "not green" when a mutant's JSON rewrite is rendered) unless stated:
+
+| Module | Group | Rows | What it checks |
+| --- | --- | --- | --- |
+| `material.alphaEdge` | Material_AlphaEdge | G51 G56 G57 G58 G59 | MASK alpha equal to the cutoff is kept (factor 0.5 / 0.5, texture 1.0 / 1.0), cutoff 1.5 discards, `alphaCutoff: 0` is a value, the cutoff is ignored under OPAQUE and BLEND, the texture alpha is linear (128 against cutoff 0.35), the BLEND alpha product with one source at 0 |
+| `lit.normalScale` | Lit_NormalScale | G61 | `normalTexture.scale` 0, -1, 2, 4 (X and Y scaled, then normalized) and the surface normal as is without a normal texture: `lit.normalGate`'s metal plate shows its highlight only at the expected normal |
+| `material.metalRough` | Material_MetalRough | G55 | metalness from the BLUE channel times `metallicFactor`, and the default `metallicFactor` 1 (a RED metal under a green glow stays green); asset-light staging, a metal has no diffuse term |
+| `material.defaultDark` | Material_DefaultDark | G64 | a primitive without material is a metal, so it is dark next to an explicit matte plate. `mustDiffer`, not a colour class: dark is not a class and a primitive without material cannot carry a glow (the explicit-material version is self-verifying in `material.metalRough`) |
+| `material.shared` | Material_Shared | G63 | one material on primitives with different attribute sets (explicit NORMAL + TEXCOORD_1 + COLOR_0, tilted plate without NORMAL, NORMAL only, a morph target), separate meshes or primitives of one mesh, both orders: a cached shader variant shows black plates. TANGENT and skinned primitives are not part of the set |
+| `sampler.minFilter` | Texture_MinFilter | G48 | SHOULD rules. A minified one-texel ALPHA checker over a MASK plate: every mipmap mode averages it (the plate is kept), without mipmaps it aliases (red behind); NEAREST keeps pure texels. LINEAR and unset minFilter remain golden-only in `sampler.filter` (the pixel phase decides a bilinear blend) |
+| `texture.sharedImage` | Texture_SharedImage | G46 | one image under two samplers (REPEAT / CLAMP, MIRRORED / REPEAT, CLAMP / MIRRORED): the second texture must not inherit the first sampler |
+| `texture.sharedTexture` | Texture_SharedTexture | G49 | SHOULD NOT but allowed: one texture in an sRGB (emissive) and a linear (normal) slot, each decoded on its own. The sRGB-decoded normal is red; a linear-decoded emissive tint is only "not green" |
+| `texture.imageOpaque` | Texture_ImageOpaque | G43 | images without alpha are opaque under BLEND (RGB PNG, baseline and progressive JPEG), a one-component JPEG gives R = G = B, progressive JPEG (SOF2) decodes. The encoder gained `grey` / `progressive` options (`src/raster/jpeg.ts`) |
+| `texture.imageMime` | Texture_ImageMime | G45 | SHOULD: media type from the first bytes: image files without an extension or with the other format's extension. Files only in the glTF folder layout, which the harness does not load (a data URI with a wrong media type is invalid, spec l.532, and is not tested) |
+| `sampler.wrapExtra` | Texture_WrapExtra | G47 | wrap modes at NEGATIVE coordinates (-0.4 repeats to 0.6, mirrors to 0.4) and on a 96 x 160 non-power-of-two atlas, also with mipmaps (36 cells) |
+
+`lit.normalGate` exports its plate machinery (`buildDesign`, `designOf`, `shadeAsset`, the constants); `shadeAsset` now reads the metallicRoughness texture. Mutants that cannot be red: a grey JPEG read into the red channel only (dark), a linear-decoded emissive tint next to the highlight, the matte default material (a `mustDiffer` pair), and the four mip modes among themselves (a one-texel checker is the same average at every level, so they are judged as "mipmaps exist").
+Not covered: skinned and TANGENT-only primitives of G63, the 50% "over" blend of G59 (the blend space differs by engine), the file-based G45 cases in the render harness, and non-mipmapped LINEAR / unset minFilter (G48).
+
 ## PBR material extensions (KHR_materials_*)
 
 Ten ratified / RC extensions, one group each (`src/features/khr/*.ts`; the header of every module cites the spec lines it tests):
