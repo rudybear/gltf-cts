@@ -210,6 +210,7 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 - Pointer problems: reference-typed pointers don't resolve, null references throw, and read-only pointers accept writes.
 - Pointer writes to material extensions and lights are missing.
 - `animation/start` semantics differ.
+- Audit rows (`interactivity.audit`, `interactivity.audit.anim`; docs/gap-audit.md B11): the reference interpreter (and so three.js) assigns the variables of one `variable/set` one at a time (a swap in one node fails), Babylon.js cannot interpolate float4 (without slerp) / float2x2 / float3x3 / float4x4 variables, the Sample Renderer has no `limits/*` pointers.
 - Sample Renderer 1.2.0: a variable without an initial value starts at `[0]` instead of its type's default (float vectors, matrices, ref).
 - Babylon.js 9.38: `/animations.length` and `/skins.length` are invalid when the asset has no such array (the Object Model says 0);
   a pointer template whose parameter id uses `~1` / `~0` escapes makes the loader reject the whole graph; `ref` variables don't compare equal.

@@ -24,10 +24,10 @@ const DURATIONS: Record<string, number> = { "animation/start": 1.7, "animation/s
 const ANIM_NODES = [N("animation/start"), N("animation/start.config:"), N("event/onStart"), N("flow/setDelay"), N("variable/set"), N("variable/get"), N("flow/branch")].filter((x) => !x.endsWith(":"));
 const STATE_PTRS = (form: "[]" | "{}"): string[] => ["isPlaying", "minTime", "maxTime", "playhead", "virtualPlayhead"].map((k) => P(`/animations/${form}/${KI}/${k}`));
 
-interface Env { c: SubCtx; g: GraphBuilder; S: { anim: number; node: number; mat?: number; ptr: string; form: "int" | "ref" } }
+export interface Env { c: SubCtx; g: GraphBuilder; S: { anim: number; node: number; mat?: number; ptr: string; form: "int" | "ref" } }
 const setVar = (g: GraphBuilder, v: number, e: Src): number => g.node("variable/set", { config: { variables: [v] }, values: { [String(v)]: e } });
 
-function stagePlate(st: StageApi, opts: { dur?: number } = {}) {
+export function stagePlate(st: StageApi, opts: { dur?: number } = {}) {
   const [cx, cy] = st.center;
   st.doc.json.nodes[st.checkNode].translation = [cx, cy, REST_Z];
   const anim = getAnimation(st.doc, st.doc.json.animations?.length ?? 0);
@@ -39,7 +39,7 @@ function stagePlate(st: StageApi, opts: { dur?: number } = {}) {
 }
 
 /** State of an animation through the int (`[a]`) or reference (`{a}`) template. */
-function state(env: Env, which: string[] = ["isPlaying", "minTime", "maxTime", "playhead", "virtualPlayhead"]): Record<string, Src> {
+export function state(env: Env, which: string[] = ["isPlaying", "minTime", "maxTime", "playhead", "virtualPlayhead"]): Record<string, Src> {
   const g = env.g;
   const out: Record<string, Src> = {};
   const ref = env.S.form === "ref" ? pget(g, "/animations/[a]", "ref", { a: g.i(env.S.anim) }).v : undefined;
@@ -49,10 +49,10 @@ function state(env: Env, which: string[] = ["isPlaying", "minTime", "maxTime", "
   }
   return out;
 }
-const animRef = (env: Env): Src => pget(env.g, "/animations/[a]", "ref", { a: env.g.i(env.S.anim) }).v;
-const approx = (g: GraphBuilder, a: Src, b: number, tol = 0.06): Src => g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a, b: g.f(b) }) }), b: g.f(tol) });
+export const animRef = (env: Env): Src => pget(env.g, "/animations/[a]", "ref", { a: env.g.i(env.S.anim) }).v;
+export const approx = (g: GraphBuilder, a: Src, b: number, tol = 0.06): Src => g.val("math/le", { a: g.val("math/abs", { a: g.val("math/sub", { a, b: g.f(b) }) }), b: g.f(tol) });
 /** z progress (0..1) of the plate between rest and pass. */
-const zProgress = (env: Env): Src => {
+export const zProgress = (env: Env): Src => {
   const g = env.g;
   const v = pget(g, env.S.ptr, "float3").v;
   const z = g.out(g.node("math/extract3", { values: { a: v } }), "2");
@@ -60,7 +60,7 @@ const zProgress = (env: Env): Src => {
 };
 
 /** Run `points` (time, capture expression) as a flow/setDelay chain after the current tail; returns readers of the captured values. */
-function timeline(env: Env, points: { t: number; name: string; expr: () => Src }[]): Src[] {
+export function timeline(env: Env, points: { t: number; name: string; expr: () => Src }[]): Src[] {
   const { c, g } = env;
   let prev = 0;
   const out: Src[] = [];
@@ -75,15 +75,15 @@ function timeline(env: Env, points: { t: number; name: string; expr: () => Src }
   c.duration = Math.max(c.duration, prev + 0.3);
   return out;
 }
-const flag = (env: Env, node: number, socket: string, name: string): Src => {
+export const flag = (env: Env, node: number, socket: string, name: string): Src => {
   const g = env.g;
   const v = g.variable("bool", false, `TestResult_${name}_${env.c.id}`);
   g.link(node, socket, setVar(g, v, g.b(true)));
   return g.get(v);
 };
-const startNode = (env: Env, a: number, b: number, speed: number, anim?: Src): number =>
+export const startNode = (env: Env, a: number, b: number, speed: number, anim?: Src): number =>
   env.g.node("animation/start", { values: { animation: anim ?? animRef(env), startTime: env.g.f(a), endTime: env.g.f(b), speed: env.g.f(speed) } });
-const finishRevealed = (env: Env, rows: Src[], visible: boolean) => {
+export const finishRevealed = (env: Env, rows: Src[], visible: boolean) => {
   const g = env.g;
   const pass = g.and(rows);
   if (visible) env.c.finish(pass, rows, null, () => pset(g, env.S.ptr, "float3", g.konst("float3", (env.S as unknown as { rest: number[] }).rest)));
@@ -94,7 +94,7 @@ const finishRevealed = (env: Env, rows: Src[], visible: boolean) => {
  * Cells whose animation moves the check plate itself (rest -> front): a failed row must put the plate back behind the backplate, otherwise a wrong animation
  * (forward instead of backward, no loop, ...) would end in front of the X on its own and show the green check although a row failed (RED MEANS FAIL).
  */
-const finishHidden = (env: Env, rows: Src[]): void => {
+export const finishHidden = (env: Env, rows: Src[]): void => {
   const g = env.g;
   env.c.finish(g.and(rows), rows, undefined, () => pset(g, env.S.ptr, "float3", g.konst("float3", (env.S as unknown as { rest: number[] }).rest)));
 };
