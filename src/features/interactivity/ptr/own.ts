@@ -81,18 +81,22 @@ export function ownCells(): CellDef[] {
       c.finish(g.and(rows), rows);
     }
   });
+  const PROJ = { perspective: ["aspectRatio", "yfov", "znear", "zfar"], orthographic: ["xmag", "ymag", "znear", "zfar"] } as const;
   for (const proj of ["perspective", "orthographic"] as const) {
-    const names = proj === "perspective" ? ["aspectRatio", "yfov", "znear", "zfar"] : ["xmag", "ymag", "znear", "zfar"];
+    const names = PROJ[proj];
+    const other = proj === "perspective" ? "orthographic" : "perspective";
     add({
-      id: `activeCamera/${proj}`, label: [`activeCamera/${proj}`.slice(0, 24), "NaN or consistent"], spec: `${SPEC} l.4810-4817: the projection properties are all NaN when the active camera has the other projection (or none); ro`,
+      id: `activeCamera/${proj}`, label: [`activeCamera/${proj}`.slice(0, 24), "NaN or consistent"], spec: `${SPEC} l.4810-4817: the projection properties are all NaN when the active camera has the other projection (or none); a camera has ONE projection, so the ${proj} and ${other} values are never both real numbers; ro`,
       tmpl: names.map((n) => `${AC}/${proj}/${n}`),
       emit(c) {
         const g = c.g;
         const gs = names.map((n) => pget(g, `${AC}/${proj}/${n}`, "float"));
-        const allNaN = g.and(gs.map((x) => g.val("math/isNaN", { a: x.v })));
+        const os = PROJ[other].map((n) => pget(g, `${AC}/${other}/${n}`, "float"));
+        const allNaN = (xs: typeof gs) => g.and(xs.map((x) => g.val("math/isNaN", { a: x.v })));
         // NaN, or every value is a real number except an infinite perspective zfar (an infinite far plane is allowed)
-        const finiteOrInf = g.and(gs.map((x, k) => (proj === "perspective" && k === 3 ? g.not(g.val("math/isNaN", { a: x.v })) : g.val("math/lt", { a: g.val("math/abs", { a: x.v }), b: g.f(Infinity) }))));
-        const rows = roFlow(c, { pointer: `${AC}/${proj}/${names[1]}`, sig: "float", value: g.f(1), pre: [...gs.map((x) => x.ok), g.or2(allNaN, finiteOrInf)] });
+        const finiteOrInf = (xs: typeof gs, p: string) => g.and(xs.map((x, k) => (p === "perspective" && k === 3 ? g.not(g.val("math/isNaN", { a: x.v })) : g.val("math/lt", { a: g.val("math/abs", { a: x.v }), b: g.f(Infinity) }))));
+        const thisReal = finiteOrInf(gs, proj), otherReal = finiteOrInf(os, other);
+        const rows = roFlow(c, { pointer: `${AC}/${proj}/${names[1]}`, sig: "float", value: g.f(1), pre: [...gs.map((x) => x.ok), ...os.map((x) => x.ok), g.or2(allNaN(gs), thisReal), g.or2(allNaN(os), otherReal), g.not(g.and([thisReal, otherReal]))] });
         c.finish(g.and(rows), rows);
       }
     });

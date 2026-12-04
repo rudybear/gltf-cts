@@ -792,11 +792,6 @@
       "reason": "Babylon.js: animation/start for the loop (end = Infinity), stopAt cells and the start cell stay red, KHR_animation_pointer alphaCutoff channel does not animate; root cause (FlowGraph animation blocks vs the harness fake clock) not isolated"
     },
     {
-      "test": "Interactivity_Ptr_Iridescence_01",
-      "expect": "red",
-      "reason": "Babylon.js: iridescence factor / ior / thickness / texture-transform pointer writes do not change the render (pair stays different); not isolated"
-    },
-    {
       "test": "Interactivity_Ptr_Volume_01",
       "expect": "red",
       "reason": "Babylon.js 9.38.1: cells 'transmissionFactor' (0 -> 1) and 'thicknessFactor' (0 -> 0.5) stay red; both start from thicknessFactor 0 / a plate without volume: KHR_materials_volume.pure.js _loadVolumePropertiesAsync returns early for `!extension.thicknessFactor` and the thin-walled transmissive plate renders opaque (see ext.materialGates expected failures), so neither the transmission write nor the thickness write has a volume to act on. The other volume gates (attenuation distance / colour, transmission and thickness texture transforms) pass."
@@ -1189,6 +1184,21 @@
       "mutant": "tx-factor-one",
       "expect": "missed",
       "reason": "Same as gate=tx-blur (khr.transmission finding): Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface (no thickness), so the plate is drawn without the backdrop whatever transmissionFactor says and the mutant (factor 1) looks like the real asset."
+    },
+    {
+      "test": "Interactivity_Ptr_Iridescence_01",
+      "expect": "red",
+      "reason": "Babylon.js 9.38.1: cell iridescenceFactor (0 -> 1) stays red. The glTF loader's PBR adapter sets `iridescence.isEnabled = value > 0` once at load time (loaders/glTF/2.0/pbrMaterialLoadingAdapter.js l.1325-1328, called from KHR_materials_iridescence.pure.js l.46), while the Object Model pointer for iridescenceFactor only writes `iridescence.intensity`: a material that starts with iridescenceFactor 0 (the default) never turns the thin film on when the graph writes a positive factor. Checked with the target factor authored statically: green. The ior, thickness min / max and thickness / weight texture cells (other assets) pass."
+    },
+    {
+      "test": "Interactivity_Math_Misc_03",
+      "expect": "red",
+      "reason": "Babylon.js 9.38.1: math/select and math/switch of type ref (three distinct material references read with pointer/get, the result compared with ref/eq against the object that must be chosen) stay red; the same cells pass in three.js, and every other select / switch overload passes. The loader maps math/select to FlowGraphConditionalBlock and math/switch to FlowGraphDataSwitchBlock (loaders/glTF/2.0/Extensions/KHR_interactivity/declarationMapper.js l.505-520, l.1977-2000); the cause for object references is not isolated (the null-reference select / switch cells that preceded these cells passed because null equals the default whichever option is returned)."
+    },
+    {
+      "test": "Interactivity_Ptr_Animation_02",
+      "expect": "red",
+      "reason": "Babylon.js 9.38.1: cell 'KHR_animation_pointer state before get and set' (a KHR_animation_pointer channel drives a material's roughnessFactor 0 -> 1 over 1 s; at 0.3 s the graph reads it, writes 0.77 with pointer/set and reads it back, and at 0.45 s the animation drives the property again; Specification l.3891) stays red, while three.js and the reference interpreter pass all rows. Same family as the animation/start cells of Interactivity_Ptr_Animation_01 (FlowGraph animation blocks vs the harness fake clock); which row fails (animation state at get time, write read-back or re-drive) is not isolated."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1325,11 +1335,6 @@
       "test": "Interactivity_Ptr_Specular_01",
       "expect": "red",
       "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_specular) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots (baseColor, emissive, normal, occlusion, metallicRoughness) pass. Walk of the pointer table: recurseAllAnimatedProperties l.13901-13921 and the uniform update material.updateTextureTransforms l.69051-69098 / parseTextureInfoExtensions l.69100-69108 look equivalent for core and extension slots, so the cause is not isolated beyond that. Cells: specularTexture and specularColorTexture TT (offset, rotation, scale); specularFactor and specularColorFactor pass."
-    },
-    {
-      "test": "Interactivity_Ptr_Iridescence_01",
-      "expect": "red",
-      "reason": "Sample Renderer: pointer writes of KHR_materials_iridescence properties / texture transforms do not make the pair look the same (some or all cells red); per-property causes not isolated"
     },
     {
       "test": "Interactivity_Ptr_Volume_01",
@@ -1629,6 +1634,21 @@
     {
       "featureId": "ext.basisuLinear",
       "reason": "Same as ext.basisu mips=none: Sample Renderer 1.2.0 (libktx) uploads a KTX2 image with a single mip level with WebGL error 0x502 (INVALID_OPERATION) under SwiftShader's uncompressed fallback, and the normal texture is unusable (KHR_texture_basisu README l.193-194: engines must cope with a single level). The linear-DFD normal textures of these cells have one level; three.js and Babylon.js pass the same assets."
+    },
+    {
+      "test": "Interactivity_Ptr_Iridescence_03",
+      "expect": "red",
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_iridescence) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots pass; same root cause as the clearcoat / specular / volume entries (walk of the pointer table: recurseAllAnimatedProperties l.13901-13921, updateTextureTransforms l.69051-69098, not isolated further). Cells: iridescenceTexture TT (offset, rotation, scale)."
+    },
+    {
+      "test": "Interactivity_Ptr_Iridescence_05",
+      "expect": "red",
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_iridescence) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots pass; same root cause as the clearcoat / specular / volume entries (walk of the pointer table: recurseAllAnimatedProperties l.13901-13921, updateTextureTransforms l.69051-69098, not isolated further). Cells: iridescenceThicknessTexture TT (offset, rotation, scale); thickness min / max and factor / ior (other assets) pass."
+    },
+    {
+      "test": "Interactivity_Ptr_Misc_03",
+      "expect": "red",
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_anisotropy) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots pass; same root cause as the clearcoat / specular / volume entries (walk of the pointer table: recurseAllAnimatedProperties l.13901-13921, updateTextureTransforms l.69051-69098, not isolated further). Cells: anisotropyTexture TT (offset, rotation, scale); anisotropyStrength and anisotropyRotation (other assets) pass."
     }
   ]
 }

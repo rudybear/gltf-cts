@@ -70,6 +70,44 @@ function rewriteCell(kind: string, json: J, k: number): void {
     });
     return;
   }
+  if (kind === "camera-partial-nan" || kind === "camera-both-projections") {
+    // an engine that reports the active camera inconsistently: the values are constants, so the violation does not depend on whether the engine provides a camera
+    const mine = cellNodes(g, k);
+    editGraph(g, (n, i, e) => {
+      const p = e.opOf(n) === "pointer/get" && mine.has(i) ? pointerOf(n) : undefined;
+      const m = p ? /^\/extensions\/KHR_interactivity\/activeCamera\/(position|rotation|(?:perspective|orthographic)\/(\w+))$/.exec(p) : null;
+      if (!m) return undefined;
+      const nan = e.out(e.add({ declaration: e.decl("math/NaN") }));
+      const num = (x: number) => e.lit("float", x);
+      if (kind === "camera-both-projections") {
+        if (m[2]) e.redirect(i, "value", num(1));
+      } else if (m[1] === "position") e.redirect(i, "value", e.out(e.op("math/combine3", { a: nan, b: num(0), c: num(0) })));
+      else if (m[1] === "rotation") e.redirect(i, "value", e.out(e.op("math/combine4", { a: nan, b: num(0), c: num(0), d: num(1) })));
+      else e.redirect(i, "value", m[2] === "yfov" || m[2] === "ymag" ? nan : num(1));
+      return undefined;
+    });
+    return;
+  }
+  if (kind === "anim-get-stale" || kind === "anim-write-sticks") {
+    const mine = cellNodes(g, k);
+    editGraph(g, (n, i, e) => {
+      const role = n.extras?.sem;
+      if (!mine.has(i) || e.opOf(n) !== "pointer/get") return undefined;
+      if (kind === "anim-get-stale" && role === "anim-get") {
+        // a get that returns the animation state of the PREVIOUS update: one tick (1/60 s) of the 0 -> 1 over 1 s animation behind
+        const kept = e.keep(n);
+        e.redirect(i, "value", e.out(e.op("math/sub", { a: e.out(kept), b: e.lit("float", 1 / 60) })));
+        return kept;
+      }
+      if (kind === "anim-write-sticks" && role === "anim-again") {
+        const kept = e.keep(n);
+        e.redirect(i, "value", e.lit("float", 0.77)); // the pointer/set detached the property from the animation: it keeps the written value
+        return kept;
+      }
+      return undefined;
+    });
+    return;
+  }
   if (kind === "anim-restart-fires-first-done" || kind === "anim-stop-fires-done") {
     const starts = [...cellNodes(g, k)].filter((i) => opOf(g, g.nodes[i]) === "animation/start").sort((a, b) => a - b);
     const done = (): number | undefined => { const st = starts.find((i) => g.nodes[i].flows?.done); return st === undefined ? undefined : g.nodes[st].flows.done.node; };
@@ -81,7 +119,17 @@ function rewriteCell(kind: string, json: J, k: number): void {
     const n = g.nodes[i];
     const op = opOf(g, n);
     if (kind === "get-invalid" && op === "pointer/get") n.configuration.pointer.value[0] = UNRESOLVABLE;
+    else if (kind === "anim-state-after-set" && op === "pointer/set") {
+      // the animation state is applied after the write: the write has no lasting effect (the node still answers `out`)
+      let d = g.declarations.findIndex((x: J) => x.op === "flow/sequence");
+      if (d < 0) d = g.declarations.push({ op: "flow/sequence" }) - 1;
+      n.declaration = d;
+      n.flows = n.flows?.out ? { "00": n.flows.out } : {};
+      delete n.values;
+      delete n.configuration;
+    }
     else if (kind === "set-ignored" && (op === "pointer/set" || op === "pointer/interpolate")) n.configuration.pointer.value[0] = UNRESOLVABLE;
+    else if (kind === "slerp-as-nlerp" && op === "pointer/interpolate") { n.values.p1.value = [1 / 3, 0.17]; n.values.p2.value = [2 / 3, 0.83]; }
     else if (kind === "easing-linear" && op === "pointer/interpolate") { n.values.p1.value = [1 / 3, 1 / 3]; n.values.p2.value = [2 / 3, 2 / 3]; }
     else if (kind === "duration-halved" && op === "pointer/interpolate") n.values.duration.value[0] = n.values.duration.value[0] / 2;
     else if (kind === "never-done" && op === "pointer/interpolate" && n.flows) delete n.flows.done;
@@ -107,6 +155,9 @@ function rewriteCell(kind: string, json: J, k: number): void {
 
 /** Behaviour ids (slugs) a kind of rewrite isolates (a cell has to carry the id, see BEHAVIOUR_RULES in module.ts). */
 const KIND_BEHAVIOURS: Record<string, string[]> = {
+  "anim-state-after-set": ["pointer-animated-state-first"], "anim-get-stale": ["pointer-animated-state-first"], "anim-write-sticks": ["pointer-animated-state-first"],
+  "camera-partial-nan": ["active-camera-nan-when-unavailable"], "camera-both-projections": ["active-camera-nan-when-unavailable"],
+  "slerp-as-nlerp": ["pointer-interpolate-slerp-quaternion"],
   "get-invalid": ["animation-state-pointers", "asset-capability-version", "asset-capability-extensions", "limits-pointers-min-one", "delay-and-event-ref-pointers", "pointer-node-global-matrix"],
   "isvalid-always": ["pointer-get-isvalid", "pointer-get-weights-array"],
   "set-swapped": ["pointer-set-errors", "pointer-get-weights-array"],
@@ -154,7 +205,7 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
           kinds.push({ kind: "anim-err-swapped", desc: "animation/start, stop and stopAt answer out for invalid input instead of err", covers: AN(["animation/start", "animation/stop", "animation/stopAt"]) });
           kinds.push({ kind: "anim-stopAt-nan-accepted", desc: "animation/stopAt accepts a NaN stop time (answers out instead of err)", covers: AN(["animation/stopAt"]) });
         } else {
-          if (has("animation/start")) {
+          if (has("animation/start") && c.id !== "KHR_animation_pointer state before get and set") {
             kinds.push({ kind: "anim-start-refused", desc: "animation/start refuses the animation (err): it never plays", covers: [...ptrs, ...AN(["animation/start"])] });
             kinds.push({ kind: "anim-speed-halved", desc: "animation/start plays at half the requested speed", covers: [...ptrs, ...AN(["animation/start"])] });
             kinds.push({ kind: "anim-never-done", desc: "animation/start never activates its done flow", covers: [...ptrs, ...AN(["animation/start"])] });
@@ -172,7 +223,17 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
           }
         }
       }
+      if (c.id === "KHR_animation_pointer state before get and set") {
+        const claim = [...ptrs, ...setIds];
+        kinds.push({ kind: "anim-state-after-set", desc: "the animation state is applied after pointer/set: the write is overwritten before it can be read back", covers: claim });
+        kinds.push({ kind: "anim-get-stale", desc: "pointer/get returns the animation state of the previous update (one tick behind the playhead)", covers: ptrs });
+        kinds.push({ kind: "anim-write-sticks", desc: "a pointer/set detaches the property from the active animation: it keeps the written value", covers: claim });
+      }
       if (c.id === "animation not autoplayed") kinds.push({ kind: "anim-autoplay", desc: "every glTF animation starts playing when the graph starts (the engine autoplays animations of an asset with a behaviour graph)", covers: ["KHR_interactivity/node:animation/start"] });
+      if (c.id.startsWith("activeCamera/")) {
+        kinds.push({ kind: "camera-partial-nan", desc: "the active camera is reported with some components NaN and others real (position (NaN, 0, 0), rotation (NaN, 0, 0, 1), one projection value NaN)", covers: ptrs });
+        if (c.id !== "activeCamera/position, rotation") kinds.push({ kind: "camera-both-projections", desc: "the active camera is reported with a perspective and an orthographic projection at the same time", covers: ptrs });
+      }
       if (c.id.startsWith("isValid ") || c.id === "template parameters" || c.id === "/nodes/{}/weights.length") kinds.push({ kind: "isvalid-always", desc: "pointer/get reports isValid = true for every pointer (invalid ones keep their default value)", covers: ["KHR_interactivity/node:pointer/get", "KHR_interactivity/node:pointer/get.config:pointer"] });
       if (c.id.startsWith("pointer/set err")) kinds.push({ kind: "set-swapped", desc: "pointer/set answers out for invalid pointers instead of err", covers: [...ptrs, ...setIds] });
       if (isErrInterp) kinds.push({ kind: "set-swapped", desc: "pointer/interpolate answers out for invalid inputs instead of err", covers: [...ptrs, "KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"] });
@@ -180,6 +241,7 @@ export function ptrMutants(setCells: (p: Params) => CellDef[], sets: string[]): 
         const ic = ["KHR_interactivity/node:pointer/interpolate", "KHR_interactivity/node:pointer/interpolate.config:pointer", "KHR_interactivity/node:pointer/interpolate.config:type"];
         kinds.push({ kind: "duration-halved", desc: "pointer/interpolate runs twice as fast (done early, progress ahead of the easing)", covers: [...ptrs, ...ic] });
         kinds.push({ kind: "never-done", desc: "pointer/interpolate never activates its done flow", covers: [...ptrs, ...ic] });
+        if (c.id === "pointer/interpolate rotation slerp linear") kinds.push({ kind: "slerp-as-nlerp", desc: "the rotation is interpolated component-wise and normalised (nlerp: the angle follows an S-shaped warp of the progress, emulated with the control points (1/3, 0.17), (2/3, 0.83) of the linear easing)", covers: [...ptrs, ...ic] });
         if (!c.id.endsWith(" linear")) kinds.push({ kind: "easing-linear", desc: "pointer/interpolate ignores the control points (linear easing)", covers: [...ptrs, ...ic] });
       }
       // the reference interpreter already lets a write to these read-only pointers succeed (tests/interactivity.test.ts KNOWN_INTERPRETER_DEVIATIONS): the mutant cannot flip them headlessly

@@ -199,6 +199,41 @@ export function flowCells(): CellDef[] {
       return [eqI(g, log, 123), g.eq(g.out(a.mg, "lastIndex"), g.i(2)), eqI(g, logL, 12312), g.eq(g.out(b.mg, "lastIndex"), g.i(1)), g.eq(g.val("math/rem", { a: g.get(logR), b: g.i(9) }), g.i(6 % 9))];
     }
   }));
+  /**
+   * isRandom (l.3456-3510): "a random not used output flow each time until all are done". Observable parts: every one of R rounds (reset, then 4 activations of a
+   * 3-output gate) fires each output exactly once (the log is a permutation of 123, `lastIndex` is the last fired output, the 4th activation does nothing), and the
+   * order is NOT always the sequential 0, 1, 2: a gate that ignores isRandom produces 123 in all R rounds, while a random one does so with probability 6^-R (R = 16: 3.6e-13).
+   * This is a statistical oracle: an engine whose "random" order happens to be sequential in every round (not random at all) fails it by design.
+   */
+  const ROUNDS = 16;
+  cells.push(flowCell({
+    id: "flow/multiGate#random", label: ["flow/multiGate", "isRandom: 16 rounds"], spec: spec("l.3460-3510 (isRandom: a random not used output each time; the order must not always be sequential)"), covers: ["flow/multiGate", "flow/multiGate.config:isRandom"],
+    build(ctx, g) {
+      const L = g.variable("int", 0), bad = g.variable("int", 0), seqN = g.variable("int", 0);
+      const outer = g.node("flow/for", { values: { startIndex: g.i(0), endIndex: g.i(ROUNDS) } });
+      ctx.step(outer, "in", null);
+      const seq = g.node("flow/sequence");
+      g.link(outer, "loopBody", seq);
+      const clear = setVar(g, L, g.i(0));
+      g.link(seq, "00", clear);
+      const inner = g.node("flow/for", { values: { startIndex: g.i(0), endIndex: g.i(4) } });
+      g.link(seq, "02", inner);
+      const mg = g.node("flow/multiGate", { config: { isRandom: true, isLoop: false } });
+      g.link(seq, "01", mg, "reset");
+      g.link(inner, "loopBody", mg);
+      ["0", "1", "2"].forEach((id, k) => g.link(mg, id, logSet(g, L, k + 1)));
+      const l = g.get(L);
+      const isPerm = [123, 132, 213, 231, 312, 321].map((p) => g.eq(l, g.i(p))).reduce((a, b) => g.or2(a, b));
+      const lastOk = g.eq(g.out(mg, "lastIndex"), g.val("math/sub", { a: g.val("math/rem", { a: l, b: g.i(10) }), b: g.i(1) }));
+      const sel = (cond: Src, yes: number, no: number): Src => g.val("math/select", { condition: cond, a: g.i(yes), b: g.i(no) });
+      const upBad = addSet(g, bad, sel(g.and([isPerm, lastOk]), 0, 1));
+      g.link(inner, "completed", upBad);
+      const upSeq = addSet(g, seqN, sel(g.eq(l, g.i(123)), 1, 0));
+      g.link(upBad, "out", upSeq);
+      ctx.setTails([{ node: outer, socket: "completed" }]);
+      return [eqI(g, bad, 0), g.val("math/lt", { a: g.get(seqN), b: g.i(ROUNDS) })];
+    }
+  }));
   return cells;
 }
 
@@ -412,6 +447,27 @@ export function flowCells2(): CellDef[] {
       ctx.step(lg);
       ctx.step(setVar(g, ok, g.b(true)));
       return matches(g, "bool", g.get(ok), true);
+    }
+  }));
+  /**
+   * Invalid debug/log configuration (l.4670-4690): a severity that is not an int32 and a message that is not syntactically valid MUST fall back to the default configuration
+   * (severity 0, empty message, NO input value sockets): the node still works and activates `out`; an extra value (x) matches no socket and is ignored. The text and the
+   * severity of a log are "output to the user in an implementation-defined manner" (l.4660): nothing of it can be observed from the graph, only that the flow continues.
+   */
+  cells.push(flowCell({
+    id: "debug/log#invalid-config", label: ["debug/log", "bad config: default"], spec: spec("l.4670-4690 (invalid severity / message: the default configuration MUST be used)"), covers: ["debug/log", "debug/log.config:severity", "debug/log.config:message", "KHR_interactivity/behaviour.config-defaults-fallback"],
+    build(ctx, g) {
+      const n = g.variable("int", 0);
+      const x = g.variable("float", 1.5);
+      const cfgs: Record<string, unknown>[] = [
+        { severity: 1.5, message: "ok {x}" }, { severity: 3000000000, message: "ok" }, { severity: 1, message: "bad {x" }, { severity: 1, message: "bad }x" }
+      ];
+      cfgs.forEach((config, k) => {
+        const lg = g.node("debug/log", { config: config as never, values: { x: g.get(x) } });
+        if (k === 0) ctx.step(lg, "in", "out"); else ctx.step(lg);
+        ctx.step(addSet(g, n, g.i(1)));
+      });
+      return eqI(g, n, cfgs.length);
     }
   }));
   void loopOver;

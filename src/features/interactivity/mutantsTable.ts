@@ -148,15 +148,34 @@ const MUTS: TagMut[] = [
       return c.e.op("math/mul", { a: tt, b: c.v("math/sub", { a: c.lit(c.sig, 3), b: c.v("math/mul", { a: c.lit(c.sig, 2), b: t }) }) });
     }
   },
-  { id: "select-condition-inverted", description: "math/select returns b when the condition is true", ops: ["math/select"], ok: (sig) => sig !== "ref", rewrite: (c) => c.keepWith({ condition: c.v("math/not", { a: c.src("condition") }) }) },
+  { id: "select-condition-inverted", description: "math/select returns b when the condition is true", ops: ["math/select"], rewrite: (c) => c.keepWith({ condition: c.v("math/not", { a: c.src("condition") }) }) },
+  {
+    id: "select-returns-type-default", description: "math/select (any type, references included) loses the type of its options and returns the type default (an engine that only carries numbers through select)", ops: ["math/select"],
+    rewrite: (c) => { const d = { type: c.e.type(c.sig) }; return c.keepWith({ a: d, b: d }); }
+  },
+  {
+    id: "switch-returns-type-default", description: "math/switch (any type, references included) loses the type of its case sockets and returns the type default", ops: ["math/switch"],
+    cells: (id) => !id.endsWith(".empty") && !id.endsWith(".invalid"),
+    rewrite: (c) => { const d = { type: c.e.type(c.sig) }; return c.keepWith(Object.fromEntries(Object.keys(c.n.values ?? {}).filter((k) => k !== "selection").map((k) => [k, d]))); }
+  },
+  {
+    id: "switch-sockets-by-array-position", description: "math/switch names its case sockets by the position in the `cases` array (0, 1, 2 ...) instead of by the case value (a selection of 5 reads the socket named for position 2)", ops: ["math/switch"], extra: [`${P}math/switch.config:cases`],
+    cells: (id) => !id.endsWith(".empty") && !id.endsWith(".invalid") && id !== "math/switch#bool" /* cases [0, 1]: value = position */,
+    rewrite: (c) => {
+      const cases: number[] = c.n.configuration?.cases?.value ?? [];
+      let pos = c.src("selection");
+      for (let i = cases.length - 1; i >= 0; i--) pos = c.v("math/select", { condition: c.v("math/eq", { a: c.src("selection"), b: c.e.lit("int", cases[i]) }), a: c.e.lit("int", i), b: pos });
+      return c.keepWith({ selection: pos });
+    }
+  },
   {
     id: "switch-selection-shift", description: "math/switch looks up selection + 1 (off by one)", ops: ["math/switch"], extra: [`${P}math/switch.config:cases`],
-    cells: (id) => !id.endsWith(".empty") && !id.endsWith(".invalid") && !id.endsWith("#ref"),
+    cells: (id) => !id.endsWith(".empty") && !id.endsWith(".invalid"),
     rewrite: (c) => c.keepWith({ selection: c.v("math/add", { a: c.src("selection"), b: c.e.lit("int", 1) }) })
   },
   {
     id: "switch-default-ignored", description: "math/switch returns the type default instead of the `default` input when no case matches", ops: ["math/switch"], extra: [`${P}math/switch.config:cases`],
-    ok: (sig) => sig !== "bool" && sig !== "ref",
+    ok: (sig) => sig !== "bool",
     rewrite: (c) => c.keepWith({ default: { type: c.e.type(c.sig) } })
   },
   { id: "ref-eq-negated", description: "ref/eq returns false for equal references", ops: ["ref/eq"], rewrite: (c) => c.e.op("math/not", { a: c.e.out(c.as("ref/eq")) }) },
@@ -517,6 +536,7 @@ const MUT_BEHAVIOURS: Record<string, string[]> = {
   "combine2x2-swapped-first-two": ["matrix-column-major"], "combine3x3-swapped-first-two": ["matrix-column-major"], "combine4x4-swapped-first-two": ["matrix-column-major"],
   "extract2x2-swapped-first-two": ["matrix-column-major"], "extract3x3-swapped-first-two": ["matrix-column-major"], "extract4x4-swapped-first-two": ["matrix-column-major"],
   "transform-transposed-matrix": ["matrix-column-major"],
+  "select-returns-type-default": ["select-same-type"], "switch-returns-type-default": ["select-same-type"], "switch-sockets-by-array-position": ["config-int-array-sockets"],
   "int-arith-saturates": ["int-overflow-wraps"], "int-div-rem-by-zero-passthrough": ["int-division-by-zero"], "intToFloat-negative-zero": ["int-to-float-no-negative-zero"],
   "clz-as-ctz": ["int-bit-counting"], "ctz-as-clz": ["int-bit-counting"], "popcnt-as-clz": ["int-bit-counting"],
   "flow-switch-selection-shift": ["flow-switch-cases"], "variable-set-first-variable-only": ["variable-set-multiple"],
