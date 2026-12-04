@@ -89,7 +89,7 @@ enum value in the official JSON schemas (`scripts/gen-spec-catalogue.ts` -> `src
 | partial | 0 | some enum values are missing |
 | planned | 0 | nothing is waiting on a follow-up oracle |
 | not covered | 0 | no module exercises it |
-| n/a | 9 | not visually testable (metadata, hints, the version check) |
+| n/a | 9 | not visually testable (metadata, hints) |
 <!-- /coverage-summary -->
 
 That is 93.9% of the 326 testable items covered, 100% at least touched (Cameras: 18 of 18 covered, was 15 planned; Animations: 23 of 23 covered, was 23 planned; static gaps closed: lit shading, default material, sRGB, signed morph deltas, sparse byteOffsets, GLB container, unknown / required extensions).
