@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "vite";
-import { apiManifestJson, apiTestIndexJson, assetPath, coverageJson, featuresJson, generateSuite } from "../src";
+import { assetPath, coverageJson, featuresJson, generateSuite } from "../src";
+import { manifestJson, testIndexJson } from "../src/emit";
+import { publishedSuite } from "../src/publish";
 import { writeTree } from "../src/node/disk";
 import { siteConfig } from "../site/vite.config";
 
@@ -11,7 +13,8 @@ export async function buildSite(outDir: string): Promise<{ assets: number }> {
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
   // Same relative paths as the server's /assets/... mirror; READMEs are not served there either.
-  const { files } = generateSuite();
+  // Publishing tiers (FeatureModule.publish): modules with `publish: "examples"` host only their examples; the rest is generated on demand and rendered by CI only.
+  const { files, tests } = publishedSuite(generateSuite());
   const assets = new Map<string, Uint8Array>();
   // GitHub Pages sites are limited to 1 GB: the glTF-Embedded copy (base64 of the same buffers, ~425 MB) is only hosted for tests
   // without a GLB (JSON-container tests); every format stays available from the on-demand generator (generate.html)
@@ -23,8 +26,8 @@ export async function buildSite(outDir: string): Promise<{ assets: number }> {
   writeTree(outDir, assets);
   writeTree(outDir, new Map<string, Uint8Array>([
     ["api/features.json", featuresJson()],
-    ["api/manifest.json", siteManifest(apiManifestJson())],
-    ["api/test-index.json", apiTestIndexJson()],
+    ["api/manifest.json", siteManifest(manifestJson(tests))],
+    ["api/test-index.json", testIndexJson(tests)],
     ["api/coverage.json", coverageJson()],
     [".nojekyll", new Uint8Array(0)]
   ]));

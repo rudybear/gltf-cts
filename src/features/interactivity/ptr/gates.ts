@@ -13,9 +13,8 @@
  *  - a probe that shows its effect through light gets the dark-red TINT term (emissive 0.2, sRGB 124): without the effect only the tint shows (RED);
  *  - the property value that makes the probe green is `V` (the value the graph writes), the decoy `W` is authored in the asset.
  */
-import { addMaterialQuad, materialIndex } from "../../../cell/materialQuad";
-import { GATE_PLATE, GATE_POINTS, GATE_UV, type Placement, type Probe } from "../../../probes";
-import { addBackdrop, addSphere } from "../../khr/common";
+import type { Probe } from "../../../probes";
+import { stageProbe } from "../../../probes/stage";
 import type { CellDef, StageApi } from "../asset";
 import type { Sig } from "../graph";
 import { PTR_NODES, PTR_SET, P, writeFlow } from "./kit";
@@ -41,41 +40,12 @@ export function gateCell(d: Probe): CellDef {
     id: d.id, label: d.label, spec: d.spec, visual: "pair",
     covers: [...PTR_NODES, ...PTR_SET, P(d.tmpl)],
     stage(st: StageApi) {
-      const [cx, cy] = st.center;
-      const size = d.size ?? GATE_PLATE;
-      d.scenery?.(st);
-      let ptr: string;
-      let markers: Placement["markers"];
-      if (d.place) {
-        ({ pointer: ptr, markers } = d.place(st, d.W));
-      } else {
-        if (d.backdrop) addBackdrop(st.cell, `backdrop.${st.index}`, [cx, cy], [size * 0.8, size * 0.8], d.backdrop);
-        const spec = d.material!(`probe.${st.index}`, d.W);
-        const mat = materialIndex(st.scene, spec);
-        d.post?.(st.doc.json.materials[mat], d.W);
-        let li = -1;
-        if (d.light) {
-          const ext = ((st.doc.json.extensions ??= {}).KHR_lights_punctual ??= { lights: [] });
-          ext.lights.push({ type: d.light.type, name: `light.${st.index}`, ...d.light.props(d.W) });
-          li = ext.lights.length - 1;
-          st.addNode({ name: `lightnode.${st.index}`, translation: [cx + (d.light.pos?.[0] ?? 0), cy + (d.light.pos?.[1] ?? 0), d.light.pos?.[2] ?? 0.22], ...(d.light.rotation ? { rotation: d.light.rotation } : {}), extensions: { KHR_lights_punctual: { light: li } } });
-          st.uses("KHR_lights_punctual");
-        }
-        if (d.sphere) addSphere(st.cell, `probe.${st.index}`, cx, spec, cy);
-        else
-          addMaterialQuad(st.cell, {
-            name: `probe.${st.index}`, center: [cx, cy], size: [size, size], layer: 2, material: spec, tangent: !!d.tangent, ...(d.normal ? { normal: d.normal } : {}),
-            ...(d.textured ? { uv0: { u: GATE_UV.u, v: GATE_UV.v } } : {})
-          });
-        ptr = d.light ? `/extensions/KHR_lights_punctual/lights/${li}/${d.path.join("/")}` : `/materials/${mat}/${d.path.join("/")}`;
-      }
-      st.uses(...d.uses);
+      const { pointer: ptr, markers, plate, sample } = stageProbe(st, d, d.W);
       st.sim.pointer = ptr;
       st.sim.value = d.V;
-      const plate = d.sphere ? st.cell.boxOf([cx, cy], [0.12, 0.12], 2) : st.cell.boxOf([cx, cy], [size, size], 2);
-      (markers ?? [{}]).forEach((m, k) =>
+      markers.forEach((m, k) =>
         st.cell.addMarker({
-          id: `c${String(st.index).padStart(2, "0")}${k ? String.fromCharCode(97 + k) : ""}`, oracle: "reveal", box: m.box ?? plate, expected: "green", samplePoints: m.samplePoints ?? GATE_POINTS,
+          id: `c${String(st.index).padStart(2, "0")}${k ? String.fromCharCode(97 + k) : ""}`, oracle: "reveal", box: m.box ?? plate, expected: "green", samplePoints: m.samplePoints ?? sample,
           ...(m.screenBox ? { screenBox: m.screenBox } : {}), ...(m.forbidRed ? { forbidRed: true as const } : {}), sim: st.sim
         })
       );

@@ -12,6 +12,7 @@ import { manifestFor } from "../src/core";
 import { countsAsRed } from "../src/coverage";
 import redList from "../src/coverage/red-evidence.json";
 import { listFeatures } from "../src/features/registry";
+import { unpublishedNames } from "../src/publish";
 import { chooseGoldens, writeGoldens } from "./goldens";
 import { computeEvidence, evidenceKey } from "./redEvidence";
 import { downscalePng, siteResults } from "./site";
@@ -86,16 +87,22 @@ export function main(argv: string[]): number {
       const g = path.join(d, "goldens");
       if (fs.existsSync(g)) for (const rel of walk(g)) if (rel.endsWith(".png")) files.set(rel.split(path.sep).join("/"), fs.readFileSync(path.join(g, rel)));
     }
-    const choice = chooseGoldens(results, files);
-    finalResults = choice.results;
+    // publishing tiers (FeatureModule.publish): goldens, README rows and (--site) report rows exist only for the tests the site hosts; the CI render still judged every test
+    const all = manifestFor({});
+    const hidden = unpublishedNames(all);
+    const choice = chooseGoldens(results.filter((r) => !hidden.has(r.test)), files);
+    finalResults = [...choice.results, ...results.filter((r) => hidden.has(r.test))];
     goldenSum = goldenSummary(choice.sources, choice.missing);
     const gfiles = site ? new Map([...choice.files].map(([k, v]) => [k, downscalePng(v)])) : choice.files;
-    writeGoldens(path.resolve(goldens), gfiles, manifestFor({}), choice.sources);
+    writeGoldens(path.resolve(goldens), gfiles, all.filter((t) => !hidden.has(t.name)), choice.sources);
     console.log(`goldens: ${choice.files.size} file(s) -> ${goldens}; sources ${JSON.stringify(goldenSum.counts)}; ${choice.missing.length} test(s) with no reference screenshot`);
     for (const m of choice.missing) console.log(`NO REFERENCE SCREENSHOT ${m.test}: ${m.reason}`);
   }
   if (site) {
     const goldensRel = goldens ? path.relative(outDir, path.resolve(goldens)).split(path.sep).join("/") : undefined;
+    const hiddenSite = unpublishedNames(manifestFor({}));
+    finalResults = finalResults.filter((r) => !hiddenSite.has(r.test));
+    for (const n of Object.keys(summaries)) summaries[n] = summarise(finalResults, n, summaries[n].info);
     const sr = siteResults(finalResults, goldensRel);
     finalResults = sr.results;
     // later sources win, like cpSync would; strips exist only for animated tests

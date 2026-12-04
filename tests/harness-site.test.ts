@@ -73,3 +73,26 @@ describe("merge --site", () => {
     fs.rmSync(tmp, { recursive: true });
   });
 });
+
+describe("merge --goldens with publishing tiers", () => {
+  it("copies goldens (and, with --site, report rows) of hosted tests only", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "merge-pub-"));
+    const part = path.join(tmp, "part"), big = png(800, 800, () => [10, 20, 30, 255]);
+    const hosted = "Matrix_Material_Clearcoat_01", hidden = "Matrix_Material_Clearcoat_02"; // static sheet 01 is an example, static sheet 02 is not
+    const g = (n: string) => `Matrix_Material_Clearcoat/${n}/screenshot/screenshot.png`;
+    for (const n of [hosted, hidden]) {
+      fs.mkdirSync(path.dirname(path.join(part, "goldens/sample", g(n))), { recursive: true });
+      fs.writeFileSync(path.join(part, "goldens/sample", g(n)), big);
+    }
+    const r = (n: string) => ({ renderer: "sample", test: n, feature: "matrix.material.clearcoat", status: "pass", golden: g(n) });
+    fs.writeFileSync(path.join(part, "report.json"), JSON.stringify({ summary: { sample: { info: "x", real: {}, mutants: {}, weak: 0 } }, results: [r(hosted), r(hidden)] }));
+    const out = path.join(tmp, "out"), gold = path.join(tmp, "assets");
+    main([part, "--out", out, "--goldens", gold, "--site"]);
+    expect(fs.existsSync(path.join(gold, g(hosted)))).toBe(true);
+    expect(fs.existsSync(path.join(gold, g(hidden)))).toBe(false);
+    const rep = JSON.parse(fs.readFileSync(path.join(out, "report.json"), "utf8"));
+    expect(rep.results.map((x: { test: string }) => x.test)).toEqual([hosted]);
+    fs.rmSync(tmp, { recursive: true });
+  });
+});
+

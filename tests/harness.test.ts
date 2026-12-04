@@ -186,6 +186,22 @@ describe("expected failures", () => {
     expect(findExpected(list, "three", entry, "some-mutant")).toBeUndefined();
     expect(findExpected(list, "three", { ...entry, params: { attribute: "POSITION", weightsOn: "mesh" } } as unknown as ManifestEntry)).toBeUndefined();
   });
+  it("rule entries glob the feature id and the param values, and the cell names of a multi-cell asset", () => {
+    const m = { name: "Matrix_Node_02", featureId: "matrix.node", layout: "cell", params: { writer: "anim.step", sheet: "01" }, cells: ["/nodes/{}/translation", "/nodes/{}/weights/[]"] } as unknown as ManifestEntry;
+    const l = (rule: object, extra: object = {}) => loadExpected({ "three.js r187 GLTFLoader": [{ rule, expect: "fail", reason: "no KHR_animation_pointer", ...extra }] });
+    expect(findExpected(l({ feature: "matrix.*", params: { writer: "anim.*" } }), "three", m)?.reason).toBe("no KHR_animation_pointer");
+    expect(findExpected(l({ feature: "matrix.*", params: { writer: "anim.*" } }), "babylon", m)).toBeUndefined();
+    expect(findExpected(l({ feature: "matrix.*", params: { writer: "anim.*" } }), "three", { ...m, params: { writer: "static", sheet: "01" } } as unknown as ManifestEntry)).toBeUndefined();
+    expect(findExpected(l({ feature: "matrix.material.*" }), "three", m)).toBeUndefined();
+    expect(findExpected(l({ feature: "matrix.node", params: { writer: "anim.step", sheet: "0*" } }), "three", m)).toBeDefined();
+    expect(findExpected(l({ params: { missing: "*" } }), "three", m)).toBeUndefined();
+    expect(findExpected(l({ cells: "/nodes/*/weights/[]" }), "three", m)).toBeDefined();
+    expect(findExpected(l({ cells: "/cameras/*" }), "three", m)).toBeUndefined();
+    // a rule combines with the other keys, and mutant renders are only covered by `mutant` entries
+    expect(findExpected(l({ feature: "matrix.*" }, { where: "writer=static" }), "three", m)).toBeUndefined();
+    expect(findExpected(l({ feature: "matrix.*" }), "three", m, "anim-step-channel-dropped")).toBeUndefined();
+    expect(findExpected(l({ feature: "matrix.*" }, { mutant: "*" }), "three", m, "anim-step-channel-dropped")).toBeDefined();
+  });
   it("accepts the plain array format and test globs", () => {
     const l = loadExpected([{ renderer: "sample", test: "Mesh_*", mutant: "m", reason: "r" }]);
     expect(findExpected(l, "sample", entry, "m")?.reason).toBe("r");

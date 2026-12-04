@@ -111,3 +111,4 @@ import "./data/normalizedDecode";
 import "./data/unknownImage";
 import "./data/extHosts";
 import "./lit/nodeNormal";
+import "./matrix";

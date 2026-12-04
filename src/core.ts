@@ -135,6 +135,7 @@ function renderAsset(
     files,
     entry: {
       name, group: f.group, featureId: f.id, layout, params, oracle: f.oracle, bounds: asset.bounds, markers: asset.markers,
+      ...(layout === "cell" && f.cellNames ? { cells: f.cellNames(params) } : {}),
       ...(layout === "cell" && f.times ? { times: f.times(params) } : {}),
       ...(layout === "cell" && f.variant ? { variant: f.variant(params) } : {}),
       ...(layout === "cell" && f.interactivity ? { interactivity: f.interactivity(params, { bounds: asset.bounds }) } : {}),

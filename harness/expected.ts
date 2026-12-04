@@ -5,11 +5,20 @@
  *   where   `--where` syntax (a=v1,v2;b=v) matched against the test's params (a sheet matches when any of its cells does)
  *   test    exact test name (e.g. Material_PBR_03), `*` wildcards allowed
  *   mutant  restricts the entry to that mutant's render; without it the entry covers the real render only
- * Any failure of a matching result (red marker, missed mutant, render error) is then reported as xfail.
+ * RULE entries cover many cells with one root cause: `rule: { feature?: glob, params?: { axis: glob }, cells?: glob }` (globs: `*` wildcards; `feature` against the module id,
+ * every `params` value against the test's param of that axis (as text), `cells` against any cell name of a multi-cell asset, e.g. a matrix sheet's probe ids). All given
+ * parts must match. `where` / `test` / `featureId` still apply when present; `expect` is documentation ("fail": every matched test must fail).
+ * Any failure of a matching result (red marker, missed mutant, render error) is then reported as xfail, and an unexpected pass of a covered test as xpass.
  */
 import { matchesWhere, parseWhere } from "../src/permute";
 import type { ManifestEntry } from "../src/emit";
 import type { Params } from "../src/features/types";
+
+export interface ExpectedRule {
+  feature?: string;
+  params?: Record<string, string>;
+  cells?: string;
+}
 
 export interface ExpectedEntry {
   renderer?: string;
@@ -17,6 +26,7 @@ export interface ExpectedEntry {
   where?: string;
   test?: string;
   mutant?: string;
+  rule?: ExpectedRule;
   expect?: string;
   reason: string;
 }
@@ -39,6 +49,17 @@ const cellMatches = (cell: string, where: ReturnType<typeof parseWhere>): boolea
   return Object.entries(where).every(([a, vs]) => params[a] !== undefined && vs.map(String).includes(params[a]));
 };
 
+/** Whether a rule entry covers this test (every given part must match; see the header). */
+export function ruleMatches(rule: ExpectedRule, t: Pick<ManifestEntry, "featureId" | "params" | "cells">): boolean {
+  if (rule.feature && !glob(rule.feature).test(t.featureId)) return false;
+  for (const [axis, pat] of Object.entries(rule.params ?? {})) {
+    const v = (t.params as Params)[axis];
+    if (v === undefined || !glob(pat).test(String(v))) return false;
+  }
+  if (rule.cells && !(t.cells ?? []).some((c) => glob(rule.cells!).test(c))) return false;
+  return true;
+}
+
 /** The first entry covering this renderer / test / mutant, if any. */
 export function findExpected(
   list: ReturnType<typeof loadExpected>, renderer: RendererId, t: ManifestEntry, mutant?: string
@@ -47,6 +68,7 @@ export function findExpected(
     if (r !== "*" && r !== renderer) continue;
     if ((e.mutant ?? undefined) !== mutant && e.mutant !== "*") continue;
     if (e.featureId && e.featureId !== t.featureId) continue;
+    if (e.rule && !ruleMatches(e.rule, t)) continue;
     if (e.test && !glob(e.test).test(t.name)) continue;
     if (e.where) {
       const where = parseWhere([e.where]);

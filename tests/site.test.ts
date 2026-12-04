@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildSite, siteManifest } from "../scripts/build-site";
 import { createHandler } from "../src/server/handler";
 import { featuresJson } from "../src";
+import { manifestFor } from "../src/core";
+import { isPublished } from "../src/publish";
 
 let out: string;
 let server: http.Server;
@@ -54,3 +56,32 @@ describe("static site build", () => {
     expect(Buffer.compare(featuresJson(), fs.readFileSync(path.join(out, "api/features.json")))).toBe(0);
   }, 300_000); // the handler generates the whole suite for the manifest and coverage endpoints
 });
+
+describe("publishing tiers", () => {
+  // matrix modules publish "examples": the first sheet of every writer; every other sheet is generated and rendered by CI, never hosted
+  const matrix = () => manifestFor({ features: ["matrix.material.clearcoat", "matrix.node"] });
+  it("hosts the assets of the examples and none of the other matrix sheets", () => {
+    const all = matrix();
+    const hidden = all.filter((t) => !isPublished(t));
+    expect(hidden.length).toBeGreaterThan(0);
+    expect(all.length - hidden.length).toBeGreaterThan(0);
+    for (const t of all) {
+      const glb = path.join(out, "assets", t.group, t.name, "glTF-Binary", `${t.name}.glb`);
+      expect(fs.existsSync(glb), t.name).toBe(isPublished(t));
+      expect(fs.existsSync(path.join(out, "assets", t.group, t.name, "metadata.json")), t.name).toBe(isPublished(t));
+    }
+  });
+  it("lists only the hosted tests in the manifest and the test index; modules of tier all are complete", () => {
+    const names = new Set(matrix().filter(isPublished).map((t) => t.name));
+    const manifest = JSON.parse(fs.readFileSync(path.join(out, "api/manifest.json"), "utf8")).tests as { name: string; featureId: string }[];
+    const index = JSON.parse(fs.readFileSync(path.join(out, "api/test-index.json"), "utf8")) as { name: string }[];
+    const matrixNames = (xs: { name: string }[]) => new Set(xs.filter((x) => x.name.startsWith("Matrix_")).map((x) => x.name));
+    expect(matrixNames(manifest).size).toBeGreaterThan(0);
+    for (const n of matrixNames(manifest)) expect(matrixNames(index).has(n), n).toBe(true);
+    expect([...names].filter((n) => !matrixNames(manifest).has(n))).toEqual([]);
+    const hosted = manifestFor({ features: ["matrix.material.clearcoat", "matrix.node"] }).filter((t) => matrixNames(manifest).has(t.name));
+    expect(hosted.every(isPublished)).toBe(true);
+    expect(manifest.some((t) => t.featureId === "texture.sampler")).toBe(true);
+  });
+});
+
