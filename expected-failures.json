@@ -185,11 +185,6 @@
       "reason": "three.js r180 GLTFLoader has no KHR_materials_variants support: the variant cannot be selected through the loader, so every primitive keeps its own (default) material and the red X shows (the `unmapped` cells keep the check as their own material and so pass without support). Community plugins (three-gltf-extensions) add it, but this suite reports what three.js itself does."
     },
     {
-      "test": "Interactivity_Semantics_01",
-      "expect": "red",
-      "reason": "Four cells of the Part 3 semantics asset are red in three.js because @gltfi/three-adapter runs the same @gltfi/runtime 0.3.0 as the headless judge, whose deviations are entries of KNOWN_INTERPRETER_DEVIATIONS (tests/interactivity.test.ts, docs/interactivity-notes.md 'Reference interpreter deviations found in Part 3'): 'unconnected and unknown flow sockets' (a flow into an input flow the node does not have activates the node, spec l.5412-5415), 'unsupported operation is a no-op' (the interpreter runs `out`, spec l.339-346), 'length pointers of absent arrays' (/skins.length and /animations.length are invalid, ObjectModel.adoc l.260), 'node with a static matrix' (translation reads (0, 0, 0), ObjectModel.adoc l.198, l.205). The other cells pass."
-    },
-    {
       "featureId": "ext.materialGates",
       "where": "gate=dtColor",
       "expect": "not-green",
@@ -201,11 +196,6 @@
       "mutant": "specular-ignored",
       "expect": "missed",
       "reason": "Engine ignores KHR_materials_retroreflection (no handler in GLTFLoader.js, MeshPhysicalMaterial has no retroreflection lobe), so the mutant (KHR_materials_specular removed from the retroreflective dielectric) looks exactly like the real asset: a dark core swatch either way."
-    },
-    {
-      "test": "Interactivity_Semantics_Edge_01",
-      "expect": "red",
-      "reason": "@gltfi/runtime resolves a template parameter with the raw socket id: `/nodes/[my~1index]/translation` looks for an input `my~1index` and `[a~0b]` for `a~0b`, although the ids are `my/index` and `a~b` (spec l.3893-4021: ~1 stands for / and ~0 for ~). The pointer/get nodes are invalid for it and the cell stays red."
     },
     {
       "featureId": "lit.normalGate",
@@ -517,13 +507,20 @@
       "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the collapsed decoy positions) and the red X stays visible. The control cells under the EXT_meshopt_compression name (codec=meshoptExt, v0 bitstream) pass: morph deltas and skin attributes decode like POSITION."
     },
     {
-      "test": "Interactivity_Audit_01",
-      "expect": "red",
-      "reason": "Cell 'variable/set simultaneous assignment' is red: @gltfi/three-adapter runs @gltfi/runtime 0.3.0, whose variable/set evaluates and assigns one variable after the other (dist/index.js `case \"variable/set\"`: getInput then runtime.variables[i] = ... inside the loop), so a swap a = b, b = a in one node reads the already assigned a. Spec l.3754-3760: evaluate ALL input values, then assign. It is the sixth entry of KNOWN_INTERPRETER_DEVIATIONS (tests/interactivity.test.ts, added by the B11 audit); every other interactivity.audit cell passes."
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "get-invalid@all-01",
+      "expect": "missed",
+      "reason": "three.js r180 GLTFLoader: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
     },
     {
       "featureId": "interactivity.ptr.dispersion",
-      "mutant": "*",
+      "mutant": "set-ignored@all-01",
+      "expect": "missed",
+      "reason": "three.js r180 GLTFLoader: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
+    },
+    {
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "set-wrong-property@all-01",
       "expect": "missed",
       "reason": "three.js r180 GLTFLoader: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
     }
@@ -1106,7 +1103,19 @@
     },
     {
       "featureId": "interactivity.ptr.dispersion",
-      "mutant": "*",
+      "mutant": "get-invalid@all-01",
+      "expect": "missed",
+      "reason": "Babylon.js 9.38.1: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
+    },
+    {
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "set-ignored@all-01",
+      "expect": "missed",
+      "reason": "Babylon.js 9.38.1: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
+    },
+    {
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "set-wrong-property@all-01",
       "expect": "missed",
       "reason": "Babylon.js 9.38.1: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
     }
@@ -1530,7 +1539,19 @@
     },
     {
       "featureId": "interactivity.ptr.dispersion",
-      "mutant": "*",
+      "mutant": "get-invalid@all-01",
+      "expect": "missed",
+      "reason": "Khronos glTF Sample Renderer 1.2.0: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
+    },
+    {
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "set-ignored@all-01",
+      "expect": "missed",
+      "reason": "Khronos glTF Sample Renderer 1.2.0: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
+    },
+    {
+      "featureId": "interactivity.ptr.dispersion",
+      "mutant": "set-wrong-property@all-01",
       "expect": "missed",
       "reason": "Khronos glTF Sample Renderer 1.2.0: the dispersion pointer cell is the one material-extension pointer left as a comparePair (src/features/interactivity/ptr/gateTables.ts coverNotes): KHR_materials_dispersion only spreads the red and blue channels of refracted light by an engine-approximated amount, so the test and reference swatches of the pair look the same whether the graph's pointer/set ran, was ignored or hit another property. The mutants therefore cannot be told apart from the real asset in any engine; the item stays weak in the coverage matrix. Not an engine bug."
     },

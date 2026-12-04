@@ -224,9 +224,9 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 
 Each item is in [docs/interactivity-notes.md](docs/interactivity-notes.md) and `expected-failures.json`. The same work
 found and fixed deviations in our own interpreter: the gltf-interactivity kernel and its five runtimes now match the
-spec registry and the Object Model table. Five deviations remain in @gltfi/runtime 0.3.0 (unknown input flows activate a node,
-unsupported operations run `out`, absent-array lengths, matrix-only node translation, escaped template ids); they are listed in
-`KNOWN_INTERPRETER_DEVIATIONS` and docs/interactivity-notes.md, and three.js inherits them through the adapter.
+spec registry and the Object Model table. The six later deviations this suite found (unknown input flows, unsupported
+operations, absent-array lengths, matrix-only nodes, escaped template ids, simultaneous `variable/set`) are fixed in @gltfi/runtime
+0.3.1 (gltf-interactivity f7262ac, vendored here with @gltfi/three-adapter 0.2.1); `KNOWN_INTERPRETER_DEVIATIONS` is empty.
 
 The Sample Renderer crash on morph targets whose base mesh was all zeros was first filed as our own bug (valid glTF, but degenerate triangles break its
 tangent generation) and `mesh.morphStatic` uses a non-degenerate base. KhronosGroup/glTF-Sample-Assets issue #301 says the opposite: lexaknyazev

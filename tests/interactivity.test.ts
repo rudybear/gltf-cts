@@ -8,19 +8,14 @@ import { GRAPH_DEFECTS } from "../src/features/interactivity/graphDefects";
 const errorsOf = (json: any) => ((validateExtension(json.extensions.KHR_interactivity) as any).diagnostics ?? []).filter((d: any) => d.severity === "error").length; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /**
- * Cells on which the reference interpreter (@gltfi/runtime 0.3.0) deviates from Specification.adoc. The expected values come from the
+ * Cells on which the reference interpreter (@gltfi/runtime 0.3.1) deviates from Specification.adoc. The expected values come from the
  * independent reference implementation (src/features/interactivity/ref.ts), so a failure here is either a bug in that reference or an
  * interpreter deviation; each one below was checked against the spec line. The test requires EXACTLY this set to fail (a fixed
  * interpreter turns the entry stale).
  */
 export const KNOWN_INTERPRETER_DEVIATIONS: Record<string, string> = {
-  "unconnected and unknown flow sockets": "@gltfi/runtime executeNodeFlow ignores the NAME of the input flow socket: a flow that targets an input flow the node does not have activates the node (spec l.5412-5415: the output flow is then unconnected, activating it has no effect)",
-  "unsupported operation is a no-op": "@gltfi/runtime runs `out` for an operation it does not support (executeNodeFlow default branch); spec l.339-346: the output flows of an unsupported operation are never activated",
-  "length pointers of absent arrays": "@gltfi/runtime reports isValid = false for /skins.length and /animations.length of an asset without skins / animations; ObjectModel.adoc l.260: the length is zero",
-  "node with a static matrix": "@gltfi/runtime reads /nodes/{}/translation of a node that only has `matrix` as (0, 0, 0); ObjectModel.adoc l.198, l.205: the translation is the first three values of the matrix's last column",
-  "pointer template escapes in socket ids": "@gltfi/runtime resolves a template parameter with the raw (not decoded) socket id: `[my~1index]` looks for an input `my~1index` although the id is `my/index` (spec l.3893-4021, ~1 -> / and ~0 -> ~)",
-  // found by interactivity.audit (docs/gap-audit.md B11); the five entries above are unchanged
-  "variable/set simultaneous assignment": "@gltfi/runtime variable/set evaluates and assigns one variable after the other (index.js `case \"variable/set\"`: getInput then runtime.variables[i] = ... inside the loop), so a swap a = b, b = a in ONE node reads the already assigned a; spec l.3754-3760: evaluate ALL input values, then assign",
+  // empty since @gltfi/runtime 0.3.1 (gltf-interactivity f7262ac fixed the six deviations this suite found: input flow socket names,
+  // unsupported operations, absent-array lengths, matrix-only nodes, escaped template ids, simultaneous variable/set)
 };
 
 describe("KHR_interactivity assets: headless judge (reference interpreter @gltfi/runtime)", () => {

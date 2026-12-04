@@ -8,8 +8,8 @@ overrides:
   '@gltfi/kernel': file:vendor/gltfi-kernel-0.0.1.tgz
   '@gltfi/ir': file:vendor/gltfi-ir-0.0.1.tgz
   '@gltfi/verify': file:vendor/gltfi-verify-0.0.1.tgz
-  '@gltfi/runtime': file:vendor/gltfi-runtime-0.3.0.tgz
-  '@gltfi/three-adapter': file:vendor/gltfi-three-adapter-0.2.0.tgz
+  '@gltfi/runtime': file:vendor/gltfi-runtime-0.3.1.tgz
+  '@gltfi/three-adapter': file:vendor/gltfi-three-adapter-0.2.1.tgz
   '@gltfi/parse-ts': file:vendor/gltfi-parse-ts-0.0.1.tgz
 
 patchedDependencies:
@@ -54,11 +54,11 @@ importers:
         specifier: file:vendor/gltfi-parse-ts-0.0.1.tgz
         version: file:vendor/gltfi-parse-ts-0.0.1.tgz
       '@gltfi/runtime':
-        specifier: file:vendor/gltfi-runtime-0.3.0.tgz
-        version: file:vendor/gltfi-runtime-0.3.0.tgz
+        specifier: file:vendor/gltfi-runtime-0.3.1.tgz
+        version: file:vendor/gltfi-runtime-0.3.1.tgz
       '@gltfi/three-adapter':
-        specifier: file:vendor/gltfi-three-adapter-0.2.0.tgz
-        version: file:vendor/gltfi-three-adapter-0.2.0.tgz(three@0.180.0)
+        specifier: file:vendor/gltfi-three-adapter-0.2.1.tgz
+        version: file:vendor/gltfi-three-adapter-0.2.1.tgz(three@0.180.0)
       '@gltfi/verify':
         specifier: file:vendor/gltfi-verify-0.0.1.tgz
         version: file:vendor/gltfi-verify-0.0.1.tgz
@@ -419,24 +419,24 @@ packages:
     os: [win32]
 
   '@gltfi/ir@file:vendor/gltfi-ir-0.0.1.tgz':
-    resolution: {integrity: sha512-/1hYFsEVwTkd7S68cosdQrei+El38VqrQLzRi4ATKkD4MO9/oX2Y3KBO6FsG10F5F3uLmvxU2qGw/Im04UBC8w==, tarball: file:vendor/gltfi-ir-0.0.1.tgz}
+    resolution: {integrity: sha512-W1GVsa4khttYr8azRnJbN8W+B8TDsZ9dBaKrVjL2MLq4cA68koisin0omRWLDfUm182xaHbudxI51i631yfKbw==, tarball: file:vendor/gltfi-ir-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/kernel@file:vendor/gltfi-kernel-0.0.1.tgz':
-    resolution: {integrity: sha512-M9xI0VBXqW9lGNNU/3kS6tJ73D2ZlGj0cEMWd6NBPMMDFKPNZLFB6qr/0mCG2UlBTa2bFK9kZT9WMS84V8RWCA==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
+    resolution: {integrity: sha512-85VS1GbAFBEXqEMYDVWHvHig12tSGIyzTuX4fxoWQelYBK036y6tMGzPb8StXFYKN4uFglltpEaaoAL5k8EdUQ==, tarball: file:vendor/gltfi-kernel-0.0.1.tgz}
     version: 0.0.1
 
   '@gltfi/parse-ts@file:vendor/gltfi-parse-ts-0.0.1.tgz':
     resolution: {integrity: sha512-wCSgrCcHA1A01ZPwkJzI9c7lu+GCFDCr0fsyITNyE/Huf94RnbO4RrBDAjVbkY+mknHIE94VZznNVLSIPGG2mw==, tarball: file:vendor/gltfi-parse-ts-0.0.1.tgz}
     version: 0.0.1
 
-  '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.0.tgz':
-    resolution: {integrity: sha512-i9LtnAWUHRGBJXQ1QEiO73i9aldzZ01dkVnMZvOKl+hVpOx4v3owNuK4UOTiDMBGZpamIiq7MqSf7B6Ya/41Xg==, tarball: file:vendor/gltfi-runtime-0.3.0.tgz}
-    version: 0.3.0
+  '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.1.tgz':
+    resolution: {integrity: sha512-te6a/5FRJ4l47DnfEIpvxiDwapwG1lvdHd0vf99q7KHm7ayghYLCs4HEjQMaeQ8nDA59ZySkqYK+sTnmXXF2Zg==, tarball: file:vendor/gltfi-runtime-0.3.1.tgz}
+    version: 0.3.1
 
-  '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.0.tgz':
-    resolution: {integrity: sha512-dclMUsQd8CqZP0LQ90CvVadL4XaYpzVwZ7M+c6ouo1hlyaLjVMWU/zsE/4HLylPUss+aGkfgIpKxc/A+CFYPuA==, tarball: file:vendor/gltfi-three-adapter-0.2.0.tgz}
-    version: 0.2.0
+  '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.1.tgz':
+    resolution: {integrity: sha512-IJFCMdB19qmxsbimsuGMd41Eh50ifHcVSpDFW3m4tp62n0USpgaS/RLyr+aVsjBC3XATxK1dGhGHid824x+KKg==, tarball: file:vendor/gltfi-three-adapter-0.2.1.tgz}
+    version: 0.2.1
     engines: {node: '>=18'}
     peerDependencies:
       three: '>=0.180.0'
@@ -1478,11 +1478,11 @@ snapshots:
       '@gltfi/kernel': file:vendor/gltfi-kernel-0.0.1.tgz
       ts-morph: 23.0.0
 
-  '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.0.tgz': {}
+  '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.1.tgz': {}
 
-  '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.0.tgz(three@0.180.0)':
+  '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.1.tgz(three@0.180.0)':
     dependencies:
-      '@gltfi/runtime': file:vendor/gltfi-runtime-0.3.0.tgz
+      '@gltfi/runtime': file:vendor/gltfi-runtime-0.3.1.tgz
       three: 0.180.0
 
   '@gltfi/verify@file:vendor/gltfi-verify-0.0.1.tgz':

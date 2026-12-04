@@ -46,6 +46,8 @@ Every one of the 164 `KHR_interactivity/pointer:<template>` ids is claimed by a 
 
 ### Interpreter deviations found in part 2 (`KNOWN_INTERPRETER_DEVIATIONS`, @gltfi/runtime 0.3.0 from monorepo 8c43833)
 
+> **Fixed (2026-12-04):** every deviation in this section is fixed in `@gltfi/runtime` 0.3.1 (gltf-interactivity f7262ac), vendored with `@gltfi/three-adapter` 0.2.1. Kept for the record.
+
 | cell | deviation | spec |
 | --- | --- | --- |
 | `/nodes/{}/matrix`, `/materials/{}/doubleSided` | pointer/set of a read-only property succeeds (the interpreter's setPointerValue only refuses `.length` and `globalMatrix`) | l.4129-4131 |
@@ -79,6 +81,8 @@ Part 3 claims the cross-cutting behaviours of the specification (`src/coverage/e
 `custom-event-values-reset` (needs an external environment that originates the event), `dynamic-limits-err-flow` (limits are implementation-defined; an engine may report them as unlimited), `animation-conflicting-targets-undefined` and `pointer-set-invalid-value-undefined` (the spec leaves the result undefined), `graph-selection`, `graph-limits-reject`, `empty-arrays-omitted`, `custom-type-extension` (already n/a in Part 2). `graph.type.signature=custom` stays not covered (a custom type needs another extension). Weak by nature: `active-camera-nan-when-unavailable` (the cells accept NaN or a consistent camera: whether the host provides one is not defined), `pointer-animated-state-first`, `pointer-interpolate-slerp-quaternion` (a 90 degree slerp and its normalised lerp differ by less than the tolerance of the cell), `config-int-array-sockets`, `select-same-type`, `flow/multiGate` `isRandom`, `debug/log`, `math/select#ref`, `math/switch#ref`. The pair cells of the material extensions (`Interactivity_Ptr_Pbr` ... `Lights`) judge with `comparePair`, which is not a self-verifying oracle in the coverage rules; converting them to check plates is future work.
 
 ### Reference interpreter deviations found in Part 3 (@gltfi/runtime 0.3.0; vendored, not patched)
+
+> **Fixed (2026-12-04):** every deviation in this section is fixed in `@gltfi/runtime` 0.3.1 (gltf-interactivity f7262ac), vendored with `@gltfi/three-adapter` 0.2.1. Kept for the record.
 
 All five are entries of `KNOWN_INTERPRETER_DEVIATIONS`, and they reproduce in three.js (`@gltfi/three-adapter` runs the same interpreter; see `expected-failures.json`):
 
@@ -158,7 +162,7 @@ Not implemented: custom-event delivery order of `event/send` versus its receiver
 
 ### Findings of the audit cells (each an entry of `expected-failures.json`; asset checked against the spec and the reference interpreter first)
 
-- **Reference interpreter (`@gltfi/runtime` 0.3.0): `variable/set` assigns one variable at a time** (`dist/index.js` `case "variable/set"`: `getInput` then `runtime.variables[i] = ...` inside the loop). A swap `a = b, b = a` in one node reads the already assigned `a` (spec l.3754-3760: evaluate ALL input values, then assign). Sixth entry of `KNOWN_INTERPRETER_DEVIATIONS` (the five earlier entries are unchanged); three.js (`@gltfi/three-adapter`) is red for the same reason, the Sample Renderer and Babylon.js pass.
+- **Reference interpreter (`@gltfi/runtime` 0.3.0): `variable/set` assigns one variable at a time** (`dist/index.js` `case "variable/set"`: `getInput` then `runtime.variables[i] = ...` inside the loop). A swap `a = b, b = a` in one node reads the already assigned `a` (spec l.3754-3760: evaluate ALL input values, then assign). Fixed in `@gltfi/runtime` 0.3.1 (gltf-interactivity f7262ac); three.js (`@gltfi/three-adapter` 0.2.1) passes now, as do the Sample Renderer and Babylon.js.
 - **Babylon.js 9.38.1: `variable/interpolate` of float4 (no slerp), float2x2, float3x3 and float4x4 variables** is red (float2 and float3 pass). `declarationMapper.js` l.1502-1509 gives the interpolation block an `animationType` only for `useSlerp`, and `getAnimationTypeByFlowGraphType` (`flowGraphRichTypes.pure.js` l.162-181) has no case for Vector4, Matrix2D or Matrix3D (animation type 0, a number); float4x4 is not isolated further.
 - **Sample Renderer 1.2.0** exposes no `/extensions/KHR_interactivity/limits/*` pointer (`gltf-viewer.module.js` registers events, delays and animations only), so the delay-limit cell is vacuously green there; the animation cells of `interactivity.audit.anim` are red like the existing `animation/start` cells (not isolated).
 - **Babylon.js animation cells are order dependent** (harness / page state, not the asset): the four `interactivity.audit.anim` cells pass when rendered alone or after assets without interpolation, and the `animation/start` cells go red when an earlier asset ran a `variable/interpolate` or `pointer/interpolate` in the same page (bisected with the audit cells). The existing red `animation/start` cells of `Interactivity_Ptr_Animation_01` (which follows `Interactivity_Ptr_Interpolate_01`) may have the same cause; worth checking before blaming the FlowGraph animation blocks. `Interactivity_AuditAnim_01` has an `expected-failures.json` entry for it.
