@@ -31,12 +31,6 @@
       "reason": "The JPEG's Exif Orientation tag (spec l.2535: Exif data SHOULD be ignored; the texel (0, 0) of the stored image is the texture's top-left corner) is applied, so the 4-tile atlas arrives rotated / mirrored and the window shows a red X tile. Verified on our asset: the same JPEG re-encoded with the pre-rotated pixels and no Exif segment shows the check, and embedded ICC / gAMA / cHRM data is ignored by this engine (the colour-data cells pass). Decode path: GLTFLoader.js l.2682 builds an ImageBitmapLoader; node_modules/three/src/loaders/ImageBitmapLoader.js l.67 (options = { premultiplyAlpha: 'none' }) and l.173 (createImageBitmap(blob, Object.assign(scope.options, { colorSpaceConversion: 'none' }))) never set imageOrientation: 'none', so the browser default 'from-image' applies the Exif orientation."
     },
     {
-      "featureId": "ext.textureTransformSlots",
-      "where": "transform=all",
-      "expect": "red",
-      "reason": "Same root cause as ext.textureTransform transform=all (Matrix3.setUvTransform builds translation * scale * rotation, not translation * rotation * scale as KHR_texture_transform l.27-45 specifies; rotation with a NON-uniform scale samples the wrong texel). It shows on every slot: the normal, occlusion, metallicRoughness and transmission textures are transformed too, with the same wrong matrix. offset / rotation90 / specExample pass on all four slots."
-    },
-    {
       "featureId": "mesh.morphStatic",
       "where": "attribute=TEXCOORD_0;weightsOn=mesh",
       "expect": "red",
@@ -47,12 +41,6 @@
       "where": "attribute=TEXCOORD_0;weightsOn=node,both",
       "expect": "load-error",
       "reason": "Same limitation: the geometry has no morph targets, but the loader then assigns node.weights to mesh.morphTargetInfluences, which is undefined: TypeError 'Cannot set properties of undefined (setting 0)'. The whole asset fails to load, and so does the Mesh_Morph sheet (it contains these cells)."
-    },
-    {
-      "featureId": "camera.pose",
-      "where": "pose=scaledParent",
-      "expect": "not-green",
-      "reason": "three.js builds the camera's view matrix as the inverse of camera.matrixWorld, which includes the (non-uniform) scale of the camera's ancestors. The spec derives the view matrix from the rotation and translation of the node's global matrix only (Specification.adoc 'Cameras', 3001), so the scale must not reach the view. The picture is stretched, the tile frames miss their sample points."
     },
     {
       "featureId": "camera.clipping",
@@ -98,12 +86,6 @@
       "test": "Interactivity_Event_01",
       "expect": "red",
       "reason": "'selectable=false ancestor': the adapter's Picker (@gltfi/three-adapter) selects a child whose own selectable is true although its parent has selectable = false (KHR_node_selectability README 'Extending Nodes': false applies to the whole subtree); the other event cells pass"
-    },
-    {
-      "featureId": "ext.textureTransform",
-      "where": "transform=all",
-      "expect": "red",
-      "reason": "GLTFLoader (KHR_texture_transform) hands offset / rotation / scale to Texture.offset / .rotation / .repeat, and three.js builds its uv matrix as translation * scale * rotation (Matrix3.setUvTransform), not translation * rotation * scale as the extension specifies. With rotation and a NON-uniform scale the two orders differ, so the quad samples red X tiles. Pure rotation, pure scale and offset cases pass."
     },
     {
       "featureId": "ext.retroreflection",
@@ -165,13 +147,6 @@
       "test": "*",
       "expect": "fail",
       "reason": "three.js 0.180 GLTFLoader has no KHR_node_visibility support (no plugin in the loader, nothing in site/preview.ts): every node is drawn, the red X decoys of the hidden nodes cover the check. Babylon.js and the Khronos Sample Renderer honour the extension."
-    },
-    {
-      "featureId": "ext.meshopt",
-      "where": "namespace=KHR;form=optional,required",
-      "test": "*",
-      "expect": "fail",
-      "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression, EXT_MESHOPT_COMPRESSION): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the decoy, or the data-less placeholder buffer of the required form) and the red X stays visible. (form=fallback cells, whose parent views hold the real data, pass: that is the spec's fallback path working.) Control: the same v0 baseline assets under the EXT_meshopt_compression name (namespace=EXT) pass, so the asset, the local decoder wiring and the decoder are right. Independent of the namespace the bundled meshopt_decoder (meshoptimizer 0.22) cannot decode the v1 bitstream (header 0xa1: \"Malformed buffer data: -1\") nor the COLOR filter, which KHR_meshopt_compression added."
     },
     {
       "featureId": "ext.gaussianSplatting",
@@ -499,12 +474,6 @@
       "where": "target=weightElements,matrixTranslation,negScalePointer",
       "expect": "red",
       "reason": "three.js r180 GLTFLoader has no KHR_animation_pointer support: loadAnimation skips every channel without target.node, so the weights element / matrix-node translation / scale pointers never animate. The check plate stays at its displaced rest pose and the X shows (the plain-channel control negScalePlain passes)."
-    },
-    {
-      "featureId": "ext.compressedMorphSkin",
-      "where": "codec=meshopt",
-      "expect": "red",
-      "reason": "three.js r180 GLTFLoader implements EXT_meshopt_compression only (GLTFMeshoptCompression): the KHR_meshopt_compression release candidate is not read, so every compressed view is read from its parent view (the collapsed decoy positions) and the red X stays visible. The control cells under the EXT_meshopt_compression name (codec=meshoptExt, v0 bitstream) pass: morph deltas and skin attributes decode like POSITION."
     },
     {
       "featureId": "interactivity.ptr.dispersion",
