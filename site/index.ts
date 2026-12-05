@@ -130,6 +130,14 @@ function row(t: ManifestEntry): HTMLTableRowElement {
     const href = fileOf(t, f);
     if (href) links.push(...(links.length ? [dot()] : []), link(label, href));
   }
+  // the site hosts one container per test (the GLB): the separate-file / embedded forms are produced on demand by generate.html (which writes a self-contained
+  // .gltf with embedded buffers, not a .gltf + .bin folder)
+  if (t.files["glTF-Binary"] && !t.files["glTF"] && t.layout === "cell" && !t.featureId.startsWith("matrix.")) {
+    const q = new URLSearchParams({ feature: t.featureId, ...Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, String(v)])) });
+    const gen = link("glTF (generate)", `generate.html?${q}`);
+    gen.title = "Not hosted (the GLB is): generate this test in the browser and download it as an embedded .gltf";
+    links.push(...(links.length ? [dot()] : []), gen);
+  }
   if (t.metadata) links.push(...(links.length ? [dot()] : []), link("metadata", assetPath(t.metadata)));
   const primary = primaryFile(t);
   if (primary) links.push(dot(), el("button", { textContent: "JSON", title: "Show this asset's glTF JSON next to the preview", className: "linkish", onclick: () => openPreview(t, true) }));

@@ -4,11 +4,13 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import http from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildSite, siteManifest } from "../scripts/build-site";
+import { buildSite, siteManifest, siteTests } from "../scripts/build-site";
 import { createHandler } from "../src/server/handler";
 import { featuresJson } from "../src";
 import { manifestFor } from "../src/core";
 import { manifestJson, testIndexJson } from "../src/emit";
+import { assetPath } from "../src/api";
+import { getFeature } from "../src/features/registry";
 import { isPublished } from "../src/publish";
 
 let out: string;
@@ -41,24 +43,43 @@ describe("static site build", () => {
   });
 
   it("asset bytes equal what the server handler returns for the same path", async () => {
-    for (const rel of [GLB, "assets/Texture_Sampler/Texture_Sampler_03/glTF/Texture_Sampler_03.gltf", "assets/Texture_Sampler/Texture_Sampler_Sheet/glTF-Binary/Texture_Sampler_Sheet.glb", "assets/Texture_Sampler/Texture_Sampler_03/metadata.json"]) {
+    for (const rel of [GLB, "assets/Texture_Sampler/Texture_Sampler_Sheet/glTF-Binary/Texture_Sampler_Sheet.glb", "assets/Texture_Sampler/Texture_Sampler_03/metadata.json"]) {
       const disk = new Uint8Array(fs.readFileSync(path.join(out, rel)));
       expect(Buffer.compare(disk, await get(`/${rel}`)), rel).toBe(0);
     }
-    // the 1 GB Pages budget: no glTF-Embedded copy where the test has a GLB
-    expect(fs.existsSync(path.join(out, "assets/Texture_Sampler/Texture_Sampler_03/glTF-Embedded"))).toBe(false);
+    // the 1 GB Pages budget: one container per test, the GLB where it exists
+    for (const f of ["glTF-Embedded", "glTF"]) expect(fs.existsSync(path.join(out, "assets/Texture_Sampler/Texture_Sampler_03", f)), f).toBe(false);
   });
 
   it("api json equals the server's endpoints (manifest and test index: the published tests of them)", async () => {
     for (const [file, url] of [["features.json", "/api/features"], ["manifest.json", "/api/manifest.json"], ["test-index.json", "/api/test-index.json"], ["coverage.json", "/api/coverage.json"]]) {
       const served = await get(url);
       // the hosted manifest lists only the files the site serves (siteManifest drops glTF-Embedded where a GLB exists)
-      const want = file === "manifest.json" ? siteManifest(manifestJson(published)) : file === "test-index.json" ? testIndexJson(published) : served;
+      const want = file === "manifest.json" ? siteManifest(manifestJson(published)) : file === "test-index.json" ? testIndexJson(siteTests(published)) : served;
       expect(Buffer.compare(new Uint8Array(fs.readFileSync(path.join(out, "api", file))), want), file).toBe(0);
       if (file === "manifest.json") expect(JSON.parse(new TextDecoder().decode(served)).tests.length).toBeGreaterThan(published.length); // the server still lists the whole matrix
     }
     expect(Buffer.compare(featuresJson(), fs.readFileSync(path.join(out, "api/features.json")))).toBe(0);
   }, 300_000); // the handler generates the whole suite for the manifest and coverage endpoints
+});
+
+describe("one container per test (1 GB Pages budget)", () => {
+  const manifest = () => JSON.parse(fs.readFileSync(path.join(out, "api/manifest.json"), "utf8")).tests as ({ name: string; featureId: string; external?: string; files: Record<string, string> })[];
+  it("no test hosts both glTF-Binary and glTF unless its subject is the separate-file form", () => {
+    const both = manifest().filter((t) => t.files["glTF-Binary"] && t.files["glTF"]);
+    // the exception set: external-file tests (render harness loads the glTF folder) and tests covering behaviour.external-uri
+    for (const t of both) expect(t.external === "glTF" || getFeature(t.featureId)?.covers?.includes("behaviour.external-uri"), t.name).toBe(true);
+    expect(both.length).toBeLessThan(manifest().length / 10);
+    expect(manifest().some((t) => t.files["glTF-Binary"] && !t.files["glTF"])).toBe(true);
+    for (const t of manifest()) expect(t.files["glTF-Embedded"] && t.files["glTF-Binary"], t.name).toBeFalsy();
+  });
+  it("every file the manifest and the test index link exists on disk; dropped formats are not on disk", () => {
+    for (const t of manifest()) {
+      for (const f of Object.values(t.files)) expect(fs.existsSync(path.join(out, assetPath(f!))), f).toBe(true);
+    }
+    const index = JSON.parse(fs.readFileSync(path.join(out, "api/test-index.json"), "utf8")) as { name: string; variants: Record<string, string> }[];
+    for (const e of index) for (const f of Object.values(e.variants)) expect(fs.existsSync(path.join(out, assetPath(f))), f).toBe(true);
+  });
 });
 
 describe("publishing tiers", () => {
