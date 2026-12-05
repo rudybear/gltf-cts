@@ -38,3 +38,47 @@ export type Status = (typeof STATUSES)[number];
 export const STATUS_LABEL: Record<Status, string> = {
   covered: "covered", weak: "weak", partial: "partial", planned: "planned", none: "not covered", na: "n/a"
 };
+
+/** Status of one `pair: <probe template> x <writer>` of the property x writer matrix. */
+export type PairStatus = "covered" | "weak" | "na";
+export const PAIR_STATUS_LABEL: Record<PairStatus, string> = { covered: "proven", weak: "weak", na: "n/a" };
+
+export interface PairCell {
+  status: PairStatus;
+  /** Why: the writer's own reason (n/a), or what is missing (weak). */
+  reason: string;
+  /** Distinct writer mutants that change this cell (over every trigger / value class the family runs), and how many of them count as red. */
+  mutants: { total: number; red: number };
+  /** Cell tests (sheets) that contain the pair, and the trigger / value classes among them. */
+  tests: string[];
+  axes: { trigger: string; value: string }[];
+}
+
+export interface PairRow {
+  /** Probe id = Object Model template of the property. */
+  probe: string;
+  label: string;
+  cells: Record<string, PairCell>;
+}
+
+export interface PairFamily {
+  /** `matrix.material.clearcoat` */
+  id: string;
+  title: string;
+  writers: string[];
+  rows: PairRow[];
+  /** Pairs per status. */
+  counts: Record<PairStatus, number>;
+}
+
+/** The property x writer coverage dimension: `pair: <probe template> x <writer>`. Separate from the per-item percentage of the report. */
+export interface PairReport {
+  families: PairFamily[];
+  /** Pairs that are not n/a ("M"), and how many of them are proven ("N"). */
+  total: number;
+  proven: number;
+  weak: number;
+}
+
+/** Key of a pair in render-side data (`render/matrix-pairs.json`, red-evidence.json `neverRedPairs`): `<probe id>|<writer id>` inside a family. */
+export const pairKey = (probe: string, writer: string): string => `${probe}|${writer}`;

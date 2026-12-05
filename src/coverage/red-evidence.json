@@ -344,5 +344,6 @@
   "texture.sharedTexture": [
    "emissive-decoded-as-linear"
   ]
- }
+ },
+ "neverRedPairs": {}
 }

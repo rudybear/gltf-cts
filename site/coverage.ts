@@ -2,7 +2,7 @@
  * Coverage page: core glTF 2.0 + every ratified / release-candidate KHR extension + KHR_interactivity in depth,
  * joined with the CI render report when it exists.
  */
-import { SECTIONS, SECTION_LABEL, STATUSES, STATUS_LABEL, type Section, type Status } from "../src/coverage/types";
+import { PAIR_STATUS_LABEL, SECTIONS, SECTION_LABEL, STATUSES, STATUS_LABEL, pairKey, type PairFamily, type PairStatus, type Section, type Status } from "../src/coverage/types";
 import type { CoverageItem, CoverageReport, ExtensionSummary } from "../src/coverage";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -24,6 +24,10 @@ interface RenderReport {
 }
 const RENDERER_NAMES: Record<string, string> = { three: "three.js", sample: "Khronos", babylon: "Babylon.js" };
 const rname = (r: string) => RENDERER_NAMES[r] ?? r;
+
+/** `render/matrix-pairs.json` (harness/matrixPairs.ts): pass / fail counts of the real cells of a pair per engine, `<feature>|<probe>|<writer>` -> renderer -> counts; covers every sheet, hosted or not. */
+interface MatrixPairsReport { renderers: string[]; pairs: Record<string, Record<string, { pass: number; fail: number }>> }
+let matrixPairs: MatrixPairsReport | undefined;
 
 let report: CoverageReport;
 let render: RenderReport | undefined;
@@ -205,6 +209,9 @@ function summaryView(): HTMLElement {
   const s = report.summary;
   const box = el("section", {});
   box.append(el("div", { className: "kpi" }, el("b", { textContent: `${s.coveredPct}%` }), ` of ${s.testable} testable items (core + ${report.extensions.length} KHR extensions) are covered (self-verifying oracle + red-showing mutant); ${s.touchedPct}% are at least touched. ${s.items} items in total, ${s.byStatus.na} not visually testable.`));
+  const pr = report.pairs;
+  box.append(el("div", { className: "kpi", id: "pairs-kpi" }, "Matrix pairs proven: ", el("b", { textContent: `${pr.proven} / ${pr.total}` }),
+    ` (property x writer: a probe template written by a writer, with a mutant that shows a red X in its own cell; ${pr.weak} weak, separate from the item percentage above). `, link("grid per family", "#matrix-pairs")));
   const cards = el("div", { className: "cards" });
   for (const sec of SECTIONS) {
     const x = report.bySection[sec];
@@ -226,6 +233,49 @@ function summaryView(): HTMLElement {
   }
   box.append(legend);
   return box;
+}
+
+// ---------------------------------------------------------------- property x writer grid
+const PAIR_GLYPH: Record<PairStatus, string> = { covered: "✓", weak: "~", na: "–" };
+
+/** Engines that fail the real cell of a pair, from the CI render (`2/5 three.js`: 2 of the pair's 5 cells fail). */
+function failingEngines(family: string, probe: string, writer: string): string[] {
+  const per = matrixPairs?.pairs[`${family}|${pairKey(probe, writer)}`];
+  return Object.entries(per ?? {}).filter(([, c]) => c.fail > 0).map(([r, c]) => `${rname(r)} ${c.fail}/${c.pass + c.fail}`);
+}
+
+function familyGrid(f: PairFamily): HTMLElement {
+  const d = el("details", { className: "area", id: `pairs-${f.id}` });
+  d.append(el("summary", {}, f.id, " ", el("span", { className: "muted", textContent: `(${f.rows.length} probes x ${f.writers.length} writers, ${f.counts.covered} proven, ${f.counts.weak} weak, ${f.counts.na} n/a)` })));
+  const table = el("table", { className: "cov pairs" });
+  const head = el("tr", {}, el("th", { textContent: "property (probe template)" }));
+  for (const w of f.writers) head.append(el("th", { textContent: w }));
+  table.append(el("thead", {}, head));
+  const body = el("tbody");
+  for (const r of f.rows) {
+    const tr = el("tr", {}, el("td", {}, el("code", { textContent: r.probe, title: r.label })));
+    for (const w of f.writers) {
+      const c = r.cells[w];
+      const fails = failingEngines(f.id, r.probe, w);
+      const td = el("td", { className: "pair" }, el("span", { className: `chip s-${c.status === "covered" ? "covered" : c.status === "weak" ? "weak" : "na"}`, textContent: `${PAIR_GLYPH[c.status]} ${PAIR_STATUS_LABEL[c.status]}`, title: `${r.probe} x ${w}: ${c.reason}${c.mutants.total ? `; ${c.mutants.red} of ${c.mutants.total} mutants show red` : ""}${c.tests.length ? `; tests ${c.tests.join(", ")}` : ""}` }));
+      td.dataset.status = c.status;
+      if (fails.length) td.append(el("div", { className: "why bad-cell", textContent: `fails: ${fails.join(", ")}`, title: "engines whose real cell for this pair fails in the CI render (counts: failing cells of the pair's trigger / value variants)" }));
+      tr.append(td);
+    }
+    body.append(tr);
+  }
+  table.append(body);
+  d.append(table);
+  return d;
+}
+
+function pairGrid(): HTMLElement {
+  const pr = report.pairs;
+  const sec = el("details", { className: "section", id: "matrix-pairs", open: Boolean(location.hash.startsWith("#pairs-") || location.hash === "#matrix-pairs") });
+  sec.append(el("summary", {}, el("h2", {}, "Property x writer matrix ", el("span", { className: "muted", textContent: `${pr.proven} / ${pr.total} pairs proven` }))));
+  sec.append(el("p", { className: "muted pad", textContent: `Rows are the Object Model templates of a family, columns the writers (static asset, KHR_animation_pointer interpolations, KHR_interactivity writers). proven = a writer mutant changes the cell and shows a red X (same rule as the item coverage, never claimed without render evidence); weak = built, but no mutant is known to show red; n/a = the writer cannot drive the property.${matrixPairs ? ` Engine failures are the real cells of the CI render (${matrixPairs.renderers.map(rname).join(", ")}), hosted or not.` : " No matrix-pairs.json next to this page, so no engine failures."}` }));
+  for (const f of pr.families) sec.append(familyGrid(f));
+  return sec;
 }
 
 // ---------------------------------------------------------------- extension summary table and support matrix
@@ -471,7 +521,7 @@ function draw(): void {
   const items = report.items.filter(visible);
   const focus = document.activeElement?.id;
   root.replaceChildren(
-    summaryView(), extensionTable(), supportMatrix(), toolbar(),
+    summaryView(), extensionTable(), supportMatrix(), pairGrid(), toolbar(),
     el("p", { className: "muted", textContent: `${items.length} of ${report.items.length} items shown${render ? "; renderer columns: passing real cell renders over the tests that exercise the item" : "; no render report next to this page, so no renderer columns"}.` }),
     filter.view === "heat" ? heatView(items) : tableView(items)
   );
@@ -494,6 +544,7 @@ async function main(): Promise<void> {
     if (!m) real.set(r.renderer, (m = new Map()));
     m.set(r.test, r.status);
   }
+  matrixPairs = await fetch("render/matrix-pairs.json").then((r) => (r.ok ? (r.json() as Promise<MatrixPairsReport>) : undefined), () => undefined);
   report = await fetch("api/coverage.json").then((r) => r.json() as Promise<CoverageReport>);
   nodeLine = new Map(report.items.filter((i) => i.kind === "node").map((i) => [String(i.meta?.op), specLine(i.schema)]));
   draw();
