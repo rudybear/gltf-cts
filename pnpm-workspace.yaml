@@ -9,7 +9,7 @@ overrides:
   "@gltfi/kernel": "file:vendor/gltfi-kernel-0.0.1.tgz"
   "@gltfi/ir": "file:vendor/gltfi-ir-0.0.1.tgz"
   "@gltfi/verify": "file:vendor/gltfi-verify-0.0.1.tgz"
-  "@gltfi/runtime": "file:vendor/gltfi-runtime-0.3.2.tgz"
+  "@gltfi/runtime": "file:vendor/gltfi-runtime-0.3.3.tgz"
   "@gltfi/three-adapter": "file:vendor/gltfi-three-adapter-0.2.3.tgz"
   "@gltfi/parse-ts": "file:vendor/gltfi-parse-ts-0.0.1.tgz"
 patchedDependencies:

@@ -8,7 +8,7 @@ overrides:
   '@gltfi/kernel': file:vendor/gltfi-kernel-0.0.1.tgz
   '@gltfi/ir': file:vendor/gltfi-ir-0.0.1.tgz
   '@gltfi/verify': file:vendor/gltfi-verify-0.0.1.tgz
-  '@gltfi/runtime': file:vendor/gltfi-runtime-0.3.2.tgz
+  '@gltfi/runtime': file:vendor/gltfi-runtime-0.3.3.tgz
   '@gltfi/three-adapter': file:vendor/gltfi-three-adapter-0.2.3.tgz
   '@gltfi/parse-ts': file:vendor/gltfi-parse-ts-0.0.1.tgz
 
@@ -54,8 +54,8 @@ importers:
         specifier: file:vendor/gltfi-parse-ts-0.0.1.tgz
         version: file:vendor/gltfi-parse-ts-0.0.1.tgz
       '@gltfi/runtime':
-        specifier: file:vendor/gltfi-runtime-0.3.2.tgz
-        version: file:vendor/gltfi-runtime-0.3.2.tgz
+        specifier: file:vendor/gltfi-runtime-0.3.3.tgz
+        version: file:vendor/gltfi-runtime-0.3.3.tgz
       '@gltfi/three-adapter':
         specifier: file:vendor/gltfi-three-adapter-0.2.3.tgz
         version: file:vendor/gltfi-three-adapter-0.2.3.tgz(three@0.187.0)
@@ -430,9 +430,9 @@ packages:
     resolution: {integrity: sha512-wCSgrCcHA1A01ZPwkJzI9c7lu+GCFDCr0fsyITNyE/Huf94RnbO4RrBDAjVbkY+mknHIE94VZznNVLSIPGG2mw==, tarball: file:vendor/gltfi-parse-ts-0.0.1.tgz}
     version: 0.0.1
 
-  '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.2.tgz':
-    resolution: {integrity: sha512-QXn8kFC6Tnl3tkZdEg8itlfX1hVIjKU2k1IY5eNEJ6jAj2ZaHYS+AkA3RteiLi5DQh/+QQejL/NNv3FT2k5RAQ==, tarball: file:vendor/gltfi-runtime-0.3.2.tgz}
-    version: 0.3.2
+  '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.3.tgz':
+    resolution: {integrity: sha512-WcKh5fensEIyCq1oLkSaKabFIIG2IR5MrSF6n0Bcts7p6fgWUae3CSi4WAbkHJr0zi36qKMvvUpUijk18OyfFw==, tarball: file:vendor/gltfi-runtime-0.3.3.tgz}
+    version: 0.3.3
 
   '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.3.tgz':
     resolution: {integrity: sha512-bWriL2teDVPHu/9HyctTZeXwHAASqTZ0OXtcTy6t1fBVR9Xgcm2HtyQPmFqcJB4fyKF7hGwcoJQreou7wWKmNQ==, tarball: file:vendor/gltfi-three-adapter-0.2.3.tgz}
@@ -1475,11 +1475,11 @@ snapshots:
       '@gltfi/kernel': file:vendor/gltfi-kernel-0.0.1.tgz
       ts-morph: 23.0.0
 
-  '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.2.tgz': {}
+  '@gltfi/runtime@file:vendor/gltfi-runtime-0.3.3.tgz': {}
 
   '@gltfi/three-adapter@file:vendor/gltfi-three-adapter-0.2.3.tgz(three@0.187.0)':
     dependencies:
-      '@gltfi/runtime': file:vendor/gltfi-runtime-0.3.2.tgz
+      '@gltfi/runtime': file:vendor/gltfi-runtime-0.3.3.tgz
       three: 0.187.0
 
   '@gltfi/verify@file:vendor/gltfi-verify-0.0.1.tgz':

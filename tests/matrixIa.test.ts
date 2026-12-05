@@ -22,8 +22,6 @@ function judge(plan: TestPlan, mutate?: (json: any) => void) { // eslint-disable
   const cells = json.extras.gltfCts.cells as { probe: string; pointer: string; V: unknown; sig: string }[];
   return { spec, json, outcomes: cells.map((c) => ({ probe: c.probe, passed: (res.vars.get(`TestResult_HasPassed_${c.probe}`) as boolean[] | undefined)?.[0] === true, written: same(res.writes.get(c.pointer), c.V) })) };
 }
-/** The reference runtime treats every pointer that ends in `/rotation` as a quaternion in pointer/interpolate (index.js `isQuaternion: /\/rotation$/`): a KHR_texture_transform rotation (a float) is not interpolated. Own-library bug, reported to the owner. */
-const RUNTIME_TT_ROTATION_BUG = (plan: TestPlan, probe: string): boolean => plan.params.writer === "ia.interpolate" && plan.params.value === "typical" && probe.endsWith("/KHR_texture_transform/rotation");
 
 describe("interactivity writers: validity and axes", () => {
   it("the four ia writers exist with their triggers and value classes; every trigger and value class is used by some writer", () => {
@@ -103,7 +101,7 @@ describe("interactivity writers: every sheet judged by the reference interpreter
     it(`${f.id}: every cell of every ia sheet passes its own checks and ends with V in the property`, () => {
       for (const plan of iaPlans(f.id)) {
         const { outcomes } = judge(plan);
-        for (const o of outcomes) if (!RUNTIME_TT_ROTATION_BUG(plan, o.probe)) expect(o, `${plan.name} ${plan.params.writer}/${plan.params.trigger}/${plan.params.value} ${o.probe}`).toEqual({ probe: o.probe, passed: true, written: true });
+        for (const o of outcomes) expect(o, `${plan.name} ${plan.params.writer}/${plan.params.trigger}/${plan.params.value} ${o.probe}`).toEqual({ probe: o.probe, passed: true, written: true });
       }
     });
   }
