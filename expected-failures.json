@@ -80,7 +80,8 @@
     {
       "featureId": "khr.diffuseTransmission",
       "expect": "not-green",
-      "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its grey base colour instead of the transmitted colour. Our assets are fine: the Khronos Sample Renderer and Babylon.js render the same plates correctly."
+      "reason": "three r180's GLTFLoader has no handler for KHR_materials_diffuse_transmission (node_modules/three/examples/jsm/loaders/GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension is ignored and every plate keeps its grey base colour instead of the transmitted colour. Our assets are fine: the Khronos Sample Renderer and Babylon.js render the same plates correctly. The property=override cell (Material_DiffuseTransmission_06) is NOT covered: it passes deterministically (three consecutive local renders and two CI runs), because KHR_materials_transmission overrides diffuse transmission (README l.338), so ignoring the extension is the correct result and the pair (extension present vs absent) is equal (diff 0).",
+      "where": "property=factor,texture,color,volume,texCoord"
     },
     {
       "test": "Interactivity_Event_01",
@@ -181,9 +182,8 @@
     {
       "featureId": "mesh.instancing",
       "test": "Mesh_Instancing_05",
-      "mutant": "*",
       "expect": "load-error",
-      "reason": "GLTFLoader marks a mesh definition as a SkinnedMesh when ANY node that uses it has a skin (node_modules/three/examples/jsm/loaders/GLTFLoader.js:2815-2820, _markDefs); the instance on the node WITHOUT skin is then a SkinnedMesh that is never bound to a skeleton (bind() runs only for nodes with a skin, l.4300-4309). The renderer's frustum test calls SkinnedMesh.computeBoundingSphere -> applyBoneTransform and throws 'Cannot read properties of undefined (reading bones)' (src/objects/SkinnedMesh.js:337; reproduced with Frustum.intersectsObject on an unbound SkinnedMesh). Spec l.2176 / l.2205: one mesh may be skinned on one node and rigid on another."
+      "reason": "GLTFLoader marks a mesh definition as a SkinnedMesh when ANY node that uses it has a skin (node_modules/three/examples/jsm/loaders/GLTFLoader.js:2815-2820, _markDefs); the instance on the node WITHOUT skin is then a SkinnedMesh that is never bound to a skeleton (bind() runs only for nodes with a skin, l.4300-4309). The renderer's frustum test calls SkinnedMesh.computeBoundingSphere -> applyBoneTransform and throws 'Cannot read properties of undefined (reading bones)' (src/objects/SkinnedMesh.js:337; reproduced with Frustum.intersectsObject on an unbound SkinnedMesh). Spec l.2176 / l.2205: one mesh may be skinned on one node and rigid on another. Narrowed to the real render 2026-12-05: the mutants of this test are caught in three consecutive local renders and in two CI runs (they showed as unexpected passes)."
     },
     {
       "featureId": "mesh.instancing",
@@ -195,16 +195,14 @@
     {
       "featureId": "skin.meshNode",
       "test": "Skin_MeshNode_05",
-      "mutant": "*",
       "expect": "red",
-      "reason": "A zero-scale skinned mesh node (or ancestor) is not drawn. In the default 'attached' bind mode SkinnedMesh.updateMatrixWorld sets bindMatrixInverse = inverse(matrixWorld) every frame (node_modules/three/src/objects/SkinnedMesh.js:292-294; GLTFLoader.js:4306-4309 binds with an identity bind matrix), the vertex shader multiplies every skinned vertex by it (src/renderers/shaders/ShaderChunk/skinning_vertex.glsl.js:12), and Matrix4.invert returns the all-zero matrix for a singular matrix (src/math/Matrix4.js:734). The skin matrices are fine; the spec says a skinned mesh must not be culled for zero node scale unless every joint is scaled to zero (l.993) and that the node transform is ignored (l.2261)."
+      "reason": "A zero-scale skinned mesh node (or ancestor) is not drawn. In the default 'attached' bind mode SkinnedMesh.updateMatrixWorld sets bindMatrixInverse = inverse(matrixWorld) every frame (node_modules/three/src/objects/SkinnedMesh.js:292-294; GLTFLoader.js:4306-4309 binds with an identity bind matrix), the vertex shader multiplies every skinned vertex by it (src/renderers/shaders/ShaderChunk/skinning_vertex.glsl.js:12), and Matrix4.invert returns the all-zero matrix for a singular matrix (src/math/Matrix4.js:734). The skin matrices are fine; the spec says a skinned mesh must not be culled for zero node scale unless every joint is scaled to zero (l.993) and that the node transform is ignored (l.2261). Narrowed to the real render 2026-12-05: the mutants of this test are caught in three consecutive local renders and in two CI runs (they showed as unexpected passes)."
     },
     {
       "featureId": "skin.meshNode",
       "test": "Skin_MeshNode_06",
-      "mutant": "*",
       "expect": "red",
-      "reason": "A zero-scale skinned mesh node (or ancestor) is not drawn. In the default 'attached' bind mode SkinnedMesh.updateMatrixWorld sets bindMatrixInverse = inverse(matrixWorld) every frame (node_modules/three/src/objects/SkinnedMesh.js:292-294; GLTFLoader.js:4306-4309 binds with an identity bind matrix), the vertex shader multiplies every skinned vertex by it (src/renderers/shaders/ShaderChunk/skinning_vertex.glsl.js:12), and Matrix4.invert returns the all-zero matrix for a singular matrix (src/math/Matrix4.js:734). The skin matrices are fine; the spec says a skinned mesh must not be culled for zero node scale unless every joint is scaled to zero (l.993) and that the node transform is ignored (l.2261)."
+      "reason": "A zero-scale skinned mesh node (or ancestor) is not drawn. In the default 'attached' bind mode SkinnedMesh.updateMatrixWorld sets bindMatrixInverse = inverse(matrixWorld) every frame (node_modules/three/src/objects/SkinnedMesh.js:292-294; GLTFLoader.js:4306-4309 binds with an identity bind matrix), the vertex shader multiplies every skinned vertex by it (src/renderers/shaders/ShaderChunk/skinning_vertex.glsl.js:12), and Matrix4.invert returns the all-zero matrix for a singular matrix (src/math/Matrix4.js:734). The skin matrices are fine; the spec says a skinned mesh must not be culled for zero node scale unless every joint is scaled to zero (l.993) and that the node transform is ignored (l.2261). Narrowed to the real render 2026-12-05: the mutants of this test are caught in three consecutive local renders and in two CI runs (they showed as unexpected passes)."
     },
     {
       "featureId": "skin.meshNode",
@@ -632,95 +630,18 @@
   ],
   "Babylon.js 9.38.1": [
     {
-      "featureId": "material.slotChannels",
-      "where": "slot=metallicRoughness",
-      "mutant": "ignores-texCoord",
-      "expect": "missed",
-      "reason": "Same cause as khr.transmission (thin-walled transmission): the probe is a transmissive plate without KHR_materials_volume, which Babylon.js 9.38 draws opaque, so a metal and a dielectric look alike and every mutant (the metalness read from another channel, ignored texCoord, premultiplied alpha) is indistinguishable. The real render passes only because the opaque plate happens to be the green the correct reading shows. Not worked around: adding a volume would hide the finding (the same asset with KHR_materials_volume thicknessFactor 0.02 transmits)."
-    },
-    {
-      "featureId": "material.slotChannels",
-      "where": "slot=metallicRoughness",
-      "mutant": "premultiplies-alpha",
-      "expect": "missed",
-      "reason": "Same cause as the other material.slotChannels metallicRoughness entry: thin-walled transmission is drawn opaque by Babylon.js 9.38 (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "material.slotChannels",
-      "where": "slot=metallicRoughness",
-      "mutant": "reads-red-as-metalness",
-      "expect": "missed",
-      "reason": "Same cause as the other material.slotChannels metallicRoughness entry: thin-walled transmission is drawn opaque by Babylon.js 9.38 (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "material.slotChannels",
-      "where": "slot=metallicRoughness",
-      "mutant": "reads-alpha-as-metalness",
-      "expect": "missed",
-      "reason": "Same cause as the other material.slotChannels metallicRoughness entry: thin-walled transmission is drawn opaque by Babylon.js 9.38 (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
       "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
+      "where": "slot=metallicRoughness,transmission;transform=offset;texCoord=override,overrideToZero",
       "mutant": "ignores-extension",
       "expect": "missed",
-      "reason": "Same cause as khr.transmission (thin-walled transmission): the probes of the metallicRoughness and transmission slots are transmissive plates without KHR_materials_volume, which Babylon.js 9.38 draws opaque, so every mutant looks like the real opaque green plate. The normal and occlusion slots (no transmission) are caught normally."
+      "reason": "Babylon.js 9.38.1: the ignores-extension mutant of these cells (slot=metallicRoughness / transmission with a texCoord override or transform=all) still renders like the real asset (the mutant plate is 0.97 green, 0.03 red against the 0.25 red the oracle needs). Not isolated; the same cells' other mutants and every real render are caught or pass. Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
     },
     {
       "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
-      "mutant": "rotation-clockwise",
+      "where": "slot=metallicRoughness,transmission;transform=all;texCoord=absent",
+      "mutant": "ignores-extension",
       "expect": "missed",
-      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
-      "mutant": "offset-first",
-      "expect": "missed",
-      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
-      "mutant": "scale-after-rotation",
-      "expect": "missed",
-      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
-      "mutant": "ignores-offset",
-      "expect": "missed",
-      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
-      "mutant": "ignores-rotation",
-      "expect": "missed",
-      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
-      "mutant": "ignores-scale",
-      "expect": "missed",
-      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
-      "mutant": "ignores-texCoord",
-      "expect": "missed",
-      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
-    },
-    {
-      "featureId": "ext.textureTransformSlots",
-      "where": "slot=metallicRoughness,transmission",
-      "mutant": "zero-texcoord-as-absent",
-      "expect": "missed",
-      "reason": "Same cause as the first ext.textureTransformSlots Babylon.js entry: thin-walled transmission is drawn opaque (see khr.transmission), so this mutant is indistinguishable from the real asset."
+      "reason": "Babylon.js 9.38.1: the ignores-extension mutant of these cells (slot=metallicRoughness / transmission with a texCoord override or transform=all) still renders like the real asset (the mutant plate is 0.97 green, 0.03 red against the 0.25 red the oracle needs). Not isolated; the same cells' other mutants and every real render are caught or pass. Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
     },
     {
       "featureId": "texture.embeddedColour",
@@ -771,22 +692,33 @@
     },
     {
       "featureId": "khr.transmission",
-      "mutant": "*",
-      "expect": "not-green",
-      "reason": "Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface (KHR_materials_transmission without KHR_materials_volume): the plate renders opaque white even with a uniform white environment. Isolated: the same asset with KHR_materials_volume { thicknessFactor: 0.02 } added to the test material shows the green backdrop. The extension text l.233-239 expects at least the opaque objects to be visible through a transmissive surface. The mutants' misses are consequences (the engine already behaves like the mutant)."
+      "test": "Material_Transmission_10",
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: cell property=rough (roughness-blurred transmission): the mustDiffer between the smooth reference and the rough plate measures 18.5/255, below the 24 the suite requires (the rough plate blurs the backdrop less than the cell expects). Not isolated and not a clear spec violation (the extension asks for a roughness dependent blur without a number). Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
     },
     {
-      "featureId": "khr.volume",
-      "where": "property=refraction",
-      "mutant": "*",
-      "expect": "not-green",
-      "reason": "Babylon.js 9.38 renders the transmissive sphere opaque white when KHR_materials_ior is present on a volume without attenuation (property=refraction). Isolated: the same asset with the KHR_materials_ior extensions removed shows the blue-grey backdrop through the sphere (the same sphere with an ior extension but WITH an attenuation distance transmits, so the trigger is not isolated further)."
+      "featureId": "khr.transmission",
+      "test": "Material_Transmission_Sheet",
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: the sheet fails in the cell property=rough (as Material_Transmission_10) and in property=texCoord, which passes as a single asset (Material_Transmission_04) but whose transmissive plate is only 0.41 green in the sheet (pair diff 43.7 > 24). A plate in a wide sheet shows less of the backdrop than the same plate alone (same effect: Material_Gates_Sheet, gate=transmission 0.49 green against a pass alone); not isolated, sheet rendering only. Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
     },
     {
       "featureId": "khr.dispersion",
-      "mutant": "*",
+      "test": "Material_Dispersion_01",
       "expect": "not-green",
-      "reason": "Same as khr.volume refraction: every dispersion swatch carries KHR_materials_ior (dispersion is defined relative to it), and Babylon.js 9.38 draws such spheres opaque white, so dispersion cannot show; the pair never differs."
+      "reason": "Babylon.js 9.38.1: KHR_materials_dispersion is implemented in the loader (KHR_materials_dispersion.pure.js: subSurface.isDispersionEnabled, dispersion = 20 / value), but with this cell's plate (transmission 1, ior, volume) the dispersion swatch looks the same as the plain one (mustDiffer diff 0.2 / 255): no colour fringe in the render. Not isolated. Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
+    },
+    {
+      "featureId": "khr.dispersion",
+      "test": "Material_Dispersion_Sheet",
+      "expect": "not-green",
+      "reason": "Babylon.js 9.38.1: KHR_materials_dispersion is implemented in the loader (KHR_materials_dispersion.pure.js: subSurface.isDispersionEnabled, dispersion = 20 / value), but with this cell's plate (transmission 1, ior, volume) the dispersion swatch looks the same as the plain one (mustDiffer diff 0.2 / 255): no colour fringe in the render. Not isolated. Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
+    },
+    {
+      "featureId": "khr.dispersion",
+      "mutant": "zero-dispersion-treated-as-large",
+      "expect": "missed",
+      "reason": "Same as Material_Dispersion_01: no visible dispersion in Babylon.js, so a zero dispersion read as large cannot differ from the real asset. Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
     },
     {
       "test": "Interactivity_Math_Float_01",
@@ -876,7 +808,7 @@
     {
       "test": "Interactivity_Ptr_Volume_01",
       "expect": "red",
-      "reason": "Babylon.js 9.38.1: cells 'transmissionFactor' (0 -> 1) and 'thicknessFactor' (0 -> 0.5) stay red; both start from thicknessFactor 0 / a plate without volume: KHR_materials_volume.pure.js _loadVolumePropertiesAsync returns early for `!extension.thicknessFactor` and the thin-walled transmissive plate renders opaque (see ext.materialGates expected failures), so neither the transmission write nor the thickness write has a volume to act on. The other volume gates (attenuation distance / colour, transmission and thickness texture transforms) pass."
+      "reason": "Babylon.js 9.38.1: cells 'transmissionFactor' (0 -> 1) and 'thicknessFactor' (0 -> 0.5) stay red; the probes start from transmissionFactor 0 / thicknessFactor 0 and the loader decides ONCE at load: KHR_materials_transmission.pure.js _loadTransparentPropertiesAsync (l.48-50) returns for `transmissionWeight === 0` before it configures transmission and creates the TransmissionHelper, KHR_materials_volume.pure.js _loadVolumePropertiesAsync (l.55) returns for `!extension.thicknessFactor`, so neither write has anything to act on (the same class as the iridescenceFactor entry). The other volume gates (attenuation distance / colour, transmission and thickness texture transforms) pass. The earlier explanation 'the thin-walled transmissive plate renders opaque' was a harness artefact (see khr.transmission)."
     },
     {
       "test": "Interactivity_Event_01",
@@ -964,36 +896,16 @@
       "reason": "Babylon.js 9.38 does not clamp the dielectric F0 (IOR F0 x specularColor) to 1 before multiplying by the specular weight, as the extension requires (README l.125, l.150: F0 = min(0.04 x specularColor, 1) x specular): shaders ShadersInclude/pbrBlockReflectivity.js l.82-87 compute dielectricF0 = reflectivityColor.a * specularWeight and dielectricColorF0 = dielectricF0 * metallicReflectanceColor with no min(..., 1), so specularColor 100 x weight 0.04 reflects four times more than specularColor 25 x weight 0.04 (both must give F0 0.04). Three.js and the Sample Renderer clamp and pass."
     },
     {
-      "featureId": "ext.materialGates",
-      "where": "gate=transmission,transTexture,volumeThin",
+      "featureId": "khr.diffuseTransmission",
+      "where": "property=override",
       "expect": "not-green",
-      "reason": "Same as khr.transmission: Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface (these gates carry no volume with a non-zero thickness; volumeThin's thicknessFactor 0 makes the loader return early, KHR_materials_volume.pure.js _loadVolumePropertiesAsync `!extension.thicknessFactor`): the plate renders opaque white instead of revealing the green backdrop."
-    },
-    {
-      "featureId": "ext.materialGates",
-      "where": "gate=transDefault,transMetal,transTexZero",
-      "mutant": "*",
-      "expect": "missed",
-      "reason": "Same cause: the mutants make a thin-walled plate transmit (default factor read as 1, metal allowed to transmit, texture ignored / read from G), but Babylon.js 9.38 renders a thin-walled transmissive plate opaque in any case (see khr.transmission), so every mutant looks like the real opaque green plate and is not distinguishable."
+      "reason": "KHR_materials_diffuse_transmission README l.338: when KHR_materials_transmission is also present its transmission overrides the diffuse one. Babylon.js 9.38's loader (loaders/glTF/2.0/Extensions/KHR_materials_diffuse_transmission.pure.js _loadTranslucentPropertiesAsync l.48-54) enables subsurface translucency (subsurfaceWeight, diffuseTransmissionTint) unconditionally and never looks at the transmission of the material, so both lobes run and the plate shows the magenta diffuse colour over the transmitted backdrop (test plate mean (255, 232, 252) against the reference (131, 219, 141), pair diff 124). Restored 2026-12-05: 1197796 removed it because the cell passed in two CI runs, but it passed only while the harness rendered every transmissive asset after the first of a page as an opaque white plate (see khr.transmission), which hid the diffuse lobe; with the page settled the cell fails again."
     },
     {
       "featureId": "ext.materialGates",
-      "where": "gate=volumeDistance",
+      "test": "Material_Gates_Sheet",
       "expect": "not-green",
-      "reason": "Babylon.js 9.38's KHR_materials_volume loader (KHR_materials_volume.pure.js _loadVolumePropertiesAsync) replaces the default infinite attenuationDistance by Number.MAX_VALUE and the transmissive sphere then renders opaque white. Isolated: the same asset with attenuationDistance 1000 shows the green backdrop through the sphere. (The Material_Volume 'distance' pair is a pair of two white spheres in Babylon.js and passes trivially.)"
-    },
-    {
-      "featureId": "ext.materialCombos",
-      "where": "property=specTransmission",
-      "expect": "not-green",
-      "reason": "Same as khr.transmission: Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface, so the reference plate is opaque white and the mirror plate (specularColor 25) cannot differ. The result depends on the render order inside one page: rendered alone the reference shows the backdrop (displaced), after other assets it is opaque white (the cell then fails)."
-    },
-    {
-      "featureId": "ext.materialCombos",
-      "where": "property=specRefraction",
-      "mutant": "*",
-      "expect": "missed",
-      "reason": "Same as khr.volume refraction: Babylon.js 9.38 renders the transmissive volume sphere opaque white when KHR_materials_ior is present without an attenuation distance, so the mutant (ior 1) looks like the real asset."
+      "reason": "Babylon.js 9.38.1: the sheet fails in gate=transmission (the plate is 0.49 green, the threshold is 0.5; Material_Gates_01 passes alone) and borders on it in gate=volumeThin (0.89). A transmissive plate in a wide sheet shows less of the backdrop than the same plate alone; not isolated, sheet rendering only. Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
     },
     {
       "featureId": "ext.retroreflection",
@@ -1097,8 +1009,9 @@
     {
       "featureId": "mesh.morphInit",
       "where": "attribute=POSITION_OFFSET",
+      "test": "Mesh_MorphInit_13",
       "expect": "red",
-      "reason": "Babylon.js frustum-culls a morphed mesh by the bounding info of its UNMORPHED vertices: Mesh.refreshBoundingInfo defaults to applyMorph = false (node_modules/@babylonjs/core/Meshes/mesh.pure.js l.1248) and the glTF loader never asks for it (no applyMorph in @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js). The base primitive of this cell is a single point 0.9 left of the cell, outside the camera view, so the mesh is culled although its morphed positions cover the view: nothing is drawn and the X shows. The same asset with the base point inside the view (attribute=POSITION) passes."
+      "reason": "Babylon.js frustum-culls a morphed mesh by the bounding info of its UNMORPHED vertices: Mesh.refreshBoundingInfo defaults to applyMorph = false (node_modules/@babylonjs/core/Meshes/mesh.pure.js l.1248) and the glTF loader never asks for it (no applyMorph in @babylonjs/loaders/glTF/2.0/glTFLoader.pure.js). The base primitive of this cell is a single point 0.9 left of the cell, outside the camera view, so the mesh is culled although its morphed positions cover the view: nothing is drawn and the X shows. The same asset with the base point inside the view (attribute=POSITION) passes. (Narrowed 2026-12-05: Mesh_MorphInit_Sheet, which holds the same cell, passes in Babylon.js in two CI runs and locally, so this entry covers the single asset only. The cause stated above is NOT established: the loader does pass applyMorph = true (glTFLoader.pure.js l.829), see the Babylon.js report, BJS-04 caveat.)"
     },
     {
       "featureId": "mesh.morphColorAlpha",
@@ -1152,20 +1065,7 @@
       "featureId": "ext.furnaceGates",
       "where": "gate=tx-blur",
       "expect": "not-green",
-      "reason": "Same as khr.transmission: Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface (no thickness): the rough clear plate renders opaque white (251, 251, 251) instead of the blurred green backdrop, with or without the red stripe."
-    },
-    {
-      "featureId": "ext.furnaceGates",
-      "where": "gate=vol-thick-window,vol-thick-window-factor,vol-thick-scale",
-      "expect": "not-green",
-      "reason": "Babylon.js 9.38 refracts the ENVIRONMENT (the white furnace .hdr), not the backdrop quad, through a volume with thickness: the plate shows exactly white x attenuation, (255, 200, 255) = (1, 0.0005^0.07 = 0.59, 1) x white and, for vol-thick-scale, (52, 255, 255) = (0.03, 1, 1) x white (the Beer-Lambert magnitude, the textured thickness and the node-scaled mesh-space thickness are all right), regardless of the orange / green backdrop behind it. KHR_materials_volume.pure.js _loadVolumePropertiesAsync (l.51-66) switches the material to a volume (geometryThinWalled = false, configureVolume, transmissionColor / transmissionDepth / volumeThickness) and the opaque scene is never sampled through it. The assets are valid (three.js and the Sample Renderer show the backdrop and pass). The other volume gates (vol-beer, vol-thick-tex, vol-thick-uv1) pass in Babylon.js only because their attenuation colour (0.02, 1, 0.02) turns white into green too; their mutants are caught as 'white' (weak)."
-    },
-    {
-      "featureId": "ext.furnaceGates",
-      "where": "gate=vol-no-trans",
-      "mutant": "vol-implies-transmission",
-      "expect": "missed",
-      "reason": "Same cause as gate=vol-thick-window: with transmission added, Babylon.js 9.38 shows the white environment through the volume (x base colour (0.4, 1, 0.4)) instead of the red backdrop, i.e. a pale green (170, 251, 170) that looks like the opaque pale-green plate of the real asset."
+      "reason": "Babylon.js 9.38.1: the rough clear plate (roughness-blurred transmission, with or without the red stripe) shows a green-grey mean (104, 148, 79) and 0 % green: the backdrop is not blurred the way the gate expects. Not isolated, not a clear spec violation. Earlier versions of this entry blamed 'thin-walled transmission renders opaque': that was a harness artefact (2026-12-05 audit). The harness captured two frames without yielding to the event loop, and Babylon's loader TransmissionHelper (transmissionHelper.js `_addMesh`) classifies the meshes of a NEW asset in a Tools.SetImmediate callback (setTimeout 1 ms) and only then hands its opaque render target to the transmissive material, so every transmissive asset after the first of a page rendered opaque white (Material_Transmission_02 alone shows the backdrop, after Material_Transmission_01 it was white). harness/page/babylon.ts now lets the deferred queue drain before the first frame."
     },
     {
       "featureId": "ext.furnaceGates",
@@ -1248,13 +1148,6 @@
       "mutant": "specular-dropped",
       "expect": "missed",
       "reason": "Engine ignores the extension, so a mutant that only changes retro weights / the specular layer looks exactly like the real asset (no retro lobe, green bed): Babylon.js 9.38.1 (packages loaders glTF/2.0/Extensions: no KHR_materials_retroreflection loader; PBRMaterial has no retroreflection lobe) has no KHR_materials_retroreflection support (glTF/2.0/Extensions): the extension is ignored and the material renders as core metallic-roughness, whose specular lobe at the bent shading normal (N.H = 0.64) is ~4e-3 of the peak the retro lobe hits (H = N)."
-    },
-    {
-      "featureId": "ext.furnaceGates",
-      "where": "gate=tx-low",
-      "mutant": "tx-factor-one",
-      "expect": "missed",
-      "reason": "Same as gate=tx-blur (khr.transmission finding): Babylon.js 9.38 does not show the scene behind a THIN-WALLED transmissive surface (no thickness), so the plate is drawn without the backdrop whatever transmissionFactor says and the mutant (factor 1) looks like the real asset."
     },
     {
       "test": "Interactivity_Ptr_Iridescence_01",
@@ -1343,18 +1236,15 @@
         "cells": "*KHR_materials_transmission/transmissionFactor"
       },
       "expect": "fail",
-      "reason": "Babylon.js 9.38.1 does not show the scene behind a THIN-WALLED transmissive surface: the probe is a clear plate with transmissionFactor 1 and no volume (no thickness), which renders opaque instead of revealing the backdrop (KHR_materials_volume.pure.js l.55 returns early for `!extension.thicknessFactor`, so the volume / refraction setup that makes Babylon transmit is never run). Same cause as the ext.materialGates gate=transmission entry; fails for every writer, including the static asset."
+      "reason": "Babylon.js 9.38.1: the animation and interactivity writers author the decoy transmissionFactor 0 and raise it to 1, and KHR_materials_transmission.pure.js _loadTransparentPropertiesAsync (l.48-50) returns for `transmissionWeight === 0` before it configures transmission and creates the TransmissionHelper, so the later write has nothing to act on (the same 'decided once at load' class as iridescenceFactor from 0; KHR_materials_volume.pure.js l.55 does the same for thicknessFactor 0). The static writer authors factor 1 and the plate then transmits only partly in the sheet (0.2 green, mean (156, 175, 161)): not isolated. The earlier explanation of this entry, 'thin-walled transmission renders opaque for every writer', was a harness artefact (see khr.transmission)."
     },
     {
       "rule": {
         "feature": "matrix.material.volume",
-        "params": {
-          "writer": "anim.*"
-        },
         "cells": "*KHR_materials_volume/thicknessFactor"
       },
       "expect": "fail",
-      "reason": "Babylon.js 9.38.1: the probe is authored with the decoy thicknessFactor 0 (thin-walled) and animated to 0.5; KHR_materials_volume.pure.js l.55 `!extension.thicknessFactor` makes the loader return before it builds the volume (no thickness / attenuation on the adapter), so the animated thickness never has an effect (same cause as the Interactivity_Ptr_Volume_01 entry). The static asset with thickness 0.5 authored passes."
+      "reason": "Babylon.js 9.38.1: the probe is authored with the decoy thicknessFactor 0 (thin-walled) and raised to 0.5 by every animation (anim.*) and interactivity (ia.*) writer; KHR_materials_volume.pure.js l.55 `!extension.thicknessFactor` makes the loader return before it builds the volume (no thickness / attenuation on the adapter), so the later write never has an effect (same cause as the Interactivity_Ptr_Volume_01 entry). The static asset with thickness 0.5 authored passes."
     },
     {
       "rule": {
@@ -1599,9 +1489,9 @@
       "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/set of KHR_texture_transform offset / rotation / scale of a texture owned by a material EXTENSION (KHR_materials_transmission / volume) has no visible effect, while the same transform authored in the asset renders correctly (checked: the gate authored with the target value is green) and the factor pointers of the same extension and the transforms of the core slots (baseColor, emissive, normal, occlusion, metallicRoughness) pass. Walk of the pointer table: recurseAllAnimatedProperties l.13901-13921 and the uniform update material.updateTextureTransforms l.69051-69098 / parseTextureInfoExtensions l.69100-69108 look equivalent for core and extension slots, so the cause is not isolated beyond that. Cells: transmissionTexture and thicknessTexture TT; transmissionFactor, thicknessFactor, attenuationDistance and attenuationColor pass."
     },
     {
-      "test": "Interactivity_Math_Degenerate_*",
+      "test": "Interactivity_Math_Degenerate_01",
       "expect": "red",
-      "reason": "Sample Renderer rejects the graph: 'Invalid KHR_interactivity: invalid or missing math/normalize input a' (the cells feed NaN / Inf / zero constants, valid per spec l.1536-1540); every cell of the asset stays red"
+      "reason": "Sample Renderer rejects the graph: 'Invalid KHR_interactivity: invalid or missing math/normalize input a' (the cells feed NaN / Inf / zero constants, valid per spec l.1536-1540); every cell of the asset stays red Narrowed 2026-12-05: Interactivity_Math_Degenerate_02 passes in three consecutive local renders and two CI runs (its cells do not feed a degenerate constant to math/normalize); only _01 is covered."
     },
     {
       "test": "Interactivity_Ptr_Interpolate_01",
@@ -1618,7 +1508,7 @@
     {
       "featureId": "ext.basisu",
       "where": "mips=none",
-      "reason": "Sample Renderer 1.2.0 (libktx): a KTX2 image with a single mip level (README l.193-194: engines must cope, generating mips) uploads with WebGL error 0x502 (INVALID_OPERATION) and renders black, except for the first such image loaded into a page; reproduced under SwiftShader, where libktx transcodes to the uncompressed RGBA4444 fallback and calls generateMipmap. The mip-chain variants always load. Root cause in the viewer/libktx, the assets are valid (three.js and Babylon.js load every variant)."
+      "reason": "Sample Renderer 1.2.0 (libktx): a KTX2 image with a single mip level (README l.193-194: engines must cope, generating mips) uploads with WebGL error 0x502 (INVALID_OPERATION) and renders black, except for the first such image loaded into a page; reproduced under SwiftShader, where libktx transcodes to the uncompressed RGBA4444 fallback and calls generateMipmap. The mip-chain variants always load. Root cause in the viewer/libktx, the assets are valid (three.js and Babylon.js load every variant). FLAKY BY PAGE HISTORY (checked 2026-12-05): the same sequence rendered three times in one process gives the same result each time (KHR_texture_basisu_05, 16, 22, 33, _Sheet and KHR_texture_basisu_linear_02, 03, 04 pass; 06, 10, 11, 17, 23, 27, 28, 34 and linear_01 fail), but the two CI runs and a different shard layout give other sets (CI: 05, 06, 10, 11, 16, 17, 23, 27, 28, 33, 34, _Sheet and linear_03 passed). Which single-mip image is the first one of a page decides, not timing, and shards / page recycling (every 150 renders) change it, so these cells report as xfail or xpass depending on the layout; the entry is kept for the whole set and xpass of a member is expected."
     },
     {
       "featureId": "khr.animationPointer.node",
@@ -1651,23 +1541,20 @@
     {
       "featureId": "animation.instancingWeights",
       "test": "Animation_Instancing_03",
-      "mutant": "*",
       "expect": "red",
-      "reason": "A weights channel on a node without node.weights is applied to the MESH's default weights when the mesh has some: gltfAnimation picks property `/meshes/<mesh>/weights` unless node.weights is defined (gltf-viewer.module.js:77686-77687, 78078-78080; initializeDefaultMorphWeights, l.78052-78056, creates node.weights only when mesh.weights is undefined). Another instance that relies on the mesh default weights is then animated too (spec l.2176, l.2221: the channel targets the node)."
+      "reason": "A weights channel on a node without node.weights is applied to the MESH's default weights when the mesh has some: gltfAnimation picks property `/meshes/<mesh>/weights` unless node.weights is defined (gltf-viewer.module.js:77686-77687, 78078-78080; initializeDefaultMorphWeights, l.78052-78056, creates node.weights only when mesh.weights is undefined). Another instance that relies on the mesh default weights is then animated too (spec l.2176, l.2221: the channel targets the node). Narrowed to the real render 2026-12-05: the mutants of this test are caught in three consecutive local renders and in two CI runs (they showed as unexpected passes)."
     },
     {
       "featureId": "animation.instancingWeights",
       "test": "Animation_Instancing_04",
-      "mutant": "*",
       "expect": "red",
-      "reason": "A weights channel on a node without node.weights is applied to the MESH's default weights when the mesh has some: gltfAnimation picks property `/meshes/<mesh>/weights` unless node.weights is defined (gltf-viewer.module.js:77686-77687, 78078-78080; initializeDefaultMorphWeights, l.78052-78056, creates node.weights only when mesh.weights is undefined). Another instance that relies on the mesh default weights is then animated too (spec l.2176, l.2221: the channel targets the node)."
+      "reason": "A weights channel on a node without node.weights is applied to the MESH's default weights when the mesh has some: gltfAnimation picks property `/meshes/<mesh>/weights` unless node.weights is defined (gltf-viewer.module.js:77686-77687, 78078-78080; initializeDefaultMorphWeights, l.78052-78056, creates node.weights only when mesh.weights is undefined). Another instance that relies on the mesh default weights is then animated too (spec l.2176, l.2221: the channel targets the node). Narrowed to the real render 2026-12-05: the mutants of this test are caught in three consecutive local renders and in two CI runs (they showed as unexpected passes)."
     },
     {
       "featureId": "mesh.instancing",
       "test": "Mesh_Instancing_05",
-      "mutant": "*",
       "expect": "load-error",
-      "reason": "prepareScene groups drawables of the same mesh and winding into one GPU-instanced draw unless `a.node.skin` is truthy (gltf-viewer.module.js:75770-75773): skin index 0 is falsy, so a node with `skin: 0` that shares its mesh with a rigid node is instanced together with it, drawn through the rigid shader and the node transform, and its skin is never applied (the skinned plate stays at the mesh origin). Two skins (indices 0 and 1) work. Same data with two separate mesh objects renders correctly."
+      "reason": "prepareScene groups drawables of the same mesh and winding into one GPU-instanced draw unless `a.node.skin` is truthy (gltf-viewer.module.js:75770-75773): skin index 0 is falsy, so a node with `skin: 0` that shares its mesh with a rigid node is instanced together with it, drawn through the rigid shader and the node transform, and its skin is never applied (the skinned plate stays at the mesh origin). Two skins (indices 0 and 1) work. Same data with two separate mesh objects renders correctly. Narrowed to the real render 2026-12-05: the mutants of this test are caught in three consecutive local renders and in two CI runs (they showed as unexpected passes)."
     },
     {
       "featureId": "mesh.instancing",
@@ -1782,7 +1669,7 @@
       "featureId": "mesh.morphNormals",
       "test": "Mesh_MorphNormals_01",
       "expect": "order-dependent",
-      "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page."
+      "reason": "Order-dependent, not a property of the asset: rendered alone it passes. The Sample Renderer's shader cache keys programs by the XOR of the define strings' hashes (dist/gltf-viewer.module.js l.68638, see case=keyOrder), so within one page session a variant can reuse the program of an earlier, different variant (NUM_VERTICIES, WEIGHT_COUNT and the morph offsets are digits that differ by one bit). Then the plate is drawn with a shader that has none of its attributes (WebGL 'vertexAttribPointer: index out of range' x4) and is missing; whether it happens depends on which assets ran before in the same page. Checked 2026-12-05: it passes in 3 of 3 local renders of a feature sequence (mesh.morphNormals among other features) and in two CI runs, so the failure needs a specific page history; the entry stays for that case and xpass is expected."
     },
     {
       "featureId": "mesh.morphTangentSpace",
@@ -1890,7 +1777,7 @@
     },
     {
       "featureId": "ext.basisuLinear",
-      "reason": "Same as ext.basisu mips=none: Sample Renderer 1.2.0 (libktx) uploads a KTX2 image with a single mip level with WebGL error 0x502 (INVALID_OPERATION) under SwiftShader's uncompressed fallback, and the normal texture is unusable (KHR_texture_basisu README l.193-194: engines must cope with a single level). The linear-DFD normal textures of these cells have one level; three.js and Babylon.js pass the same assets."
+      "reason": "Same as ext.basisu mips=none: Sample Renderer 1.2.0 (libktx) uploads a KTX2 image with a single mip level with WebGL error 0x502 (INVALID_OPERATION) under SwiftShader's uncompressed fallback, and the normal texture is unusable (KHR_texture_basisu README l.193-194: engines must cope with a single level). The linear-DFD normal textures of these cells have one level; three.js and Babylon.js pass the same assets. FLAKY BY PAGE HISTORY (checked 2026-12-05): the same sequence rendered three times in one process gives the same result each time (KHR_texture_basisu_05, 16, 22, 33, _Sheet and KHR_texture_basisu_linear_02, 03, 04 pass; 06, 10, 11, 17, 23, 27, 28, 34 and linear_01 fail), but the two CI runs and a different shard layout give other sets (CI: 05, 06, 10, 11, 16, 17, 23, 27, 28, 33, 34, _Sheet and linear_03 passed). Which single-mip image is the first one of a page decides, not timing, and shards / page recycling (every 150 renders) change it, so these cells report as xfail or xpass depending on the layout; the entry is kept for the whole set and xpass of a member is expected."
     },
     {
       "test": "Interactivity_Ptr_Iridescence_03",

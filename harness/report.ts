@@ -27,11 +27,14 @@ export interface Result {
   /** Renderer the (chosen) golden came from, set on the chosen renderer's results only. */
   goldenSource?: string;
 }
-export type Slim = Pick<MarkerStats, "id" | "cell" | "oracle" | "mode" | "n" | "fGreen" | "fRed" | "pair"> & { mean: number[] };
+export type Slim = Pick<MarkerStats, "id" | "cell" | "oracle" | "mode" | "n" | "fGreen" | "fRed" | "pair" | "forbidRed" | "timed"> & { mean: number[] };
 
 export const slim = (s: MarkerStats): Slim => ({
   id: s.id, cell: s.cell, oracle: s.oracle, mode: s.mode, n: s.n, fGreen: round(s.fGreen), fRed: round(s.fRed), mean: s.mean.map(round1),
-  ...(s.pair ? { pair: { with: s.pair.with, diff: round1(s.pair.diff) } } : {})
+  ...(s.pair ? { pair: { with: s.pair.with, diff: round1(s.pair.diff) } } : {}),
+  // the verdict rules of harness/classify.ts (`markerPasses`, `markerCatches`) depend on these: a reader of report.json (matrixPairs, redEvidence) judges a forbidRed marker
+  // (a region that must stay free of red, no green) like any other marker without them, so every cell with such a marker (camera zfar) looked failed in matrix-pairs.json
+  ...(s.forbidRed ? { forbidRed: true as const } : {}), ...(s.timed ? { timed: true as const } : {})
 });
 const round = (x: number) => Math.round(x * 1000) / 1000;
 const round1 = (x: number) => Math.round(x * 10) / 10;

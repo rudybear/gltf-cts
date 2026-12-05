@@ -101,6 +101,12 @@ registerSession({
       scene.blockMaterialDirtyMechanism = false;
       throw e;
     }
+    // Babylon.js 9.38.1 defers work with Tools.SetImmediate (a setTimeout of 1 ms): the loader's per-scene TransmissionHelper classifies the meshes of a NEW asset
+    // there and only then hands the opaque render target to a transmissive material (@babylonjs/loaders transmissionHelper.js `_addMesh`). A viewer renders
+    // continuously, so a later frame shows the transmission; the harness captures after two frames without ever yielding to the event loop, and every transmissive
+    // asset after the first of a page rendered opaque white (gltf-cts audit 2026-12-05: Material_Transmission_02 alone shows the backdrop, after another asset not).
+    // Let the deferred queue drain before the first frame.
+    await new Promise<void>((resolve) => setTimeout(resolve, 25));
     current = { container, req, clock: !!req.interactivity, ms: req.interactivity ? stepsOf(req.interactivity).ms : 0 };
     try {
       if (req.variant !== undefined) {
