@@ -94,6 +94,11 @@ registerSession({
       else container = req.glb ? await load(Uint8Array.from(atob(req.glb), (c) => c.charCodeAt(0)), "glb") : await load(new TextEncoder().encode(req.gltf), "gltf");
     } catch (e) {
       if (req.interactivity) uninstallClock();
+      // Babylon.js 9.38.1 bug: GLTFLoader._loadAsync (glTFLoader.pure.js l.386-415) sets scene.blockMaterialDirtyMechanism and restores it without a
+      // try/finally, so a load that throws synchronously (loadUriAsync l.2233, e.g. a ".." uri) leaves it true and every LATER asset in this scene stops
+      // rebuilding shaders (an animated texture transform keeps the identity-matrix effect). The failed asset is judged on its own; later assets must not
+      // inherit its scene state (recorded as an engine finding, not hidden: the failing asset still fails).
+      scene.blockMaterialDirtyMechanism = false;
       throw e;
     }
     current = { container, req, clock: !!req.interactivity, ms: req.interactivity ? stepsOf(req.interactivity).ms : 0 };
