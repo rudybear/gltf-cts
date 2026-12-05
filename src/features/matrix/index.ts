@@ -102,11 +102,28 @@ const mutantId = (w: Writer, m: { id: string }) => `${wid(w)}-${m.id}`;
 /** The extension names a sheet's asset really uses (probe `uses` + the writer's), recorded at build time for `finalize`. */
 const usedBy = new WeakMap<Doc, string[]>();
 
-function defineFamily(def: FamilyDef): FeatureModule {
-  const probes = def.family === "invalid" ? invalidTargets() : probeFamilies()[def.family];
+/** The probes of a family (the rows of its grid). */
+export const familyProbes = (def: FamilyDef): Probe[] => (def.family === "invalid" ? invalidTargets() : probeFamilies()[def.family]);
+
+/** What `defineFamily` planned, by feature id: the coverage grid (src/coverage/pairs.ts) and the render report read the sheet plan of every family. */
+export interface FamilyPlan {
+  def: FamilyDef;
+  probes: Probe[];
+  plan: SheetPlan;
+  writers: Writer[];
+}
+const PLANS = new Map<string, FamilyPlan>();
+export const familyPlan = (id: string): FamilyPlan | undefined => PLANS.get(id);
+
+/**
+ * `custom`: an on-demand module (not registered) over a chosen subset of the family's probes with EVERY valid trigger / value class of every writer, whatever the
+ * family's `fullAxes` says (the page's matrix picker, see generate.ts; the prebuilt suite and the CI render never use it).
+ */
+function defineFamily(def: FamilyDef, custom?: { probes: Probe[] }): FeatureModule {
+  const probes = custom?.probes ?? familyProbes(def);
   const plan: SheetPlan = new Map();
   for (const w of WRITERS) for (const trigger of w.triggers) for (const value of w.values) {
-    if (!def.fullAxes && (trigger !== w.triggers[0] || value !== "typical")) continue;
+    if (!custom && !def.fullAxes && (trigger !== w.triggers[0] || value !== "typical")) continue;
     const sheets = packSheets(probes, w, { trigger, value });
     if (sheets.length) plan.set(planKey(w.id, trigger, value), sheets);
   }
@@ -214,7 +231,32 @@ function defineFamily(def: FamilyDef): FeatureModule {
     },
     mutants
   };
+  if (custom) return module;
+  PLANS.set(def.id, { def, probes, plan, writers });
   return registerFeature(module);
+}
+
+export interface MatrixSelection {
+  /** Probe ids of the family (the rows of its grid). */
+  probes: string[];
+  writer: string;
+  trigger: string;
+  value: string;
+}
+
+/** An unregistered module over the selected probes of a family and ONE (writer, trigger, value): the cells it can drive, packed into sheets exactly like the prebuilt modules (`sheet` axis). Throws with the reason when no selected probe is valid. */
+export function customMatrixModule(familyId: string, sel: MatrixSelection): FeatureModule {
+  const def = FAMILIES.find((f) => f.id === familyId);
+  if (!def) throw new Error(`unknown matrix family "${familyId}" (${FAMILIES.map((f) => f.id).join(", ")})`);
+  const all = familyProbes(def);
+  const chosen = sel.probes.map((id) => all.find((p) => p.id === id) ?? (() => { throw new Error(`unknown probe "${id}" in ${familyId}`); })());
+  const w = WRITERS.find((x) => x.id === sel.writer);
+  if (!w) throw new Error(`unknown writer "${sel.writer}" (${WRITERS.map((x) => x.id).join(", ")})`);
+  const axes = { trigger: sel.trigger as WriterAxes["trigger"], value: sel.value as WriterAxes["value"] };
+  if (!w.triggers.includes(axes.trigger) || !w.values.includes(axes.value)) throw new Error(`${w.id} supports trigger ${w.triggers.join("/")} and value ${w.values.join("/")}, not ${sel.trigger} / ${sel.value}`);
+  const valid = chosen.filter((p) => w.valid(p, axes) === true);
+  if (!valid.length) throw new Error(`${w.id} (${sel.trigger}, ${sel.value}) can drive none of the selected probes: ${chosen.map((p) => `${p.id}: ${w.valid(p, axes)}`).join("; ")}`);
+  return defineFamily(def, { probes: valid });
 }
 
 /** The scripted clicks of a select-trigger sheet: viewport pixels (the `pixelWidth` render of an asset with these bounds) of every clicked cell's button. */
@@ -228,4 +270,4 @@ function clickScript(bounds: import("../../oracle/types").Box, clicks: { t: numb
   });
 }
 
-export const matrixModules: FeatureModule[] = FAMILIES.map(defineFamily);
+export const matrixModules: FeatureModule[] = FAMILIES.map((def) => defineFamily(def));
