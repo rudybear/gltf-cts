@@ -597,6 +597,37 @@
       },
       "expect": "fail",
       "reason": "three.js r187 GLTFLoader has no KHR_materials_retroreflection handler (GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no retroreflection lobe, so the material renders as core metallic-roughness and the plate keeps the red bed instead of the retro highlight (same cause as the ext.retroGates entries)."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.diffuseTransmission",
+        "params": {
+          "writer": "ia.*"
+        }
+      },
+      "expect": "fail",
+      "reason": "three.js r187 GLTFLoader has no handler for KHR_materials_diffuse_transmission (GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no diffuse transmission, so the extension and its textures (and their KHR_texture_transform) are ignored: every plate keeps its red base colour instead of the green transmitted colour (same cause as the khr.diffuseTransmission entry). The Sample Renderer and Babylon.js render these plates green. The KHR_interactivity writers (ia.*) write into the same ignored extension: pointer/set, pointer/interpolate, animation/start and variable writes of its texture transforms change nothing that is drawn."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.retroreflection",
+        "params": {
+          "writer": "ia.*"
+        }
+      },
+      "expect": "fail",
+      "reason": "three.js r187 GLTFLoader has no KHR_materials_retroreflection handler (GLTFLoader.js contains no reference to it) and MeshPhysicalMaterial has no retroreflection lobe, so the material renders as core metallic-roughness and the plate keeps the red bed instead of the retro highlight (same cause as the ext.retroGates entries). The KHR_interactivity writers (ia.*) write into the same ignored extension."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.clearcoat",
+        "params": {
+          "writer": "ia.*"
+        },
+        "cells": "*clearcoatNormalTexture/scale"
+      },
+      "expect": "fail",
+      "reason": "Same root cause as the Interactivity_Ptr_Clearcoat_02 entry: three.js reads the clear coat normal map with the opposite Y direction of the other two engines. The probe tilts the coat normal by +30 degrees towards a green light 60 degrees off the plate normal (tangent space (0, sin30, cos30)) and scale 1 must show the green specular peak; the static asset (scale 1 authored) shows it in Babylon.js and the Sample Renderer, not in three.js (GLTFLoader.js l.959 sets clearcoatNormalScale = (scale, scale), l.3646 flips clearcoatNormalScale.y only for derivative tangents; the plate carries a TANGENT attribute, so no flip applies). Not isolated further. Every interactivity writer (pointer/set, pointer/interpolate, animation/start, variable path) ends with the same scale 1 in the property and shows the same red plate."
     }
   ],
   "Babylon.js 9.38.1": [
@@ -1351,6 +1382,97 @@
       "mutant": "*-*",
       "expect": "missed",
       "reason": "perspective/aspectRatio: Babylon.js never reads camera.aspectRatio (glTFLoader.pure.js l.1354-1356 sets fov, minZ and maxZ of the camera, nothing for the aspect; the projection always uses the render size's ratio), which Specification.adoc l.3070 allows (a camera aspect that differs from the viewport's may be adapted by the viewer in any way or ignored). The decoy (aspect 3) therefore renders exactly like the target (aspect 1), so no mutant of this sheet can turn it red; the real render passes. Same cause as the Interactivity_Ptr_CameraGates_02 entries."
+    },
+    {
+      "rule": {
+        "feature": "matrix.node",
+        "params": {
+          "writer": "ia.animStart"
+        },
+        "cells": "*KHR_node_visibility/visible"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: the /nodes/N/extensions/KHR_node_visibility/visible pointer setter (glTF/2.0/Extensions/objectModelMapping.js l.234-235) sets isVisible only on the node's own primitive meshes (_primitiveBabylonMeshes), not on its descendants; the probe's plate is a CHILD of the mover node that carries the extension, so the animated visible:true never shows it (spec: visible covers the node and its descendants). Same cause as the khr.animationPointer.visibility target=parent entry; the static flag is applied to the subtree and passes. The clip is started by the graph (animation/start) and drives the same pointer: the plate stays hidden at both triggers (onStart, delay)."
+    },
+    {
+      "rule": {
+        "feature": "matrix.node",
+        "params": {
+          "writer": "ia.animStart"
+        },
+        "cells": "*weights/[]"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: a KHR_animation_pointer channel on ONE morph weight (/nodes/N/weights/I, a float in the Object Model) is skipped: glTFLoaderAnimation.pure.js l.89 registers an animation interpolation only for /nodes/{}/weights (the whole array), so KHR_animation_pointer._loadAnimationChannelAsync throws 'Interpolation is missing' and the morph target never moves (same cause as the khr.animationPointer.objects weightElements entry). The whole-array probe (/nodes/{}/weights) and the other node probes of the sheet pass. animation/start of that clip plays nothing for the same reason."
+    },
+    {
+      "rule": {
+        "feature": "matrix.node",
+        "params": {
+          "writer": "ia.interpolate",
+          "value": "typical"
+        },
+        "cells": "*weights/[]"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: pointer/interpolate of ONE morph weight (/nodes/N/weights/I, a float in the Object Model) is refused: the FlowGraph pointer parser throws 'Property is not interpolatable' when the pointer's Object Model entry has no `interpolation` info (@babylonjs/core FlowGraph/Blocks/Data/Transformers/flowGraphJsonPointerParserBlock.pure.js l.77-83), and the loader registers that info only for /nodes/{}/weights, the whole array (glTFLoaderAnimation.pure.js l.89); pointer/interpolate answers err and the morph target never moves. The other node probes of the sheet pass (same cause as the anim.* weights-element rule)."
+    },
+    {
+      "rule": {
+        "feature": "matrix.node",
+        "params": {
+          "writer": "ia.*",
+          "trigger": "onStart"
+        },
+        "cells": "*KHR_node_visibility/visible"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: event/onStart runs before KHR_node_visibility applies the asset's initial visible:false (docs/interactivity-notes.md 'Babylon.js findings' B: glTFLoader.pure.js l.545 sorts extensions with (a.order || Number.MAX_VALUE), KHR_node_visibility declares no `order`, so its onReady() runs after KHR_interactivity.onReady(), whose autoStart already started the graph): the write at onStart is overwritten by the late initial state and the plate stays hidden. The same write on the onTick / receive / delay / select triggers passes (matrix.node, ia.set), which isolates the cause to the start order."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.core",
+        "params": {
+          "writer": "ia.interpolate",
+          "value": "typical"
+        },
+        "cells": "*alphaCutoff"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: an animated /materials/N/alphaCutoff pointer (glTF/2.0/Extensions/objectModelMapping.js l.399-409 maps it to PBRMaterial.alphaCutOff) never changes what is drawn: the plate stays discarded by the alpha test at the authored decoy cutoff, for STEP, LINEAR and CUBICSPLINE alike, while the static asset with the target cutoff authored passes. Same unisolated cause as the khr.animationPointer.material property=alphaCutoff entry: the animated value is evidently not reaching the alpha-test uniform. pointer/interpolate builds a Babylon animation of the same property and shows the same discarded plate."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.core",
+        "params": {
+          "writer": "ia.animStart"
+        },
+        "cells": "*alphaCutoff"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: an animated /materials/N/alphaCutoff pointer (glTF/2.0/Extensions/objectModelMapping.js l.399-409 maps it to PBRMaterial.alphaCutOff) never changes what is drawn: the plate stays discarded by the alpha test at the authored decoy cutoff, for STEP, LINEAR and CUBICSPLINE alike, while the static asset with the target cutoff authored passes. Same unisolated cause as the khr.animationPointer.material property=alphaCutoff entry: the animated value is evidently not reaching the alpha-test uniform. animation/start plays the loader's animation of the same property and shows the same discarded plate."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.iridescence",
+        "params": {
+          "writer": "ia.*"
+        },
+        "cells": "*iridescenceFactor"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: the loader's PBR adapter sets `iridescence.isEnabled = value > 0` once at load time (glTF/2.0/pbrMaterialLoadingAdapter.js l.1325-1326, called from KHR_materials_iridescence.pure.js l.46) while the KHR_animation_pointer / Object Model path only drives `iridescence.intensity`: a material authored with the decoy iridescenceFactor 0 has the thin film disabled for good and the animated factor 1 never shows it (same cause as the Interactivity_Ptr_Iridescence_01 entry). The static asset with factor 1 authored passes. The graph's pointer/set, pointer/interpolate, animation/start and variable path writes all end on the same disabled film (the write reaches `iridescence.intensity` only)."
+    },
+    {
+      "rule": {
+        "feature": "matrix.invalid",
+        "params": {
+          "writer": "ia.set"
+        },
+        "cells": "*doubleSided"
+      },
+      "expect": "fail",
+      "reason": "Babylon.js 9.38.1: the invalid-write cell for the READ-ONLY /materials/N/doubleSided (ObjectModel.adoc l.233) fails because FlowGraph pointer/set ACCEPTS the write (spec: err, KHR_interactivity Specification.adoc l.4151-4152): the Object Model entry of doubleSided has a `set` and no read-only flag (@babylonjs/loaders glTF/2.0/Extensions/objectModelMapping.js l.384-395, `mat.backFaceCulling = !value`). Same finding as the Interactivity_Ptr_Materials_01 entry; the other four invalid targets (/materials.length, a node's globalMatrix, an index past the array end, a negative index) are rejected correctly and pass."
     }
   ],
   "Babylon.js 9.38.1 glTF loader": [
@@ -1471,7 +1593,7 @@
     {
       "test": "Interactivity_Ptr_Animation_01",
       "expect": "red",
-      "reason": "Sample Renderer: animation/start cells and KHR_animation_pointer cells stay red (the animated plate / state pointers do not follow animation/start); not isolated"
+      "reason": "Sample Renderer: part of the animation/start cells (c05-c06, c08-c10: the start / speed / range cells whose result is the plate position) pass since the render page starts the animation timer (harness/page/sample.ts: GltfState.animationTimer is created paused, so elapsedSec() stayed 0 and a graph-started animation never advanced; the Sample Viewer application starts it after loading). The cells that read the animation state pointers (/animations/{}/extensions/KHR_interactivity/*: isPlaying, playhead, ...) and the loop / stopAt cells stay red; not isolated."
     },
     {
       "test": "Interactivity_Ptr_Sheen_01",
@@ -1757,7 +1879,7 @@
     {
       "test": "Interactivity_AuditAnim_01",
       "expect": "red",
-      "reason": "Sample Renderer: every animation cell is red, like the animation/start cells of Interactivity_Ptr_Animation_01 (the animated plate / state pointers do not follow animation/start); not isolated. The graph is the same scaffolding as the passing three.js and Babylon.js cells, and all four mutants are caught."
+      "reason": "Sample Renderer: the animation cells that read animation state or stop / re-start animations stay red (c03 of the asset; the others pass since the render page starts the animation timer, harness/page/sample.ts: GltfState.animationTimer is created paused and the animation of a graph never advanced); the result depends on the assets rendered before it in the same page; not isolated. The graph is the same scaffolding as the passing three.js and Babylon.js cells, and all four mutants are caught."
     },
     {
       "test": "Interactivity_Audit_01",
@@ -1808,11 +1930,6 @@
       "reason": "Sample Renderer 1.2.0: math/select and math/switch of type ref (three distinct material references read with pointer/get, result compared with ref/eq against the object that must be chosen) stay red, like Babylon.js; three.js and the reference interpreter pass. Cause not isolated (the earlier null-reference cells passed because null equals the default whichever option is returned)."
     },
     {
-      "test": "Interactivity_Ptr_Animation_02",
-      "expect": "red",
-      "reason": "Sample Renderer 1.2.0: cell 'KHR_animation_pointer state before get and set' stays red, like every animation/start cell of Interactivity_Ptr_Animation_01 (the state pointers and animated values do not follow animation/start); three.js and the reference interpreter pass. Not isolated."
-    },
-    {
       "test": "Interactivity_Ptr_NodeGates_02",
       "expect": "red",
       "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_node_visibility `visible` pointer of a node whose CHILD has a lower array index is never registered at the node's own path, so pointer/get answers isValid false and the write is skipped (the probe's plate is a child of the node that carries the extension; the plate comes first in nodes[]). Root cause: recurseAllAnimatedProperties (l.13901-13922) walks every GltfObject key with a `visited` set (l.13903, key walk l.13913); a gltfNode has the back reference `parentNode` (l.14033, a GltfObject), so the walk of the child reaches its parent through `parentNode` first and registers the parent's pointers as /nodes/<child>/parentNode/extensions/KHR_node_visibility/visible (observed by logging registerKnownPointers: `/nodes/18/parentNode/extensions/KHR_node_visibility/visible`); `visited` then suppresses /nodes/<parent>/... The translation / rotation / scale pointers of that parent still work because the pointer trie (JsonPtrTrie.addPath l.909, resolve l.1000-1011) shares the sub-path under one index node for all nodes, but the extension path has no twin when only the parent carries KHR_node_visibility. The same asset with the extension on a node that has no lower-indexed child (a plate directly under the anchor) writes through (pointer/set reaches traversePath, the plate shows)."
@@ -1826,6 +1943,105 @@
       "test": "Interactivity_Ptr_TextureTransform_04",
       "expect": "red",
       "reason": "Cells: retroreflectionTexture offset / rotation / scale. The Sample Renderer implements KHR_materials_retroreflection (l.68172), the cause is the pointer registration. Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_texture_transform pointers of a textureInfo that belongs to a material EXTENSION are registered under a wrong path, so pointer/get answers isValid false and the cell's write is skipped (the asset authored with the target value is green: only the pointer registration is wrong). Root cause: the Object Model pointer table is built by recurseAllAnimatedProperties (l.13901-13922), which walks every GltfObject key of an object with a `visited` set (l.13903, key walk l.13913) before it descends into `extensions` (l.13918). gltfMaterial keeps a `textures` array (l.69021) holding EVERY textureInfo of the material, extension-owned ones included (l.69115-69180: normal, occlusion, emissive, baseColor, metallicRoughness, then the extension textures), and it is walked before `extensions`: the textureInfo of e.g. KHR_materials_diffuse_transmission.diffuseTransmissionTexture is registered as /materials/N/textures/I/extensions/KHR_texture_transform/offset (observed by logging registerKnownPointers: `/materials/2/textures/0/extensions/KHR_texture_transform/offset`) and `visited` then suppresses the real path /materials/N/extensions/KHR_materials_*/xTexture/extensions/KHR_texture_transform/offset. The five core slots are also reached through their own keys before `textures`, so they pass. Same cause as the clearcoat / sheen / specular / volume / iridescence / anisotropy Interactivity_Ptr_* entries above, which were not isolated."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.*",
+        "params": {
+          "writer": "ia.set"
+        },
+        "cells": "*/extensions/KHR_materials_*Texture/extensions/KHR_texture_transform/*"
+      },
+      "expect": "fail",
+      "reason": "Cells: every KHR_texture_transform offset / rotation / scale of a textureInfo owned by a material extension (matrix.material.*), written by ia.set. Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_texture_transform pointers of a textureInfo that belongs to a material EXTENSION are registered under a wrong path, so pointer/get answers isValid false and the cell's write is skipped (the asset authored with the target value is green: only the pointer registration is wrong). Root cause: the Object Model pointer table is built by recurseAllAnimatedProperties (l.13901-13922), which walks every GltfObject key of an object with a `visited` set (l.13903, key walk l.13913) before it descends into `extensions` (l.13918). gltfMaterial keeps a `textures` array (l.69021) holding EVERY textureInfo of the material, extension-owned ones included (l.69115-69180: normal, occlusion, emissive, baseColor, metallicRoughness, then the extension textures), and it is walked before `extensions`: the textureInfo of e.g. KHR_materials_diffuse_transmission.diffuseTransmissionTexture is registered as /materials/N/textures/I/extensions/KHR_texture_transform/offset (observed by logging registerKnownPointers: `/materials/2/textures/0/extensions/KHR_texture_transform/offset`) and `visited` then suppresses the real path /materials/N/extensions/KHR_materials_*/xTexture/extensions/KHR_texture_transform/offset. The five core slots are also reached through their own keys before `textures`, so they pass. Same cause as the clearcoat / sheen / specular / volume / iridescence / anisotropy Interactivity_Ptr_* entries above, which were not isolated."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.clearcoat",
+        "params": {
+          "writer": "ia.set"
+        },
+        "cells": "*clearcoatNormalTexture/scale"
+      },
+      "expect": "fail",
+      "reason": "Sample Renderer 1.2.0: pointer/set of /materials/{}/extensions/KHR_materials_clearcoat/clearcoatNormalTexture/scale has no visible effect. The same scale authored statically (no write) shows the green peak, so the shader path (u_ClearcoatNormalScale, gltf-viewer.module.js l.76543) works; this is the same class as the KHR_texture_transform pointers of extension-owned textures (see the Clearcoat_01 entry): writes to properties of a textureInfo that belongs to a material extension are not seen, while core-slot textureInfos (normalTexture/scale, occlusionTexture/strength, the five core transforms) pass. Not isolated further. Written by ia.set in the property-writer matrix."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.*",
+        "params": {
+          "writer": "ia.interpolate"
+        },
+        "cells": "*/extensions/KHR_materials_*Texture/extensions/KHR_texture_transform/*"
+      },
+      "expect": "fail",
+      "reason": "Cells: every KHR_texture_transform offset / rotation / scale of a textureInfo owned by a material extension (matrix.material.*), written by ia.interpolate. Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_texture_transform pointers of a textureInfo that belongs to a material EXTENSION are registered under a wrong path, so pointer/get answers isValid false and the cell's write is skipped (the asset authored with the target value is green: only the pointer registration is wrong). Root cause: the Object Model pointer table is built by recurseAllAnimatedProperties (l.13901-13922), which walks every GltfObject key of an object with a `visited` set (l.13903, key walk l.13913) before it descends into `extensions` (l.13918). gltfMaterial keeps a `textures` array (l.69021) holding EVERY textureInfo of the material, extension-owned ones included (l.69115-69180: normal, occlusion, emissive, baseColor, metallicRoughness, then the extension textures), and it is walked before `extensions`: the textureInfo of e.g. KHR_materials_diffuse_transmission.diffuseTransmissionTexture is registered as /materials/N/textures/I/extensions/KHR_texture_transform/offset (observed by logging registerKnownPointers: `/materials/2/textures/0/extensions/KHR_texture_transform/offset`) and `visited` then suppresses the real path /materials/N/extensions/KHR_materials_*/xTexture/extensions/KHR_texture_transform/offset. The five core slots are also reached through their own keys before `textures`, so they pass. Same cause as the clearcoat / sheen / specular / volume / iridescence / anisotropy Interactivity_Ptr_* entries above, which were not isolated."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.clearcoat",
+        "params": {
+          "writer": "ia.interpolate"
+        },
+        "cells": "*clearcoatNormalTexture/scale"
+      },
+      "expect": "fail",
+      "reason": "Sample Renderer 1.2.0: pointer/set of /materials/{}/extensions/KHR_materials_clearcoat/clearcoatNormalTexture/scale has no visible effect. The same scale authored statically (no write) shows the green peak, so the shader path (u_ClearcoatNormalScale, gltf-viewer.module.js l.76543) works; this is the same class as the KHR_texture_transform pointers of extension-owned textures (see the Clearcoat_01 entry): writes to properties of a textureInfo that belongs to a material extension are not seen, while core-slot textureInfos (normalTexture/scale, occlusionTexture/strength, the five core transforms) pass. Not isolated further. Written by ia.interpolate in the property-writer matrix."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.*",
+        "params": {
+          "writer": "ia.variable"
+        },
+        "cells": "*/extensions/KHR_materials_*Texture/extensions/KHR_texture_transform/*"
+      },
+      "expect": "fail",
+      "reason": "Cells: every KHR_texture_transform offset / rotation / scale of a textureInfo owned by a material extension (matrix.material.*), written by ia.variable. Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_texture_transform pointers of a textureInfo that belongs to a material EXTENSION are registered under a wrong path, so pointer/get answers isValid false and the cell's write is skipped (the asset authored with the target value is green: only the pointer registration is wrong). Root cause: the Object Model pointer table is built by recurseAllAnimatedProperties (l.13901-13922), which walks every GltfObject key of an object with a `visited` set (l.13903, key walk l.13913) before it descends into `extensions` (l.13918). gltfMaterial keeps a `textures` array (l.69021) holding EVERY textureInfo of the material, extension-owned ones included (l.69115-69180: normal, occlusion, emissive, baseColor, metallicRoughness, then the extension textures), and it is walked before `extensions`: the textureInfo of e.g. KHR_materials_diffuse_transmission.diffuseTransmissionTexture is registered as /materials/N/textures/I/extensions/KHR_texture_transform/offset (observed by logging registerKnownPointers: `/materials/2/textures/0/extensions/KHR_texture_transform/offset`) and `visited` then suppresses the real path /materials/N/extensions/KHR_materials_*/xTexture/extensions/KHR_texture_transform/offset. The five core slots are also reached through their own keys before `textures`, so they pass. Same cause as the clearcoat / sheen / specular / volume / iridescence / anisotropy Interactivity_Ptr_* entries above, which were not isolated."
+    },
+    {
+      "rule": {
+        "feature": "matrix.material.clearcoat",
+        "params": {
+          "writer": "ia.variable"
+        },
+        "cells": "*clearcoatNormalTexture/scale"
+      },
+      "expect": "fail",
+      "reason": "Sample Renderer 1.2.0: pointer/set of /materials/{}/extensions/KHR_materials_clearcoat/clearcoatNormalTexture/scale has no visible effect. The same scale authored statically (no write) shows the green peak, so the shader path (u_ClearcoatNormalScale, gltf-viewer.module.js l.76543) works; this is the same class as the KHR_texture_transform pointers of extension-owned textures (see the Clearcoat_01 entry): writes to properties of a textureInfo that belongs to a material extension are not seen, while core-slot textureInfos (normalTexture/scale, occlusionTexture/strength, the five core transforms) pass. Not isolated further. Written by ia.variable in the property-writer matrix."
+    },
+    {
+      "rule": {
+        "feature": "matrix.node",
+        "params": {
+          "writer": "ia.set"
+        },
+        "cells": "*KHR_node_visibility/visible"
+      },
+      "expect": "fail",
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_node_visibility `visible` pointer of a node whose CHILD has a lower array index is never registered at the node's own path, so pointer/get answers isValid false and the write is skipped (the probe's plate is a child of the node that carries the extension; the plate comes first in nodes[]). Root cause: recurseAllAnimatedProperties (l.13901-13922) walks every GltfObject key with a `visited` set (l.13903, key walk l.13913); a gltfNode has the back reference `parentNode` (l.14033, a GltfObject), so the walk of the child reaches its parent through `parentNode` first and registers the parent's pointers as /nodes/<child>/parentNode/extensions/KHR_node_visibility/visible (observed by logging registerKnownPointers: `/nodes/18/parentNode/extensions/KHR_node_visibility/visible`); `visited` then suppresses /nodes/<parent>/... The translation / rotation / scale pointers of that parent still work because the pointer trie (JsonPtrTrie.addPath l.909, resolve l.1000-1011) shares the sub-path under one index node for all nodes, but the extension path has no twin when only the parent carries KHR_node_visibility. The same asset with the extension on a node that has no lower-indexed child (a plate directly under the anchor) writes through (pointer/set reaches traversePath, the plate shows). The matrix probe has the same shape: the plate is a child of the mover node that carries the extension. Written by ia.set (every trigger); the same probe written by animation/start (ia.animStart) and by KHR_animation_pointer channels passes."
+    },
+    {
+      "rule": {
+        "feature": "matrix.node",
+        "params": {
+          "writer": "ia.variable"
+        },
+        "cells": "*KHR_node_visibility/visible"
+      },
+      "expect": "fail",
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): the KHR_node_visibility `visible` pointer of a node whose CHILD has a lower array index is never registered at the node's own path, so pointer/get answers isValid false and the write is skipped (the probe's plate is a child of the node that carries the extension; the plate comes first in nodes[]). Root cause: recurseAllAnimatedProperties (l.13901-13922) walks every GltfObject key with a `visited` set (l.13903, key walk l.13913); a gltfNode has the back reference `parentNode` (l.14033, a GltfObject), so the walk of the child reaches its parent through `parentNode` first and registers the parent's pointers as /nodes/<child>/parentNode/extensions/KHR_node_visibility/visible (observed by logging registerKnownPointers: `/nodes/18/parentNode/extensions/KHR_node_visibility/visible`); `visited` then suppresses /nodes/<parent>/... The translation / rotation / scale pointers of that parent still work because the pointer trie (JsonPtrTrie.addPath l.909, resolve l.1000-1011) shares the sub-path under one index node for all nodes, but the extension path has no twin when only the parent carries KHR_node_visibility. The same asset with the extension on a node that has no lower-indexed child (a plate directly under the anchor) writes through (pointer/set reaches traversePath, the plate shows). The matrix probe has the same shape: the plate is a child of the mover node that carries the extension. Written by ia.variable (every trigger); the same probe written by animation/start (ia.animStart) and by KHR_animation_pointer channels passes."
+    },
+    {
+      "rule": {
+        "feature": "matrix.*",
+        "params": {
+          "writer": "ia.interpolate",
+          "value": "typical"
+        }
+      },
+      "expect": "fail",
+      "reason": "Sample Renderer 1.2.0 (gltf-viewer.module.js): pointer/interpolate of a SCALAR float property does not follow the requested curve: the half-way read-back of the property (a tick at 0.25 s of a 0.5 s linear interpolation) is not on the line between decoy and target, while the property reaches the target when the interpolation is done (checked: with the failed-check undo removed the plate ends green, the `done` timing row passes, and a cell that judges only the half-way row stays red). Vector properties of the same sheets (KHR_texture_transform offset / scale, node translation / scale / rotation, colours) pass; of the scalar probes only metallicFactor passes. Observed for occlusion strength, emissive strength, alphaCutoff, normal scale, roughness, ior, light intensity / range / cone angles, anisotropy, clearcoat / sheen / specular / transmission factors, KHR_texture_transform rotation and the morph weight element. Suspected, not isolated: PointerInterpolate -> animateCubicBezier (l.6191-6239, l.12174-12213) writes a one-element ARRAY per tick for `float` (l.12202-12204) through setPathValue -> traversePath (l.14707-14729), while the final write is the graph's value. Every typical ia.interpolate sheet of the matrix has such a cell."
     }
   ]
 }

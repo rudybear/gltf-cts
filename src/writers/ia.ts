@@ -256,6 +256,8 @@ const cfgPointer = (n: Json): string | undefined => n.configuration?.pointer?.va
 const eachCell = (json: Json, cells: CellRecord[], fn: (g: Json, cell: CellRecord, nodes: Json[]) => void): void => { const g = graphOf(json); for (const c of cells) fn(g, c, nodesOf(g, c)); };
 const SETTERS = ["pointer/set", "pointer/interpolate"];
 
+/** znear <-> zfar: a camera's depth range swapped moves the clip planes without changing what the front view shows (the sibling is no visible wrong property). */
+const DEPTH_RANGE = /\/(znear|zfar)$/;
 const notInvalid = (_p: Probe, c: CellRecord): boolean => c.value !== "invalid";
 
 /** Trigger mutants: the trigger event never reaches the cells. */
@@ -302,7 +304,7 @@ const setMutants: WriterMutant[] = [
   },
   {
     id: "set-wrong-property", description: "Viewer writes the neighbouring property (the slot one over) instead of the addressed one", covers: [N("pointer/set")],
-    applies: (_p, c) => c.value !== "invalid" && !!siblingPointer(c.pointer),
+    applies: (_p, c) => c.value !== "invalid" && !!siblingPointer(c.pointer) && !DEPTH_RANGE.test(c.pointer),
     rewrite: (json, cells) => eachCell(json, cells, (g, c, nodes) => { for (const n of nodes) if (SETTERS.includes(opOf(g, n)) && cfgPointer(n) === c.pointer) n.configuration.pointer.value[0] = siblingPointer(c.pointer)!; })
   },
   {
@@ -335,7 +337,7 @@ const interpMutants: WriterMutant[] = [
   },
   {
     id: "interp-wrong-property", description: "Viewer interpolates the neighbouring property instead of the addressed one", covers: [N("pointer/interpolate")],
-    applies: (_p, c) => c.value !== "invalid" && !!siblingPointer(c.pointer),
+    applies: (_p, c) => c.value !== "invalid" && !!siblingPointer(c.pointer) && !DEPTH_RANGE.test(c.pointer),
     rewrite: (json, cells) => eachCell(json, cells, (g, c, nodes) => { for (const n of nodes) if (opOf(g, n) === "pointer/interpolate" && cfgPointer(n) === c.pointer) n.configuration.pointer.value[0] = siblingPointer(c.pointer)!; })
   },
   {
