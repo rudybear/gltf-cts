@@ -41,19 +41,19 @@ export const pbrPeak = (): Probe[] => staged("asset", [
     what: "roughness 1 spreads the lobe (the red tint plus a weak green lobe, sRGB ~90), 0.5 shows the green peak.", material: (name, v) => peak(name, v as number, {}, ROUGH_TINT) })
 ]);
 
-const coatTt = (slotName: string, label: string, bad: RGBA, good: RGBA, props: Record<string, unknown>, what: string, tangent = false): Def[] =>
+const coatTt = (slotName: string, label: string, bad: RGBA, good: RGBA, props: Record<string, unknown>, what: string, tangent = false, tint?: number): Def[] =>
   ttGates({
     tmpl: M(`extensions/${CC}/${slotName}`), jsonPath: ["extensions", CC, slotName], label, uses: [CC, SP, LIGHTS], tangent, scenery: peakScenery,
-    material: (name, t) => coat(name, { ...props, [slotName]: extTex(t) }), what
+    material: (name, t) => coat(name, { ...props, [slotName]: extTex(t) }, tint), what
   }, bad, good);
 export const clearcoatGates = (): Probe[] => staged("asset", [
   peakGate({ tmpl: M(`extensions/${CC}/clearcoatFactor`), label: ["clearcoatFactor", "0 -> 1 (peak)"], V: 1, W: 0, sig: "float", path: ["extensions", CC, "clearcoatFactor"], uses: [CC, SP],
     what: "the rough base shows no peak; the smooth clear coat (roughness 0.5) adds the saturated green peak.", material: (name, v) => coat(name, { clearcoatFactor: v, clearcoatRoughnessFactor: ROUGH }) }),
   peakGate({ tmpl: M(`extensions/${CC}/clearcoatRoughnessFactor`), label: ["coat roughness", "1 -> 0.5 (peak)"], V: ROUGH, W: 1, sig: "float", path: ["extensions", CC, "clearcoatRoughnessFactor"], uses: [CC, SP],
-    what: "a rough coat spreads its lobe (red tint only), a smooth coat shows the green peak.", material: (name, v) => coat(name, { clearcoatFactor: 1, clearcoatRoughnessFactor: v }) }),
+    what: "a rough coat spreads its lobe (red tint only), a smooth coat shows the green peak.", material: (name, v) => coat(name, { clearcoatFactor: 1, clearcoatRoughnessFactor: v }, ROUGH_TINT) }),
   ...coatTt("clearcoatTexture", "clearcoatTexture", px(0, 255, 255), px(255, 255, 255), { clearcoatFactor: 1, clearcoatRoughnessFactor: ROUGH }, "right texel R 255 is a full coat (green peak), left texel R 0 no coat (red tint)."),
-  ...coatTt("clearcoatRoughnessTexture", "coat roughnessTex", px(255, 255, 255), px(255, 128, 255), { clearcoatFactor: 1, clearcoatRoughnessFactor: 1 }, "right texel G 128 (0.5) makes the coat smooth (green peak), left texel G 255 rough (red tint)."),
-  ...coatTt("clearcoatNormalTexture", "coat normalTex", norm(25), TEXELS.normal.good, { clearcoatFactor: 1, clearcoatRoughnessFactor: ROUGH }, "right texel flat normal (peak aligned: green), left texel a normal tilted by 25 degrees (the peak leaves the 7-degree lobe: red tint; an in-plane normal would give the coat a grazing Fresnel of 1).", true)
+  ...coatTt("clearcoatRoughnessTexture", "coat roughnessTex", px(255, 255, 255), px(255, 115, 255), { clearcoatFactor: 1, clearcoatRoughnessFactor: 1 }, "right texel G 115 (0.45) makes the coat smooth (green peak), left texel G 255 rough (red tint).", false, TEX_ROUGH_TINT),
+  ...coatTt("clearcoatNormalTexture", "coat normalTex", norm(25), TEXELS.normal.good, { clearcoatFactor: 1, clearcoatRoughnessFactor: ROUGH }, "right texel flat normal (peak aligned: green), left texel a normal tilted by 25 degrees (the peak leaves the 7-degree lobe: red tint; an in-plane normal would give the coat a grazing Fresnel of 1).", true, ROUGH_TINT)
 ]);
 
 /**
@@ -70,6 +70,8 @@ const NORMAL_TILT = 30;
 const SCALE_TINT = 0.4;
 /** Same for the roughness probe's decoy (roughness 1: the base's own rough lobe leaks a green of sRGB ~90 into the tint, which rendered the decoy dark orange, (144, 90, 0), instead of red); emissive 0.5 is sRGB 188: red wins by 98, the target (188, 255, 0) is green by 67 (limit 60). */
 const ROUGH_TINT = 0.5;
+/** The coat roughness TEXTURE probe: Babylon.js peaks at sRGB ~246 (not 255) at the right texel (texel G 0.45, a narrower lobe than the other coat probes: with 0.5 it peaked at 232), so the tint must stay below 246 - 60 = 186 (emissive 0.43 = sRGB 174; the decoy lobe leaks ~88: red by 86). */
+const TEX_ROUGH_TINT = 0.43;
 export const clearcoatScaleGates = (): Probe[] => staged("asset", [{
   id: M(`extensions/${CC}/clearcoatNormalTexture/scale`), tmpl: M(`extensions/${CC}/clearcoatNormalTexture/scale`), label: ["coat normal scale", "0 -> 1 (peak)"],
   spec: note(M(`extensions/${CC}/clearcoatNormalTexture/scale`), "Black dielectric plate with a dark-red tint under a green directional light 60 degrees off the plate normal; a smooth clear coat whose normal map is tilted by +30 degrees towards the light (green channel above 128 is +Y): scale 0 is the flat coat normal (the peak is 30 degrees away: red tint), scale 1 applies the tilt (the green peak shows)."),

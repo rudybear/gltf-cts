@@ -44,7 +44,8 @@ export const pbrFurnace = (): Probe[] => staged("furnace", [
   {
     id: M("pbrMetallicRoughness/metallicFactor"), tmpl: M("pbrMetallicRoughness/metallicFactor"), label: ["metallicFactor", "0 -> 1 (furnace)"],
     spec: note(M("pbrMetallicRoughness/metallicFactor"), "A transmissive plate over a red backdrop: metallicFactor 0 transmits the red backdrop, 1 is a metal that does not transmit and reflects its green base (spec KHR_materials_transmission l.137-139)."),
-    material: (name, v) => ({ ...probeSpec("metallicRoughness", tex("unused", px(0, 0, 0), px(0, 0, 0))), name, mrTex: undefined, metallicFactor: v as number }),
+    // roughness 0: a ROUGH transmissive plate (roughness 1) blurs the small red backdrop into the white furnace (the decoy rendered white, mean 251, in every engine); the texture probe's decoy texel has G 0 (sharp)
+    material: (name, v) => ({ ...probeSpec("metallicRoughness", tex("unused", px(0, 0, 0), px(0, 0, 0))), name, mrTex: undefined, metallicFactor: v as number, roughnessFactor: 0 }),
     path: ["pbrMetallicRoughness", "metallicFactor"], sig: "float", V: 1, W: 0, uses: [E("transmission")], backdrop: red()
   },
   {
