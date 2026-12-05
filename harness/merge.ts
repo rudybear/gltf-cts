@@ -1,5 +1,5 @@
 /**
- * `pnpm render:merge <dir>... --out DIR [--goldens DIR] [--site]`: merge partial render reports (one `pnpm render --shard` /
+ * `pnpm render:merge <dir>... --out DIR [--goldens DIR] [--site] [--matrix-axes all]`: merge partial render reports (one `pnpm render --shard` /
  * `--renderer` run each) into one report.json / report.md / index.html with summaries recomputed, the images copied
  * next to it, and (with --goldens) every `<dir>/goldens` tree copied into DIR with the group READMEs refreshed.
  * `--site` shrinks the output for GitHub Pages: only real renders are copied (mutant links go to the golden failure shot or are dropped)
@@ -12,6 +12,7 @@ import { manifestFor } from "../src/core";
 import { buildCoverage, countsAsRed } from "../src/coverage";
 import type { ManifestEntry } from "../src/emit";
 import redList from "../src/coverage/red-evidence.json";
+import { widenMatrixAxes } from "../src/features/matrix";
 import { listFeatures } from "../src/features/registry";
 import { unpublishedNames } from "../src/publish";
 import { chooseGoldens, writeGoldens } from "./goldens";
@@ -80,10 +81,11 @@ export function main(argv: string[]): number {
     if (argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--goldens") goldens = argv[++i];
     else if (argv[i] === "--site") site = true;
+    else if (argv[i] === "--matrix-axes") { if (argv[++i] === "all") widenMatrixAxes(); } // reports of `pnpm render --matrix-axes all` (nightly): same plans
     else dirs.push(argv[i]);
   }
   if (!dirs.length) {
-    console.error("usage: pnpm render:merge <report dir>... --out DIR [--goldens DIR] [--site]");
+    console.error("usage: pnpm render:merge <report dir>... --out DIR [--goldens DIR] [--site] [--matrix-axes all]");
     return 2;
   }
   const parts = dirs.map((d) => JSON.parse(fs.readFileSync(path.join(d, "report.json"), "utf8")));

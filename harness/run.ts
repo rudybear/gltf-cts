@@ -1,10 +1,11 @@
 /**
- * `pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--feature id[,id]] [--where axis=v1,v2;axis2=v] [--out DIR] [--goldens DIR]`
+ * `pnpm render [--renderer three|sample|babylon|all] [--shard i/n] [--matrix-coverage full|pairwise] [--matrix-axes all] [--feature id[,id]] [--where axis=v1,v2;axis2=v] [--out DIR] [--goldens DIR]`
  * Renders every manifest test (and every renderable mutant) in headless Chromium, checks the markers, writes
  * report.json / report.md (+ every render as a PNG) to --out (default reports/render), and optionally goldens.
  */
 import fs from "node:fs";
 import path from "node:path";
+import { widenMatrixAxes } from "../src/features/matrix";
 import { buildCellAsset, generateSuite, manifestFor, planTests, queryFromParams } from "../src/core";
 import { type ManifestEntry } from "../src/emit";
 import { getFeature } from "../src/features/registry";
@@ -89,11 +90,23 @@ export async function main(argv: string[]): Promise<number> {
     console.error(`unknown --renderer "${which}" (three|sample|babylon|all)`);
     return 2;
   }
+  if (flags.get("matrix-axes") === "all") widenMatrixAxes(); // the nightly run: every trigger / value class of every matrix family (before anything reads the registry)
+  else if (flags.get("matrix-axes") !== undefined) {
+    console.error(`unknown --matrix-axes "${flags.get("matrix-axes")}" (all)`);
+    return 2;
+  }
   const outDir = path.resolve(flags.get("out") ?? "reports/render");
   const goldens = flags.get("goldens") ? path.resolve(flags.get("goldens")!) : undefined;
   const features = flags.get("feature");
   const where = flags.get("where");
   const q = queryFromParams((k) => (k === "feature" && features ? [features] : k === "format" ? ["embedded", "glb", "gltf"] : k === "where" && where ? [where] : []));
+  // the property x writer matrix: `pairwise` (every push: the pairwise set plus the hosted examples) or `full` (the nightly run); every other module is always full
+  const matrixCov = flags.get("matrix-coverage");
+  if (matrixCov !== undefined && matrixCov !== "full" && matrixCov !== "pairwise") {
+    console.error(`unknown --matrix-coverage "${matrixCov}" (full|pairwise)`);
+    return 2;
+  }
+  if (matrixCov) q.matrixCoverage = matrixCov;
   const suite = generateSuite(q);
   ctx.files = suite.files;
   const shard = parseShard(flags.get("shard"));

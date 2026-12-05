@@ -25,7 +25,7 @@ import { CAPTURE_TIME, POINTER_EXT } from "../../writers";
 import { fitCamera, imageSize, projectPoint } from "../../oracle/frontview";
 import { dropViewDecor } from "../interactivity/ptr/gates";
 import { gridSize, tileCenter, TILE_W } from "../interactivity/asset";
-import { registerFeature } from "../registry";
+import { registerFeature, replaceFeature } from "../registry";
 import type { FeatureModule, InputEvent, Mutant, Params } from "../types";
 
 export const SHEET_CELLS = 30;
@@ -120,10 +120,11 @@ export const familyPlan = (id: string): FamilyPlan | undefined => PLANS.get(id);
  * family's `fullAxes` says (the page's matrix picker, see generate.ts; the prebuilt suite and the CI render never use it).
  */
 function defineFamily(def: FamilyDef, custom?: { probes: Probe[] }): FeatureModule {
+  const fullAxes = def.fullAxes || widened;
   const probes = custom?.probes ?? familyProbes(def);
   const plan: SheetPlan = new Map();
   for (const w of WRITERS) for (const trigger of w.triggers) for (const value of w.values) {
-    if (!custom && !def.fullAxes && (trigger !== w.triggers[0] || value !== "typical")) continue;
+    if (!custom && !fullAxes && (trigger !== w.triggers[0] || value !== "typical")) continue;
     const sheets = packSheets(probes, w, { trigger, value });
     if (sheets.length) plan.set(planKey(w.id, trigger, value), sheets);
   }
@@ -233,7 +234,19 @@ function defineFamily(def: FamilyDef, custom?: { probes: Probe[] }): FeatureModu
   };
   if (custom) return module;
   PLANS.set(def.id, { def, probes, plan, writers });
-  return registerFeature(module);
+  return widened ? replaceFeature(module) : registerFeature(module);
+}
+
+let widened = false;
+/**
+ * The nightly run: re-plan EVERY matrix module with every valid trigger / value class of every writer (the prebuilt modules run the interactivity writers' first trigger and the
+ * typical value only outside the `fullAxes` families, to bound the render cost of every push). Test names and `sheet` numbers change (they index the permutations); call it
+ * before anything reads the registry, in the process that renders (`pnpm render --matrix-axes all`) and the one that merges its reports (`pnpm render:merge --matrix-axes all`).
+ */
+export function widenMatrixAxes(): void {
+  if (widened) return;
+  widened = true;
+  for (const def of FAMILIES) defineFamily(def);
 }
 
 export interface MatrixSelection {

@@ -11,6 +11,7 @@ import {
 import { describeValue, type FeatureModule, type Params } from "./features/types";
 import { getFeature, listFeatures } from "./features/registry";
 import "./features/index";
+import { isPublished } from "./publish";
 import { matchesWhere, pairwise, parseWhere, QueryError, validateWhere, validPermutations, type Where } from "./permute";
 
 export type Coverage = "full" | "pairwise";
@@ -21,6 +22,11 @@ export interface Query {
   features?: string[];
   where?: Where;
   coverage?: Coverage;
+  /**
+   * Coverage of the property x writer matrix modules (`matrix.*`) only, overriding `coverage` for them (the CI render uses pairwise on every push and full nightly, while every
+   * other module stays full). With pairwise, the cells a `publish: "examples"` module hosts are always kept: the site's goldens and render report need them.
+   */
+  matrixCoverage?: Coverage;
   formats?: Format[];
   layouts?: Layout[];
   /** Output-tree paths of rendered screenshots (`Positive/<Group>/<Name>/screenshot/*.png`); READMEs link them when present. */
@@ -44,11 +50,23 @@ export function sheetName(m: FeatureModule): string {
 
 export function resolveFeatures(ids?: string[]): FeatureModule[] {
   if (!ids || ids.length === 0) return listFeatures();
-  return ids.map((id) => {
+  // `matrix.*`: every feature whose id starts with the prefix
+  return ids.flatMap((id) => {
+    if (id.endsWith(".*") && !getFeature(id)) {
+      const hit = listFeatures().filter((f) => f.id.startsWith(id.slice(0, -1)));
+      if (hit.length) return hit;
+    }
     const f = getFeature(id);
     if (!f) throw new QueryError(`unknown feature "${id}"`, { features: listFeatures().map((x) => x.id) });
-    return f;
+    return [f];
   });
+}
+
+/** A pairwise selection plus the permutations a `publish: "examples"` module hosts (in cartesian order). */
+function withExamples(f: FeatureModule, picked: Params[], candidates: Params[]): Params[] {
+  if (f.publish !== "examples") return picked;
+  const keep = candidates.filter((p) => picked.some((q) => sameParams(p, q)) || isPublished({ featureId: f.id, params: p }));
+  return keep;
 }
 
 /** Resolve the query to concrete tests (no assets built yet). */
@@ -68,7 +86,8 @@ export function planTests(q: Query = {}): TestPlan[] {
     const all = validPermutations(f).valid;
     const w = numWidth(f);
     const restricted = { axes: f.axes, valid: (p: Params) => (matchesWhere(p, mine) ? (f.valid ? f.valid(p) : true) : "filtered by --where") as true | string };
-    const chosen = q.coverage === "pairwise" ? pairwise(restricted) : all.filter((p) => matchesWhere(p, mine));
+    const cov = f.id.startsWith("matrix.") ? q.matrixCoverage ?? q.coverage : q.coverage;
+    const chosen = cov === "pairwise" ? withExamples(f, pairwise(restricted), all.filter((p) => matchesWhere(p, mine))) : all.filter((p) => matchesWhere(p, mine));
     for (const params of chosen) {
       const index = all.findIndex((p) => sameParams(p, params)) + 1;
       plans.push({ feature: f, params, index, name: `${f.group}_${pad(index, w)}` });
