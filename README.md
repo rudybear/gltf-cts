@@ -20,7 +20,9 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
 
 ## What it covers
 
-**2111 test assets** in three sections (the site shows one at a time: *Core*, *Extensions*, *KHR_interactivity*):
+**2235 hosted test assets** (196 feature modules, 6,908 mutants; the generator makes 2,393 tests and 7,540 mutants, because the
+[property x writer matrix](#property-x-writer-matrix-matrix) hosts only 111 of its 269 tests) in three sections (the site shows one at a time:
+*Core*, *Extensions*, *KHR_interactivity*; the 54 interactivity-writer sheets of the matrix are in the last one, the other 57 in *Extensions*):
 
 - **Core glTF 2.0** (1075 assets):
   - **Data:** buffer layouts, accessor component types (signed and unsigned, normalized), sparse accessors (with
@@ -36,12 +38,12 @@ and the [render report](https://rudybear.github.io/gltf-cts/render/index.html).
     (the *lockstep* oracle, judgeable at any moment).
   - **Cameras:** perspective, orthographic, clipping (including infinite far), camera node poses, multiple cameras.
   - **Extension handling:** unknown optional extensions must be ignored; unknown *required* ones must be refused.
-- **Khronos extensions** (935 assets): every ratified and release-candidate KHR extension with a visible effect.
+- **Khronos extensions** (992 assets, 57 of them matrix sheets): every ratified and release-candidate KHR extension with a visible effect.
   - All PBR material extensions: clearcoat, sheen, specular, ior, iridescence, anisotropy, transmission, volume,
     dispersion, diffuse transmission, emissive strength, unlit and retroreflection.
   - Also: texture transform, mesh quantization, Draco, meshopt (KHR and EXT), KTX2/BasisU, punctual lights,
     node visibility, animation pointer, materials variants, Gaussian splatting, selectability, hoverability and XMP.
-- **KHR_interactivity** (101 assets with hundreds of cells): every node and type overload, flow control, variables,
+- **KHR_interactivity** (168 assets with hundreds of cells, 54 of them matrix sheets): every node and type overload, flow control, variables,
   events (including scripted pointer select and hover input), and Object Model pointers on real glTF and extension
   properties.
   - Every cell is wired to a visible effect: the graph moves the ✓ plate into place only when the result is right.
@@ -132,6 +134,54 @@ A module that covers `KHR_x/...` ids must list `KHR_x` in `extensionsUsed` (gene
 The Coverage tab has four sections (core, ratified, release candidates, KHR_interactivity with node-category sub-areas and an overload heat map),
 an extension summary table and a renderer x extension support matrix built from the render report (tests of modules that declare the extension).
 
+## Property x writer matrix (`matrix.*`)
+
+KHR_animation_pointer and KHR_interactivity both write into the glTF Object Model. The matrix tests every property with every way of writing it, so an
+engine that animates `baseColorFactor` but ignores an animated `clearcoatRoughnessFactor`, or a texture-transform rotation written by a graph, shows up.
+Design, rationale and "as built" notes: [docs/plans/property-writer-matrix.md](docs/plans/property-writer-matrix.md); what it taught about the two
+extensions: [docs/interactivity-notes.md](docs/interactivity-notes.md#part-4-what-the-property-x-writer-matrix-taught-2026-12-05).
+
+- **Probes** (`src/probes`, 110): one per Object Model property that a viewer can show (node TRS, weights and visibility, material factors, every
+  `KHR_materials_*` property, every `KHR_texture_transform` on every textureInfo, lights, cameras). A probe is a plate that is authored with a **decoy** value W
+  (not green) and turns **green** only when the target value V arrived. 15 families = 15 modules (`matrix.node`, `matrix.material.core`,
+  `matrix.material.<extension>`, `matrix.textureTransform`, `matrix.lights`, `matrix.cameras`, `matrix.invalid`).
+- **Writers** (`src/writers`, 9): `static` (authored V), `anim.step`, `anim.linear`, `anim.cubic`, `anim.slerp` (KHR_animation_pointer, captured at t = 1 s with
+  timing designs that make the wrong interpolation read W), `ia.set`, `ia.interpolate`, `ia.animStart`, `ia.variable` (KHR_interactivity).
+- **Triggers** (interactivity writers): `onStart`, `onTick`, `receive` (custom event), `delay` (counted ticks, never wall-clock) and `select` (scripted click).
+  **Values**: `typical`, `boundary` (an edge value that is also green), `invalid` (a wrong type, a read-only property or an out-of-range index must be answered
+  with `err` and keep the value; an invalid VALUE is implementation-defined and is not tested).
+- **Cells and sheets**: a cell is probe x writer x trigger x value; cells with compatible staging are packed into one asset (up to 30 cells, one marker set each,
+  `c<index>` markers). 816 probe x writer pairs are valid (11 more are not applicable); 891 real cells per engine in the per-push set (pairwise), 928 in the full set.
+- **Mutants** per writer (property ignored, channel dropped, STEP/LINEAR swapped, cubic tangents ignored, wrong slot, write ignored, never reaches the end, trigger
+  never fires, ...): 1,090 for the matrix. **Matrix pairs proven: 700 / 816**: a pair counts as proven only when a mutant that changes that very cell shows a red X in
+  some engine; `render:merge` fails when a proven pair never showed red in a render (`PAIR-EVIDENCE OVERCLAIM`). The other 116 pairs are weak (`neverRedPairs` in
+  `src/coverage/red-evidence.json`, from a three-engine render of 2026-12-05): their broken variants render not-green but never red (spot cone angle, the clearcoat
+  roughness and normal-texture transforms, `metallicFactor`, the volume probes); 11 pairs of `matrix.node` are not applicable.
+- **Hosted vs on demand.** The site hosts the first sheet of every writer of every family (111 of 269 tests, `publish: "examples"`). Everything else is
+  generated on demand: [generate.html](https://rudybear.github.io/gltf-cts/generate.html) has a matrix picker (family, probes, writer, trigger, value, "whole sheet"),
+  previews the result in three.js and Babylon.js and downloads GLB / glTF. The URL is shareable, for example
+  <https://rudybear.github.io/gltf-cts/generate.html?feature=matrix.material.clearcoat&probe=%2Fmaterials%2F%7B%7D%2Fextensions%2FKHR_materials_clearcoat%2FclearcoatRoughnessFactor&writer=anim.cubic&trigger=none&value=typical>
+  (`probe` absent = every probe of the family; a trigger or value the writer cannot do falls back to its first valid one). CLI:
+  `gltf-cts generate --feature 'matrix.*' --coverage pairwise`.
+- **Coverage grid.** `coverage.html` has a collapsible "Property x writer matrix": per family a grid (rows: templates, columns: writers, cell: proven / weak / n/a
+  with the engines whose real cell fails). The headline shows "Matrix pairs proven: N / M" next to, not inside, the item percentage.
+- **CI.** Every push renders the hosted examples plus the pairwise set of every matrix module (252 tests) in the three engines; the **nightly** run
+  (`.github/workflows/nightly-matrix.yml`, 02:23 UTC and on demand) renders the full set with every trigger and value class (`--matrix-coverage full --matrix-axes all`:
+  461 tests, 1,624 cells) and checks the same guards. Results per cell are merged into `render/matrix-pairs.json`.
+- **Engine tables.** `pnpm tsx scripts/matrix-tables.ts <matrix-pairs.json | URL>` turns that file into the property x writer table per engine (passing / total real
+  cells) and the list of failing cells with the root cause of the covering `expected-failures.json` entry. Real cells passing today (local pairwise render of 2026-12-05, 891 cells per engine):
+
+| Engine | static | anim.* (step, linear, cubic, slerp) | ia.set | ia.interpolate | ia.animStart | ia.variable | all |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| three.js r187 | 95/105 | 4/314 | 137/147 | 99/109 | 99/109 | 97/107 | 531/891 |
+| Babylon.js 9.38.1 | 101/105 | 289/314 | 138/147 | 100/109 | 97/109 | 100/107 | 825/891 |
+| Khronos Sample Renderer 1.2.0 | 105/105 | 314/314 | 95/147 | 34/109 | 109/109 | 59/107 | 716/891 |
+
+The per-family tables and root causes are in the engine reports of the owner's audit; the headline causes: three.js r187 GLTFLoader has no KHR_animation_pointer (every
+anim cell), no diffuse transmission and no retroreflection; Babylon.js has no retroreflection, decides transmission / thickness / iridescence factors that start at 0
+once at load (a later write has no effect) and does not animate a single morph weight element or `alphaCutoff`; the Sample Renderer does not register the
+texture-transform pointers of textureInfos owned by a material extension and its `pointer/interpolate` of scalar floats does not follow the curve.
+
 ## Screenshots
 
 **The suite.** Each group has a table of permutations with downloads, a reference screenshot,
@@ -189,12 +239,11 @@ our own asset first, and is recorded with its root cause in [`expected-failures.
 | Babylon.js 9.38 | `camera.aspectRatio` is never read (allowed when it differs from the viewport) |
 | Babylon.js 9.38 | KHR_materials_specular: the IOR F0 times `specularColorFactor` is not clamped to 1 before the specular weight is applied |
 | Babylon.js 9.38 | KHR_materials_diffuse_transmission is applied on top of KHR_materials_transmission (the spec: transmission overrides) |
-| Babylon.js 9.38 | A KHR_materials_volume without `attenuationDistance` (loader default Number.MAX_VALUE) draws the transmissive sphere opaque white |
 | Khronos Sample Renderer 1.2.0 | After the last STEP keyframe it shows the second-to-last value instead of holding the last one |
 | Babylon.js 9.38 (three.js until r182; KHR_meshopt_compression landed in r183) | Only `EXT_meshopt_compression` is implemented: a `KHR_meshopt_compression` asset is read from its parent bufferViews (the decoy, or no data in the required form); the bundled meshopt decoder (0.22) also cannot decode the v1 bitstream. The same v0 assets renamed to EXT decode fine (the `namespace=EXT` control) |
 | Babylon.js 9.38 | KHR_draco_mesh_compression: primitive attributes that are NOT listed in the extension's `attributes` (here a plain TEXCOORD_0) are never loaded; the spec says they are processed as usual (README l.133) |
 | Babylon.js 9.38 | Clearcoat textures and iridescence thickness textures are sRGB-decoded (they hold linear data) |
-| Babylon.js 9.38 | Thin-walled transmission (no KHR_materials_volume) does not show the scene behind; IOR on a volume without attenuation renders opaque white |
+| Babylon.js 9.38 | `transmissionFactor`, `thicknessFactor` and `iridescenceFactor` that start at 0 are decided once at load: an animation or pointer write that raises them has no effect (the earlier "thin-walled transmission renders opaque" and "volume without attenuation is opaque white" entries were a harness artefact and are withdrawn) |
 | Babylon.js 9.38 | KHR_node_visibility hides the node's meshes but not a KHR_lights_punctual light on it (also through the animation pointer) |
 | Babylon.js 9.38 | An animated `/materials/N/alphaCutoff` pointer never changes what is drawn |
 | Babylon.js 9.38 | KHR_gaussian_splatting `colorSpace` is never read: linear splat colours are shown without conversion to the display |
@@ -696,10 +745,10 @@ the npm package: a flat 0.2 stands in). `"furnace"` is a uniform white environme
 Transmission, volume, dispersion and diffuse transmission use it; the flat / lit stagings are unchanged.
 
 Findings (all in `expected-failures.json` with root causes): three.js has no KHR_materials_diffuse_transmission; Babylon.js 9.38 sRGB-decodes
-`clearcoatTexture`, `iridescenceTexture` and `iridescenceThicknessTexture`, draws thin-walled transmission opaque, draws a volume with
-KHR_materials_ior opaque (so dispersion cannot show), draws a volume without `attenuationDistance` opaque (the loader's Number.MAX_VALUE default),
-does not clamp the specular F0 before applying the weight, and lets diffuse transmission act together with transmission (the spec says transmission
-overrides it). Known weak spots: no mutant isolates a sheen colour texture read as linear, an ignored
+`clearcoatTexture`, `iridescenceTexture` and `iridescenceThicknessTexture`, decides a transmission / thickness / iridescence factor that starts at 0
+once at load (a later animation or pointer write has no effect), does not clamp the specular F0 before applying the weight, and lets diffuse
+transmission act together with transmission (the spec says transmission overrides it). (Earlier versions listed "thin-walled transmission renders opaque" and
+"volume with KHR_materials_ior / without attenuation renders opaque": a harness artefact, withdrawn 2026-12-05.) Known weak spots: no mutant isolates a sheen colour texture read as linear, an ignored
 `sheenRoughnessFactor`, or the anisotropy strength factor (the response is below the pair tolerance); the site viewers do not implement the
 `env` / `furnace` stagings yet (only the render harness does).
 
