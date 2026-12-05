@@ -280,8 +280,9 @@ async function renderOne(
       const v = judgeMutant(stats);
       const strong = stats.some((s) => isAsserted(s) && markerCatches(s) && (s.oracle === "comparePair" || s.oracle === "mustDiffer" || s.fRed >= (s.mode === "points" ? THRESHOLDS.pointsRedMin : THRESHOLDS.mutantRedMin)));
       const status: Status = v === "caught" ? "caught" : v === "missed" ? "missed" : "info";
+      // a strong mutant keeps its reddest marker only, except in the property x writer matrix: the pair guard (harness/matrixPairs.ts) needs the red X of EVERY cell a writer mutant changes
       const keep = stats.filter((s) => isAsserted(s)).sort((a, b) => b.fRed - a.fRed);
-      return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status, strength: v === "caught" ? (strong ? "strong" : "weak") : undefined, markers: (strong ? keep.slice(0, 1) : keep).map(slim) } };
+      return { png: out.png, rgba: out.rgba, size, stats, result: { ...base, status, strength: v === "caught" ? (strong ? "strong" : "weak") : undefined, markers: (strong && !base.feature.startsWith("matrix.") ? keep.slice(0, 1) : keep).map(slim) } };
     }
     let v: Status = judgeReal(stats);
     let note = log.length ? `console: ${log[0].slice(0, 200)}` : undefined;
