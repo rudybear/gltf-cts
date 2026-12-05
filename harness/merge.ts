@@ -1,5 +1,5 @@
 /**
- * `pnpm render:merge <dir>... --out DIR [--goldens DIR] [--site]`: merge partial render reports (one `pnpm render --shard` /
+ * `pnpm render:merge <dir>... --out DIR [--goldens DIR] [--site] [--matrix-axes all]`: merge partial render reports (one `pnpm render --shard` /
  * `--renderer` run each) into one report.json / report.md / index.html with summaries recomputed, the images copied
  * next to it, and (with --goldens) every `<dir>/goldens` tree copied into DIR with the group READMEs refreshed.
  * `--site` shrinks the output for GitHub Pages: only real renders are copied (mutant links go to the golden failure shot or are dropped)
@@ -9,12 +9,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { manifestFor } from "../src/core";
-import { countsAsRed } from "../src/coverage";
+import { buildCoverage, countsAsRed } from "../src/coverage";
+import type { ManifestEntry } from "../src/emit";
 import redList from "../src/coverage/red-evidence.json";
+import { widenMatrixAxes } from "../src/features/matrix";
 import { listFeatures } from "../src/features/registry";
 import { unpublishedNames } from "../src/publish";
 import { chooseGoldens, writeGoldens } from "./goldens";
 import { computeEvidence, evidenceKey } from "./redEvidence";
+import { matrixPairsJson, pairEvidence, pairOverclaims } from "./matrixPairs";
 import { downscalePng, siteResults } from "./site";
 import { goldenSummary, isFailure, reportHtml, reportJson, reportMd, summarise, type RendererSummary, type Result } from "./report";
 
@@ -55,6 +58,18 @@ export function redEvidenceGuard(results: Result[], engines = ORDER): { lines: s
   return { lines, failures: full ? over.length : 0 };
 }
 
+/**
+ * The same guard one level down, for the matrix grid (`pair: <probe> x <writer>`): a proven pair needs a red X in ITS OWN cell, not only somewhere in the module (a sheet
+ * holds many cells). Overclaims fail the merge with all CI engines; the fix is `pnpm red-evidence` (neverRedPairs) or a `notRed` mutant, like the module level.
+ */
+export function pairGuard(results: Result[], entries: ManifestEntry[], engines = ORDER): { lines: string[]; failures: number; json: string } {
+  const ev = pairEvidence(results, entries, countsAsRed);
+  const full = engines.every((e) => ev.renderers.includes(e));
+  const over = pairOverclaims(buildCoverage().pairs, ev);
+  const lines = over.map((o) => `PAIR-EVIDENCE ${full ? "OVERCLAIM" : "overclaim (not enforced: partial engines " + ev.renderers.join("/") + ")"} ${o}`);
+  return { lines, failures: full ? over.length : 0, json: matrixPairsJson(ev) };
+}
+
 function walk(dir: string, base = dir): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name))]));
 }
@@ -66,10 +81,11 @@ export function main(argv: string[]): number {
     if (argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--goldens") goldens = argv[++i];
     else if (argv[i] === "--site") site = true;
+    else if (argv[i] === "--matrix-axes") { if (argv[++i] === "all") widenMatrixAxes(); } // reports of `pnpm render --matrix-axes all` (nightly): same plans
     else dirs.push(argv[i]);
   }
   if (!dirs.length) {
-    console.error("usage: pnpm render:merge <report dir>... --out DIR [--goldens DIR] [--site]");
+    console.error("usage: pnpm render:merge <report dir>... --out DIR [--goldens DIR] [--site] [--matrix-axes all]");
     return 2;
   }
   const parts = dirs.map((d) => JSON.parse(fs.readFileSync(path.join(d, "report.json"), "utf8")));
@@ -126,8 +142,18 @@ export function main(argv: string[]): number {
   const guard = redEvidenceGuard(results);
   for (const l of guard.lines) console.log(l);
   if (guard.failures) console.log(`${guard.failures} mutant(s) overclaim red; regenerate src/coverage/red-evidence.json (pnpm red-evidence) or declare notRed`);
+  // the property x writer matrix: per-cell evidence for the coverage grid and the engine verdicts of every real cell (render/matrix-pairs.json, small: no images)
+  let pairFailures = 0;
+  const matrixIds = listFeatures().filter((f) => f.id.startsWith("matrix.")).map((f) => f.id);
+  if (results.some((r) => matrixIds.includes(r.feature))) {
+    const pg = pairGuard(results, manifestFor({ features: matrixIds }));
+    fs.writeFileSync(path.join(outDir, "matrix-pairs.json"), pg.json);
+    for (const l of pg.lines.slice(0, 40)) console.log(l);
+    if (pg.failures) console.log(`${pg.failures} matrix pair(s) overclaim a red X; regenerate src/coverage/red-evidence.json (pnpm red-evidence) or declare notRed`);
+    pairFailures = pg.failures;
+  }
   console.log(`merged ${results.length} results from ${dirs.length} report(s); ${bad.length} unexpected failure(s)`);
-  return bad.length || guard.failures ? 1 : 0;
+  return bad.length || guard.failures || pairFailures ? 1 : 0;
 }
 
 if (import.meta.url === new URL(`file://${process.argv[1]}`).href) process.exit(main(process.argv.slice(2)));

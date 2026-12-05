@@ -1,0 +1,101 @@
+name: nightly-matrix
+# Renders the FULL property x writer matrix (every probe x writer x trigger x value class of every matrix.* family, `--matrix-axes all --matrix-coverage full`)
+# in all three engines, sharded like ci.yml, and uploads the merged report as an artifact. Nothing is deployed and no image is uploaded: the per-push ci run proves
+# the pairwise set and the hosted examples, this run proves every cell (about 460 tests / 1,600 cells, ~55 % of a push's render cost) and is the source for
+# regenerating the matrix evidence:  pnpm red-evidence <downloaded report dir> --matrix-axes all --matrix-only
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-matrix
+  cancel-in-progress: true
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # Sized from ci.yml's per-shard load (30 sample / 8 babylon / 6 three shards for the whole suite): the full matrix is ~55 % of that cost.
+        include:
+          - { renderer: three, shard: 1, of: 4 }
+          - { renderer: three, shard: 2, of: 4 }
+          - { renderer: three, shard: 3, of: 4 }
+          - { renderer: three, shard: 4, of: 4 }
+          - { renderer: babylon, shard: 1, of: 5 }
+          - { renderer: babylon, shard: 2, of: 5 }
+          - { renderer: babylon, shard: 3, of: 5 }
+          - { renderer: babylon, shard: 4, of: 5 }
+          - { renderer: babylon, shard: 5, of: 5 }
+          - { renderer: sample, shard: 1, of: 20 }
+          - { renderer: sample, shard: 2, of: 20 }
+          - { renderer: sample, shard: 3, of: 20 }
+          - { renderer: sample, shard: 4, of: 20 }
+          - { renderer: sample, shard: 5, of: 20 }
+          - { renderer: sample, shard: 6, of: 20 }
+          - { renderer: sample, shard: 7, of: 20 }
+          - { renderer: sample, shard: 8, of: 20 }
+          - { renderer: sample, shard: 9, of: 20 }
+          - { renderer: sample, shard: 10, of: 20 }
+          - { renderer: sample, shard: 11, of: 20 }
+          - { renderer: sample, shard: 12, of: 20 }
+          - { renderer: sample, shard: 13, of: 20 }
+          - { renderer: sample, shard: 14, of: 20 }
+          - { renderer: sample, shard: 15, of: 20 }
+          - { renderer: sample, shard: 16, of: 20 }
+          - { renderer: sample, shard: 17, of: 20 }
+          - { renderer: sample, shard: 18, of: 20 }
+          - { renderer: sample, shard: 19, of: 20 }
+          - { renderer: sample, shard: 20, of: 20 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      # Exit code 1 (unexpected failures) is decided by the report job, which sees every shard.
+      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/${{ matrix.of }} --feature 'matrix.*' --matrix-coverage full --matrix-axes all --out reports/render || [ $? -eq 1 ]
+      # report.json only: the nightly run publishes no images.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-part-${{ matrix.renderer }}-${{ matrix.shard }}
+          path: reports/render/report.json
+
+  report:
+    needs: render
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nightly-part-*
+          path: parts
+      # Fails on an unexpected failure or an overclaimed red X (module and per-pair guard), like ci.yml's render-report job.
+      - id: merge
+        run: pnpm render:merge parts/* --matrix-axes all --out reports/render 2>&1 | tee merge.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          { echo '### nightly-matrix'; echo '```'; tail -n 40 merge.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-matrix-report
+          path: reports/render

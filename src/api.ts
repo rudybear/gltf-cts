@@ -17,8 +17,11 @@ export const apiManifestJson = (q: Query = {}): Uint8Array => manifestJson(manif
 /** `/api/test-index.json` body. */
 export const apiTestIndexJson = (q: Query = {}): Uint8Array => testIndexJson(manifestFor(q));
 
-/** `/api/coverage.json` body: the glTF 2.0 core spec-coverage matrix (see src/coverage). */
-export const coverageJson = (): Uint8Array => pretty(buildCoverage());
+/**
+ * `/api/coverage.json` body: the glTF 2.0 core spec-coverage matrix (see src/coverage), minified: with the property x writer grid (`pairs`) it is the largest json of the
+ * site, and the Pages budget (1 GB) is nearly used up.
+ */
+export const coverageJson = (): Uint8Array => new TextEncoder().encode(JSON.stringify(buildCoverage()));
 
 /** Output-tree path (`Positive/<Group>/<Name>/...`) -> public URL path (`assets/<Group>/<Name>/...`, no leading slash). */
 export function assetPath(rel: string): string {

@@ -7,6 +7,8 @@ export * from "./raster/markers";
 export * from "./cell";
 export * from "./oracle";
 export * from "./features";
+export { generateMatrix, matrixPicker, matrixSheets, matrixValid, type MatrixPickerInfo } from "./features/matrix/generate";
+export type { MatrixSelection } from "./features/matrix";
 export * from "./permute";
 export * from "./emit";
 export * from "./core";

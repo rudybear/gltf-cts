@@ -91,7 +91,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       # Exit code 1 (unexpected failures) is decided by the merge job, which sees every shard.
-      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/${{ matrix.of }} --goldens reports/render/goldens --out reports/render || [ $? -eq 1 ]
+      # --matrix-coverage pairwise: the property x writer matrix (matrix.*) renders its pairwise set plus the hosted examples on every push; the full cartesian runs nightly (nightly-matrix.yml).
+      - run: pnpm render --renderer ${{ matrix.renderer }} --shard ${{ matrix.shard }}/${{ matrix.of }} --matrix-coverage pairwise --goldens reports/render/goldens --out reports/render || [ $? -eq 1 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with:

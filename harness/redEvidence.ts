@@ -22,9 +22,11 @@ export interface Evidence {
 
 export const evidenceKey = (feature: string, mutant: string): string => `${feature}\0${mutant}`;
 
+export const markerShowsRed = (m: NonNullable<Result["markers"]>[number]): boolean => RED_ORACLES.has(m.oracle) && m.fRed >= (m.mode === "points" ? THRESHOLDS.pointsRedMin : THRESHOLDS.mutantRedMin);
+
 export function showsRed(r: Result): boolean {
   if (r.status === "caught" && !(r.markers?.length)) return true;
-  return (r.markers ?? []).some((m) => RED_ORACLES.has(m.oracle) && m.fRed >= (m.mode === "points" ? THRESHOLDS.pointsRedMin : THRESHOLDS.mutantRedMin));
+  return (r.markers ?? []).some(markerShowsRed);
 }
 
 export function computeEvidence(results: Result[]): Evidence {
