@@ -153,10 +153,9 @@ extensions: [docs/interactivity-notes.md](docs/interactivity-notes.md#part-4-wha
 - **Cells and sheets**: a cell is probe x writer x trigger x value; cells with compatible staging are packed into one asset (up to 30 cells, one marker set each,
   `c<index>` markers). 816 probe x writer pairs are valid (11 more are not applicable); 891 real cells per engine in the per-push set (pairwise), 928 in the full set.
 - **Mutants** per writer (property ignored, channel dropped, STEP/LINEAR swapped, cubic tangents ignored, wrong slot, write ignored, never reaches the end, trigger
-  never fires, ...): 1,090 for the matrix. **Matrix pairs proven: 700 / 816**: a pair counts as proven only when a mutant that changes that very cell shows a red X in
-  some engine; `render:merge` fails when a proven pair never showed red in a render (`PAIR-EVIDENCE OVERCLAIM`). The other 116 pairs are weak (`neverRedPairs` in
-  `src/coverage/red-evidence.json`, from a three-engine render of 2026-12-05): their broken variants render not-green but never red (spot cone angle, the clearcoat
-  roughness and normal-texture transforms, `metallicFactor`, the volume probes); 11 pairs of `matrix.node` are not applicable.
+  never fires, ...): 1,090 for the matrix. **Matrix pairs proven: 816 / 816**: a pair counts as proven only when a mutant that changes that very cell shows a red X in
+  some engine; `render:merge` fails when a proven pair never showed red in a render (`PAIR-EVIDENCE OVERCLAIM`), and such pairs are listed as weak
+  (`neverRedPairs` in `src/coverage/red-evidence.json`, currently empty). 11 pairs of `matrix.node` are not applicable.
 - **Hosted vs on demand.** The site hosts the first sheet of every writer of every family (111 of 269 tests, `publish: "examples"`). Everything else is
   generated on demand: [generate.html](https://rudybear.github.io/gltf-cts/generate.html) has a matrix picker (family, probes, writer, trigger, value, "whole sheet"),
   previews the result in three.js and Babylon.js and downloads GLB / glTF. The URL is shareable, for example
