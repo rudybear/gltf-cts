@@ -103,7 +103,7 @@ export function judgeAsset(f: FeatureModule, params: Params, mutate?: (json: any
   // the runtime reads animation accessors itself: give it the binary buffer
   const bin = doc.bin();
   mutate?.(json);
-  const spec = f.interactivity!(params, { bounds });
+  const spec = f.interactivity!(params, { bounds })!;
   const strict = markers.some((m) => (m.sim as { strict?: boolean; refuse?: boolean } | undefined)?.strict || (m.sim as { refuse?: boolean } | undefined)?.refuse);
   const res = runHeadless(json, spec.duration, spec.tickHz ?? 60, spec.input?.length ? { events: spec.input, bounds, pixelWidth: f.pixelWidth ?? 400 } : undefined, bin, strict);
   const outcomes = markers.filter((m) => m.sim).map((m) => {

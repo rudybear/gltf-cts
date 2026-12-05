@@ -175,6 +175,9 @@ registerSession({
     gc.initializeGraphs(state);
     gc.loadGraph(ext!.graph ?? 0);
     gc.playing = true; // the page drives ticks itself through renderFrame -> simulateTick (no wall-clock timer)
+    // the host application owns the animation timer (GltfState.animationTimer is created paused and the Sample Viewer app calls start() after loading): without it elapsedSec() stays
+    // 0 and an animation that the graph starts (animation/start) never advances. The fake clock is installed, so the timer runs on graph time.
+    state.animationTimer.start();
     const plan = stepsOf(req.interactivity!);
     // flow/setDelay of the Sample Renderer is a wall-clock setTimeout (not tied to ticks): pace long assets in real time so delays fire;
     // real-time pacing costs ~duration of wall time per render, so only graphs that actually use flow/setDelay pay it

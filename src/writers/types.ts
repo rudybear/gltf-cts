@@ -8,11 +8,17 @@
  */
 import type { Probe, ProbeStage, V } from "../probes";
 import type { Staged } from "../probes/stage";
+import type { Doc } from "../builder/doc";
 
 export type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** What the asset records about one cell of a sheet (root `extras.gltfCts.cells`), read by the writer mutants. */
 export interface CellRecord {
+  /** Position of the cell in its sheet (0-based): graph mutants find the cell's nodes by it (`extras.cts`). */
+  index?: number;
+  /** Trigger and value class of the sheet (`none` / `typical` for the static and animation writers). */
+  trigger?: string;
+  value?: string;
   /** Probe id (the Object Model template). */
   probe: string;
   /** Concrete Object Model pointer of the property in this asset. */
@@ -36,9 +42,30 @@ export interface WriterMutant {
   rewrite(json: Json, cells: CellRecord[]): void;
 }
 
+/** The trigger axis of the interactivity writers (`none` for the writers without a graph) and the value-class axis. */
+export const TRIGGERS = ["none", "onStart", "onTick", "receive", "delay", "select"] as const;
+export const VALUE_CLASSES = ["typical", "boundary", "invalid"] as const;
+export type Trigger = (typeof TRIGGERS)[number];
+export type ValueClass = (typeof VALUE_CLASSES)[number];
+export interface WriterAxes {
+  trigger: Trigger;
+  value: ValueClass;
+}
+export const NO_AXES: WriterAxes = { trigger: "none", value: "typical" };
+
+/** What the harness runs of an interactivity sheet: the graph time the sheet needs and the scripted input (select trigger). */
+export interface IaTiming {
+  duration: number;
+  /** Cells (tile index) that are clicked, in click order (select trigger): the module projects them with the render bounds. */
+  clicks?: { t: number; cell: number }[];
+}
+
 export interface Writer {
   /** `static`, `anim.step`, ... */
   id: string;
+  /** Trigger and value-class values the writer supports (`none` / `typical` only for the writers without a graph). */
+  triggers: Trigger[];
+  values: ValueClass[];
   label: string;
   /** One-line description (README, summary). */
   summary: string;
@@ -46,9 +73,13 @@ export interface Writer {
   time?: number;
   /** Extensions the writer itself adds to `extensionsUsed` (besides the probe's). */
   extensions: string[];
-  /** Whether the writer can drive this probe (signature, animatable / read-only, solo ...), or why not. */
-  valid(probe: Probe): true | string;
-  /** Stage the probe into the tile of `st` and write it (channel / authored value). */
-  build(st: ProbeStage, probe: Probe): Staged;
+  /** Whether the writer can drive this probe (signature, animatable / read-only, solo ...) with these axes (default: the first trigger and value), or why not. */
+  valid(probe: Probe, axes?: WriterAxes): true | string;
+  /** Stage the probe into the tile of `st` and write it (channel / authored value / the cell's part of the sheet's graph). */
+  build(st: ProbeStage, probe: Probe, axes?: WriterAxes): Staged;
+  /** Interactivity writers: called once after every cell of the sheet is built (adds the sheet's graph to the asset). */
+  endSheet?(doc: Doc, axes: WriterAxes): void;
+  /** Interactivity writers: the graph time and scripted input a sheet of `n` cells needs. */
+  timing?(axes: WriterAxes, n: number): IaTiming;
   mutants: WriterMutant[];
 }

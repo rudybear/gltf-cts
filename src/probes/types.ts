@@ -85,6 +85,22 @@ export interface Probe {
   scenery?(st: ProbeStage): void;
   /** The Object Model marks the property read-only: writers may only test that the write is rejected. */
   readOnly?: boolean;
+  /**
+   * An INVALID-WRITE probe (value class `invalid`, src/probes/invalid.ts): the probe is an ordinary plate (`V` / `W` / `sig` / pointer are those of its visible property, which the
+   * graph reveals with a valid write once the invalid write was answered with `err`), and `invalid` names the write that must be rejected.
+   */
+  invalid?: {
+    /** Pointer (template) the rejected write targets, for the plate's material index. */
+    pointer(material: number): string;
+    /** Integer template parameter values (`[i]` sockets). */
+    params?: Record<string, number>;
+    sig: Sig;
+    value: V;
+    /** The value the property must still read after the rejected write (absent: only `err` is checked). */
+    read?: V;
+    /** Why the write is invalid, with the spec line. */
+    why: string;
+  };
   /** The property can be the target of a KHR_animation_pointer channel (Object Model "animatable"). */
   animatable?: boolean;
   /** The property changes the whole view (camera yfov, active camera): the probe cannot share a sheet with other probes. */
