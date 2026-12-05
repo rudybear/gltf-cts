@@ -250,6 +250,9 @@ Each phase: Sonnet subagents implement, Fable reviews and integrates, push to ma
   three engines; the local check above only covered one module). (3) Pair evidence from a per-push report lacks the cells the pairwise set drops: regenerate from the nightly artifact. (4) The site test builds the bundle with vite (about 25 s) and uses the three.js viewer only (`viewers=three`).
 
 
+## Decoy redesign (2026-12-05)
+- The 116 never-red pairs (volume, transmission, metallicFactor, coat roughness and coat texture transforms, spot innerConeAngle) got decoys that render RED in all three engines (b937715): neverRedPairs is empty, 816/816 pairs proven.
+
 ## P6 as built (2026-12-05)
 - **Audit of the suspected harness artefacts (the main result).** Two CI runs showed Babylon.js unexpected passes (xpass) for thin-walled transmission, dispersion, volume refraction, several gates and mutants. Every Babylon entry in those areas was rendered alone and in sequence, then the non-matrix suite and the pairwise matrix were re-rendered in 8 shards
   (CI layout). Root cause, **a harness bug**: the glTF loader's per-scene `TransmissionHelper` classifies the meshes of a NEW asset in a `Tools.SetImmediate` callback (`setTimeout` of 1 ms) and only then gives its opaque render target to the transmissive material; the harness captures after two frames without yielding, so every transmissive asset
