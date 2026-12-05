@@ -964,12 +964,6 @@
       "reason": "Babylon.js 9.38 does not clamp the dielectric F0 (IOR F0 x specularColor) to 1 before multiplying by the specular weight, as the extension requires (README l.125, l.150: F0 = min(0.04 x specularColor, 1) x specular): shaders ShadersInclude/pbrBlockReflectivity.js l.82-87 compute dielectricF0 = reflectivityColor.a * specularWeight and dielectricColorF0 = dielectricF0 * metallicReflectanceColor with no min(..., 1), so specularColor 100 x weight 0.04 reflects four times more than specularColor 25 x weight 0.04 (both must give F0 0.04). Three.js and the Sample Renderer clamp and pass."
     },
     {
-      "featureId": "khr.diffuseTransmission",
-      "where": "property=override",
-      "expect": "not-green",
-      "reason": "KHR_materials_diffuse_transmission README l.338: when KHR_materials_transmission is also present its transmission overrides the diffuse one. Babylon.js 9.38's loader (loaders/glTF/2.0/Extensions/KHR_materials_diffuse_transmission.pure.js _loadTranslucentPropertiesAsync l.48-54) enables subsurface translucency (subsurfaceWeight, diffuseTransmissionTint) unconditionally and never looks at the transmission of the material, so both lobes run and the plate shows the magenta diffuse colour over the transmitted backdrop."
-    },
-    {
       "featureId": "ext.materialGates",
       "where": "gate=transmission,transTexture,volumeThin",
       "expect": "not-green",
@@ -1195,11 +1189,6 @@
       "test": "Interactivity_Audit_01",
       "expect": "red",
       "reason": "Cells 'variable/interpolate float4' (no useSlerp), 'float2x2', 'float3x3' and 'float4x4' are red (float2 and float3 pass; every other audit cell passes). The loader maps variable/interpolate onto FlowGraphInterpolationBlock with animationType undefined unless useSlerp (declarationMapper.js l.1502-1509), and getAnimationTypeByFlowGraphType (@babylonjs/core/FlowGraph/flowGraphRichTypes.pure.js l.162-181) has no case for Vector4, Matrix2D or Matrix3D, so those variables fall back to animation type 0 (number); the float4x4 failure is not isolated further. Spec l.3794-3800, l.3846-3857: every float vector and matrix type interpolates componentwise."
-    },
-    {
-      "test": "Interactivity_AuditAnim_01",
-      "expect": "red",
-      "reason": "Order dependent, not an asset defect: the four animation cells PASS when this asset is rendered alone (checked twice) or after assets without interpolation (Interactivity_Ptr_Cameras_01), and the three cells that use animation/start go red when it is rendered after Interactivity_Audit_01 in the same Babylon page. Bisected: any earlier asset that runs a variable/interpolate (the 'variable/interpolate <type>', 'duration 0', 'overshoot' cells) or a pointer/interpolate ('pointer/set cancels via other template') poisons the following animation/start cells; the delay, configuration, event and variable/set cells do not. Same symptom as the existing 'animation/start cells stay red' entry of Interactivity_Ptr_Animation_01, which follows Interactivity_Ptr_Interpolate_01 in the suite; root cause (FlowGraph interpolation animations vs the harness fake clock / page state) not isolated."
     },
     {
       "featureId": "interactivity.ptr.dispersion",
@@ -1553,12 +1542,6 @@
       "test": "Interactivity_Math_Edge_01",
       "expect": "red",
       "reason": "Khronos Sample Renderer rejects the whole graph (GraphRejectedError: invalid or missing math/length input a): scalar float math/length, math/normalize, math/dot and float2 / float3 math/transform are spec overloads (l.416-418, l.1652)"
-    },
-    {
-      "test": "Interactivity_Math_Edge_01",
-      "mutant": "*",
-      "expect": "red",
-      "reason": "asset rejected (see the real-render entry)"
     },
     {
       "test": "Interactivity_Flow_01",
